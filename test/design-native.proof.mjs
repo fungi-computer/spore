@@ -165,14 +165,20 @@ async function destroyTui(setup, client, commands) {
 }
 
 const toolLine = /script|execute/u;
+/**
+ * A failed call is worded as a failure (81159f0277), so its row says what could
+ * not be done, not the success verb. At 33 columns the row truncates after the
+ * verb, so the row is found by that wording.
+ */
+const failedToolLine = /Couldn't run/u;
 
 /** The footer names the running tool too; transcript rows are the targets. */
 const footerLine = /Goal ·|● running /u;
 
-function assertToolTone(setup, hex) {
+function assertToolTone(setup, hex, pattern = toolLine) {
   const line = setup.captureSpans().lines.findLast((line) => {
     const text = line.spans.map((span) => span.text).join("");
-    return toolLine.test(text) && !footerLine.test(text);
+    return pattern.test(text) && !footerLine.test(text);
   });
   // Every call row, grouped or lone, ends on the shared status dot.
   const dot = line?.spans.find((span) => /[●✓✗◌]/u.test(span.text));
@@ -554,13 +560,14 @@ for (const [name, snapshot, width, tone] of [
       resizeWarnings.push(warning);
     }
   };
+  const rowLine = name === "tool-error" ? failedToolLine : toolLine;
   const grouped = ["tool-disclosure", "many-tool-arguments"].includes(name);
   if (grouped) process.on("warning", captureResizeWarning);
   try {
     await act(async () => {
       await setup.renderOnce();
     });
-    await waitForFrame(setup, (frame) => toolLine.test(frame));
+    await waitForFrame(setup, (frame) => rowLine.test(frame));
     await finishHighlighting(setup.renderer.root);
     await setup.renderOnce();
     // The failed call opens by default and pushes the prose above the fold.
@@ -571,7 +578,7 @@ for (const [name, snapshot, width, tone] of [
       await setup.mockInput.typeText("Continue after the render check.");
     });
     await waitForFrame(setup, (frame) => frame.includes("render check."));
-    assertToolTone(setup, tone);
+    assertToolTone(setup, tone, rowLine);
     // A failed call opens by default; running and finished rows stay closed.
     const initiallyOpen = name === "tool-error";
     assert.equal(hasCode(setup, "terminal.render"), initiallyOpen);
@@ -582,7 +589,7 @@ for (const [name, snapshot, width, tone] of [
       assert.match(setup.captureCharFrame(), /^ +Ran script .*● ▸ *$/mu);
     else
       await act(async () => {
-        await clickLastTool(setup);
+        await clickLastTool(setup, rowLine);
       });
     await settlePresentation(setup, client);
     if (grouped) {
