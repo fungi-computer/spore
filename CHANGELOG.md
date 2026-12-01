@@ -1,5 +1,13 @@
 # @fungi.computer/spore
 
+## 0.27.34
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/maosaico@0.2.0
+  - @fungi.computer/parakeet@0.19.15
+
 ## 0.27.33
 
 ### Patch Changes
