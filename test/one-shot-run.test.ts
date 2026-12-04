@@ -1,7 +1,7 @@
 import type {
   OperatorCommand,
   TitleCommand,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import type {
   PrivateLocalServiceManager,
   PrivateLocalServiceConnection,
@@ -23,7 +23,7 @@ import type {
   SessionFrame,
   SessionMessage,
   SessionTerminal,
-  ShiitakeSession,
+  Session,
   SessionCommand,
   CompactCommand,
   PromptCommand,
@@ -33,7 +33,7 @@ import type {
   BranchCommand,
   ForkCommand,
   ForkedSession,
-} from "@fungi.computer/shiitake";
+} from "@fungi.computer/session-wire";
 import { runFungiCli } from "../src/cli.js";
 import { runOneShotCli } from "../src/one-shot-cli.js";
 import {
@@ -291,7 +291,7 @@ function serviceManager(
       new Error("Only prompts are used in this one-shot fixture"),
     );
   }
-  const session: ShiitakeSession = {
+  const session: Session = {
     withdraw: () => Promise.resolve({ status: "unknown" }),
     address: "fixture://main",
     readSettlement: () =>
@@ -356,6 +356,15 @@ function serviceManager(
     rebind: () =>
       Promise.reject(new Error("rebind is unused in this one-shot fixture")),
     client: {
+      capabilities: () =>
+        Promise.resolve({
+          deleteSession: true,
+          branch: true,
+          fork: true,
+          title: true,
+          modelPreference: true,
+          extensions: true,
+        }),
       session: () => session,
       createSession: () =>
         Promise.reject(

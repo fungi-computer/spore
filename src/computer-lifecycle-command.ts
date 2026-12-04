@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Cli } from "@fungi.computer/lantern";
 import type {
   ComputerSize,
+  ComputerCreationInput,
   createPrivateTeamComputer,
   deletePrivateTeamComputer,
   describePrivateTeamComputer,
@@ -46,7 +47,7 @@ function creationRefusal(kind: string, name: string | undefined): string {
       ? "The Hub refused this creation as a conflict with an earlier request."
       : `A Computer named ${name} already exists in this Team. Choose another name.`;
   if (kind === "invalid")
-    return "The Hub rejected that name or size. Names are 1 to 256 characters; sizes are small, default or large.";
+    return "The Hub rejected the creation input. Check the name, size, environment, file paths and setup limits in fungi computer new --help.";
   return "The Hub could not confirm the Computer was created. Run fungi computer list before trying again.";
 }
 
@@ -70,7 +71,7 @@ function deletionRefusal(kind: string, name: string): string {
   return `Deleting ${name} did not finish. Run the same command again to finish it.`;
 }
 
-/** Attempts to settle an unconfirmed creation under the Hub's request id. */
+/** Attempts to settle an unconfirmed creation under the original request id. */
 const creationAttempts = 3;
 
 export async function runComputerLifecycleCommand(
@@ -78,6 +79,8 @@ export async function runComputerLifecycleCommand(
     action: "list" | "info" | "new" | "start" | "stop" | "delete";
     computer?: string | undefined;
     size?: ComputerSize | undefined;
+    initialization?:
+      Pick<ComputerCreationInput, "env" | "files" | "setupScript"> | undefined;
     endpoint: string;
     json: boolean;
     /** Skip the delete question. */
@@ -207,22 +210,28 @@ export async function runComputerLifecycleCommand(
       else input.cli.outro(`${started.name}: running`);
       return;
     }
-    // The Hub names the creation; every retry sends that id back, so a retry
+    // The transport mints the creation id before dispatch; every retry sends it back, so a retry
     // replays the same creation and never makes a second Computer.
     let requestId: string | undefined;
     for (let attempt = 1; ; attempt += 1) {
       const result = await owners.create(
         input.endpoint,
-        { name: input.computer, size: input.size, requestId },
+        {
+          ...input.initialization,
+          name: input.computer,
+          size: input.size,
+          requestId,
+        },
         options,
       );
       requestId = result.requestId;
+      if (result.kind === "refused") throw new Error(result.message);
       if (result.kind === "created") {
         if (json)
           stdout.write(`${JSON.stringify({ computer: result.computer })}\n`);
         else
           stdout.write(
-            `Created ${result.computer.name} (${result.computer.computerId}), ${result.computer.size}. Start it with: fungi computer start ${result.computer.name}\n`,
+            `Created ${result.computer.name} (${result.computer.computerId}), ${result.computer.size}.${input.initialization?.setupScript === undefined ? ` Start it with: fungi computer start ${result.computer.name}` : " Setup completed."}\n`,
           );
         return;
       }

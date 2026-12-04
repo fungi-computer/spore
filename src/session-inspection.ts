@@ -1,5 +1,5 @@
 import { terminalText } from "./button/terminal-text.js";
-import { appendSessionProgress } from "@fungi.computer/shiitake/client";
+import { appendSessionProgress } from "@fungi.computer/session-wire";
 import { assistantTextBlocks } from "@fungi.computer/mule/assistant-text";
 import type {
   SessionFrame,
@@ -7,7 +7,7 @@ import type {
   SessionSnapshot,
   SessionWatch,
   WatchOptions,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import type { PrivateLocalServiceSelection } from "@fungi.computer/truffle/service";
 import {
   mergeTerminals,

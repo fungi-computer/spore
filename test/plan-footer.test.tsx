@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { createWhistle } from "@fungi.computer/whistle";
 import type { ParakeetSession } from "@fungi.computer/parakeet/headless";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import * as Schema from "effect/Schema";
 import planClient from "@fungi.computer/shiitake-extensions/plan/client";
 import {

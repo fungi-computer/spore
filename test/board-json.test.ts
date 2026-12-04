@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BoardAgent } from "@fungi.computer/truffle/board-agents";
-import type { SessionAttention } from "@fungi.computer/shiitake/client";
+import type { SessionAttention } from "@fungi.computer/session-wire";
 import { boardJsonSchema, renderBoardJson } from "../src/board/json.js";
 import { project, readRows } from "../src/board/model.js";
 import { readBoardRows } from "../src/board/controller.js";

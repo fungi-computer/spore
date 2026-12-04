@@ -7,8 +7,8 @@ import { test } from "bun:test";
 import type {
   SessionFrame,
   SessionSnapshot,
-  ShiitakeSession,
-} from "@fungi.computer/shiitake";
+  Session,
+} from "@fungi.computer/session-wire";
 import { QueryObserver } from "@tanstack/query-core";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { clientActivity } from "../src/client-extensions.js";
@@ -19,7 +19,7 @@ import {
 
 const questionExtensionId = "botanical-session-question";
 type Fixture = {
-  session: ShiitakeSession;
+  session: Session;
   push: (frame: SessionFrame) => void;
   closes: () => number;
 };

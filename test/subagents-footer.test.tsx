@@ -13,9 +13,9 @@ import type { ParakeetSession } from "@fungi.computer/parakeet/headless";
 import type {
   SessionExtensionSlots,
   SessionFrame,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import * as Schema from "effect/Schema";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import subagentsClient from "@fungi.computer/shiitake-extensions/subagents/client";
 import {
   subagentsContract,

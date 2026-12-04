@@ -10,8 +10,8 @@ import type {
   SessionFrame,
   SessionMessage,
   SessionTerminal,
-  ShiitakeSession,
-} from "@fungi.computer/shiitake";
+  Session,
+} from "@fungi.computer/session-wire";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
 import { runTuiEffect } from "./effect-boundary.js";
 import { reportFailure } from "./button/log-event.js";
@@ -20,8 +20,8 @@ const MAX_PROMPT_BYTES = 256 * 1024;
 
 export type OneShotSession = Readonly<{
   command: (input: PromptCommand) => Promise<Accepted>;
-  watch: ShiitakeSession["watch"];
-  abort: ShiitakeSession["abort"];
+  watch: Session["watch"];
+  abort: Session["abort"];
 }>;
 
 export type Input = NodeJS.ReadableStream &

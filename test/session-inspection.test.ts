@@ -8,7 +8,7 @@ import { idleActivity, queuedActivity } from "@fungi.computer/parakeet-testing";
 import type {
   SessionFrame,
   SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   inspectionRows,
   inspectionStateCauses,

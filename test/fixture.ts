@@ -21,8 +21,8 @@ import type {
   SessionMessage,
   SessionSnapshot,
   SessionWatch,
-} from "@fungi.computer/shiitake/client";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+} from "@fungi.computer/session-wire";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import {
   gardenCall,
   gardenExtensionId,

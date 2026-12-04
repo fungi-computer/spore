@@ -13,7 +13,7 @@ import {
 import type {
   SessionFrame,
   SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { idleActivity } from "@fungi.computer/parakeet-testing";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { QueryClientProvider } from "@tanstack/react-query";

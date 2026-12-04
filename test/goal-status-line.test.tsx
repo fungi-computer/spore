@@ -11,7 +11,7 @@ import {
   type Goal,
 } from "@fungi.computer/shiitake-extensions/goal";
 import goalClient from "@fungi.computer/shiitake-extensions/goal/client";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
 import {
   createDesignTuiFixture,

@@ -25,8 +25,8 @@ import {
   stopPrivateLocalService,
 } from "../../../runtimes/local/dist/private-local-service-listener.js";
 import { waitForAgentSettlement } from "@fungi.computer/shiitake/agent-control";
-import { bindSessionExtension } from "@fungi.computer/shiitake/client";
-import type { ShiitakeSession } from "@fungi.computer/shiitake";
+import { bindSessionExtension } from "@fungi.computer/session-wire";
+import type { Session } from "@fungi.computer/session-wire";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 
 function host(value: string, version: string) {
@@ -54,7 +54,7 @@ function exec(input: {
   return `return await env.computers.local.exec(${JSON.stringify(input)});`;
 }
 
-async function waitForApproval(session: ShiitakeSession) {
+async function waitForApproval(session: Session) {
   const forms = bindSessionExtension(session, mcpFormApprovalContract);
   const deadline = Date.now() + 15_000;
   while (Date.now() < deadline) {
@@ -211,7 +211,7 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
         });
       let manager = createManager();
       let connection: PrivateLocalServiceConnection | undefined;
-      let watch: Awaited<ReturnType<ShiitakeSession["watch"]>> | undefined;
+      let watch: Awaited<ReturnType<Session["watch"]>> | undefined;
       let draining: Promise<void> | undefined;
       const installed = localExtensions({ home: isolated.home });
       const ready = async () => {

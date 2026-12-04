@@ -37,17 +37,30 @@ fungi mcp use <url> --from-file - with its key first.
       --yes                      Accept the notice, or the delete question,
                                  without asking
       --size <size>              With new or run: small, default or large
+  -e, --env <NAME=VALUE>         With new: a plain, non-secret environment value
+      --secret-env <NAME=ID>     With new: an existing Vault Connection
+      --file <LOCAL=DESTINATION> With new: copy a file under /workspace
+      --setup-file <path>        With new: run this UTF-8 script once
       --push <folder>            With run: copy this folder into the Computer
       --json                     With list, info, new and start: one JSON
                                  document on stdout
 
 list and info read each Computer's real state without waking it. new creates a
 Computer (the Hub names it when you give no name) and retries an unconfirmed
-creation without making a second one. start waits for admission and shows the
-queue place. stop ends a Computer's runtime and keeps its files. delete erases
-the Computer and its files for good: it asks first, and needs --yes without a
-terminal. Only a Computer's creator or a Team owner signed in as a person can
-stop or delete it. A <computer> is a name or an id.
+creation without making a second one. Initial env is limited to 100 entries /
+64 KiB; files to 100 entries / 128 KiB each / 1 MiB total; setup to 16384
+characters. These options require a hosted Hub. start waits for admission and
+shows the queue place. stop ends a Computer's runtime and keeps its files.
+delete erases the Computer and its files for good: it asks first, and needs
+--yes without a terminal. Only a Computer's creator or a Team owner signed in
+as a person can stop or delete it. A <computer> is a name or an id.
+
+Repeat --env, --secret-env and --file for multiple entries. Local file paths
+are relative to -C (or the current folder). Files are read before creation;
+retries send the same bytes. Secret entries are Vault references, never raw
+credentials. Setup cannot read the credential. Missing or denied secrets refuse
+creation with their name and reason. Setup is never repeated after acceptance,
+even after a failed or uncertain outcome. Inspect the Computer before retrying.
 
 ssh opens an SSH session on a hosted Team Computer with the system ssh, using a
 throwaway key and a 5-minute certificate from the Hub; your own keys and agent

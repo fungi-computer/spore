@@ -15,10 +15,8 @@ import { sessionQueryOptions } from "@fungi.computer/parakeet/headless";
 import { createWhistle } from "@fungi.computer/whistle";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { fauxModelSource, memoryHost } from "@fungi.computer/shiitake/testing";
-import {
-  defineExtension,
-  ExtensionId,
-} from "@fungi.computer/shiitake/extensions";
+import { defineExtension } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
 import { TuiFrame } from "../src/frame.js";
 import { captureFrame } from "./frame-capture.js";
 import { footerRow } from "./footer-row.js";
@@ -167,6 +165,8 @@ test("the footer shows compacting live with a real window, then the divider's pl
     // tokensBefore is the whole pre-compaction context (every old turn
     // plus the kept one), not just what survives -- it must match the
     // idle figure just captured, not the small kept tail.
+    if (marker.tokensBefore === null)
+      throw new Error("Shiitake compaction must record the prior token count");
     expect(marker.tokensBefore).toBeGreaterThan(25_000);
     // The kept tail is bounded by keepRecentTokens plus at most one
     // modest extra message, nowhere near tokensBefore: a real reduction.

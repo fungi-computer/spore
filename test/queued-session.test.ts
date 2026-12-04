@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { RGBA, parseKeypress, type KeyEvent } from "@opentui/core";
 import { terminalPalette } from "@fungi.computer/stipe";
-import { Shiitake, type ShiitakeAgent } from "@fungi.computer/shiitake";
-import type { SessionPendingPrompt } from "@fungi.computer/shiitake/client";
+import { Shiitake } from "@fungi.computer/shiitake";
+import { type SessionAgent } from "@fungi.computer/session-wire";
+import type { SessionPendingPrompt } from "@fungi.computer/session-wire";
 import { testRender } from "@opentui/react/test-utils";
 import { destroyTestRenderer } from "./native-renderer-cleanup.js";
 import {
@@ -57,7 +58,7 @@ async function pressEsc(setup: Setup) {
 }
 
 async function queuedFrame(
-  agent: ShiitakeAgent,
+  agent: SessionAgent,
   sessionId: string,
   name: string,
   inspect?: (setup: Setup) => void | Promise<void>,

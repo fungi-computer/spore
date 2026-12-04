@@ -33,7 +33,7 @@ import {
   longHistoryDesignSnapshot,
 } from "./design-fixture.js";
 import { idleActivity } from "@fungi.computer/parakeet-testing";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { createTuiFixture, type TuiFixture } from "./fixture.js";
 import { captureFrame } from "./frame-capture.js";
 import {

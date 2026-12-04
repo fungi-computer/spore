@@ -10,7 +10,7 @@ import type {
   SessionExtensionSlots,
   SessionMessage,
   SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   goalContract,
   type Goal,

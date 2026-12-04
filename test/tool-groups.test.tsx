@@ -9,7 +9,7 @@ import {
   createWhistleKeymapAdapter,
   type WhistleKeymapHost,
 } from "@fungi.computer/whistle";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { act } from "react";
 import { z } from "zod";
 import { DiffRenderable, RGBA, type Renderable } from "@opentui/core";

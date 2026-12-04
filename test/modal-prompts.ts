@@ -8,7 +8,7 @@ import {
   type LoginProvider,
   type ModelAccountContext,
 } from "@fungi.computer/parakeet/headless";
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 import { memoryHost } from "@fungi.computer/shiitake/testing";
 import { botanicalExtensionsWithSkills } from "@fungi.computer/shiitake-extensions/roster";
 import type { SkillCatalog } from "@fungi.computer/shiitake-extensions/skills/source";

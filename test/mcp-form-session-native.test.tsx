@@ -8,9 +8,9 @@ import {
   mcpFormApprovalContract,
   type McpFormAnswerResult,
 } from "@fungi.computer/truffle";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import type { ParakeetSession } from "@fungi.computer/parakeet/headless";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import * as Schema from "effect/Schema";
 import { openTerminalApplication } from "../src/terminal-application.js";
 import { renderTuiConversation } from "../src/frame-renderer.js";

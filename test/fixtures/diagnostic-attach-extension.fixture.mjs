@@ -1,5 +1,5 @@
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
 import * as Effect from "effect/Effect";
 
 const failure = new Error("Extension attachment failed");

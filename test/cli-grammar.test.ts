@@ -19,7 +19,7 @@ import { createPrivateLocalServiceManager } from "@fungi.computer/truffle/servic
 import { localExtensions } from "@fungi.computer/truffle/extensions";
 import { manageLocalExecRules } from "@fungi.computer/truffle/rules";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
-import { ShiitakeError } from "@fungi.computer/shiitake";
+import { ShiitakeError } from "@fungi.computer/session-wire";
 import { fungiCliFailureLine, runFungiCli } from "../src/cli.js";
 
 const cliVersion = z

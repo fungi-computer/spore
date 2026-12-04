@@ -10,9 +10,10 @@ import {
 } from "@tanstack/react-query";
 import { createWhistle } from "@fungi.computer/whistle";
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId, type Json } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import type { ParakeetSession } from "@fungi.computer/parakeet/headless";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import * as Schema from "effect/Schema";
 import { TuiFrame } from "../src/frame.js";
 import { createTuiFixture } from "./fixture.js";

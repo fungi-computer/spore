@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { runFungiCli } from "../src/cli.js";
 import {
@@ -37,7 +40,7 @@ function harness(overrides: Partial<ComputerLifecycleOwners> = {}) {
       ids.push(creation.requestId);
       return Promise.resolve({
         kind: "created" as const,
-        requestId: creation.requestId ?? "hub-minted",
+        requestId: creation.requestId ?? "transport-minted",
         computer: {
           computerId: "computer_new",
           name: creation.name ?? "generated-name",
@@ -128,7 +131,7 @@ test("fungi computer info reads one Computer without waking it", async () => {
   expect(json.calls).toEqual([["describe", endpoint, "cedar"]]);
 });
 
-test("fungi computer new sends the name and size, lets the Hub mint the request id and prints the start command", async () => {
+test("fungi computer new sends the name and size, lets the transport mint the request id and prints the start command", async () => {
   const run = harness();
   await run.run("new", "cedar", "--size", "small");
   expect(run.calls).toEqual([
@@ -153,7 +156,7 @@ test("fungi computer new sends the name and size, lets the Hub mint the request 
   expect(json.ids).toEqual([undefined]);
 });
 
-test("an unconfirmed creation is retried under the Hub's request id, never as a second creation", async () => {
+test("an unconfirmed creation is retried under the original request id, never as a second creation", async () => {
   const requests: (string | undefined)[] = [];
   const run = harness({
     create: (_endpoint, creation) => {
@@ -187,7 +190,7 @@ test("a refused creation names its cause in plain words", async () => {
     ],
     [
       "invalid",
-      "The Hub rejected that name or size. Names are 1 to 256 characters; sizes are small, default or large.",
+      "The Hub rejected the creation input. Check the name, size, environment, file paths and setup limits in fungi computer new --help.",
     ],
     [
       "uncertain",
@@ -487,4 +490,125 @@ test("a Computer renamed or replaced while the delete question is open is not de
     expect(team.erased).toEqual([]);
     expect(out).toBe("");
   }
+});
+
+test("creation reads binary files and setup once, preserves env and Vault references across retries", async () => {
+  const root = await mkdtemp(join(tmpdir(), "computer-create-"));
+  try {
+    await writeFile(join(root, "file.bin"), Buffer.from([0, 255, 13, 10]));
+    await writeFile(join(root, "setup.sh"), "printf ready");
+    const received: Parameters<ComputerLifecycleOwners["create"]>[1][] = [];
+    const runner = harness({
+      create: async (_endpoint, input) => {
+        received.push(input);
+        if (received.length === 1) {
+          await writeFile(join(root, "file.bin"), "changed");
+          await writeFile(join(root, "setup.sh"), "changed");
+          return { kind: "uncertain", requestId: "same-request" };
+        }
+        return {
+          kind: "created",
+          requestId: "same-request",
+          computer: { computerId: "new", name: "cedar", size: "small" },
+        };
+      },
+    });
+    await runner.run(
+      "new",
+      "cedar",
+      "-C",
+      root,
+      "-e",
+      "MODE=a=b",
+      "--env",
+      "EMPTY=",
+      "--secret-env",
+      "TOKEN=connection_service",
+      "--file",
+      "file.bin=/workspace/file.bin",
+      "--setup-file",
+      "setup.sh",
+      "--json",
+    );
+    expect(received[0]).toMatchObject({
+      env: {
+        MODE: { secret: false, value: "a=b" },
+        EMPTY: { secret: false, value: "" },
+        TOKEN: { secret: true, connectionId: "connection_service" },
+      },
+      files: [
+        {
+          path: "/workspace/file.bin",
+          content: "AP8NCg==",
+          encoding: "base64",
+        },
+      ],
+      setupScript: "printf ready",
+    });
+    expect(received[1]).toEqual({ ...received[0], requestId: "same-request" });
+    expect(JSON.parse(runner.out())).toEqual({
+      computer: { computerId: "new", name: "cedar", size: "small" },
+    });
+    expect(runner.err()).not.toContain("connection_service");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("initialization flags refuse other commands and invalid input before creation", async () => {
+  const runner = harness();
+  for (const flag of ["--env", "--secret-env", "--file", "--setup-file"]) {
+    await assert.rejects(
+      runner.run("list", flag, "value"),
+      /only valid with fungi computer new/,
+    );
+  }
+  await assert.rejects(
+    runner.run("new", "-e", "BAD-NAME=do-not-print"),
+    /invalid environment variable name/,
+  );
+  await assert.rejects(
+    runner.run(
+      "new",
+      "-e",
+      "MODE=a",
+      "--secret-env",
+      "MODE=connection_service",
+    ),
+    /supplied more than once/,
+  );
+  await assert.rejects(
+    runner.run("new", "--file", "missing=/etc/config"),
+    /under \/workspace/,
+  );
+  expect(runner.calls).toEqual([]);
+});
+
+test("a named Vault or setup refusal reaches the terminal without retry or success", async () => {
+  let calls = 0;
+  const runner = harness({
+    create: () => {
+      calls++;
+      return Promise.resolve({
+        kind: "refused",
+        requestId: "request",
+        message: "Vault secret connection_missing: does not exist.",
+      });
+    },
+  });
+  await assert.rejects(
+    runner.run("new", "--secret-env", "TOKEN=connection_missing"),
+    /Vault secret connection_missing: does not exist\./,
+  );
+  expect(calls).toBe(1);
+  expect(runner.out()).toBe("");
+});
+
+test("computer new help describes initialization without contacting the host", async () => {
+  const runner = harness();
+  await runner.run("new", "--help");
+  for (const flag of ["--env", "--secret-env", "--file", "--setup-file"])
+    expect(runner.out()).toContain(flag);
+  expect(runner.out()).toContain("Vault references, never raw");
+  expect(runner.calls).toEqual([]);
 });

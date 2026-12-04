@@ -10,7 +10,7 @@ import { goalContract } from "@fungi.computer/shiitake-extensions/goal";
 import { loopContract } from "@fungi.computer/shiitake-extensions/loop";
 import loopClient from "@fungi.computer/shiitake-extensions/loop/client";
 import goalClient from "@fungi.computer/shiitake-extensions/goal/client";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
 import {
   createDesignTuiFixture,

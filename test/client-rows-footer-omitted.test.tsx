@@ -10,7 +10,7 @@ import { createQueryClient } from "@fungi.computer/agar/query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createWhistle } from "@fungi.computer/whistle";
 import { defineClientEntry } from "@fungi.computer/shiitake/client-entry";
-import { ExtensionId } from "@fungi.computer/shiitake/extensions";
+import { ExtensionId } from "@fungi.computer/session-wire/extension-contract";
 import * as Schema from "effect/Schema";
 import { TuiFrame } from "../src/frame.js";
 import { createTuiFixture } from "./fixture.js";

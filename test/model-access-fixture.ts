@@ -1,4 +1,4 @@
-import type { SessionMessage } from "@fungi.computer/shiitake/client";
+import type { SessionMessage } from "@fungi.computer/session-wire";
 import type { PrivateLocalServiceManager } from "@fungi.computer/truffle/service";
 import type { SessionModelChoice } from "@fungi.computer/parakeet/headless";
 

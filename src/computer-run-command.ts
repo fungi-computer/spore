@@ -278,7 +278,10 @@ async function create(
     const { result } = answer;
     requestId = result.requestId;
     if (result.kind === "created") return { computer: result.computer };
-    cause = `${creationCause(result.kind)}.`;
+    cause =
+      result.kind === "refused"
+        ? result.message
+        : `${creationCause(result.kind)}.`;
     // A refusal is the Hub's answer: nothing was made.
     if (result.kind !== "uncertain")
       return { failure: `Couldn't create a Computer: ${cause}` };

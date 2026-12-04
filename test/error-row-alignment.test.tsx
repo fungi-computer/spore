@@ -5,7 +5,7 @@ import { destroyTestRenderer } from "./native-renderer-cleanup.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { idleActivity } from "@fungi.computer/parakeet-testing";
 import { createWhistle } from "@fungi.computer/whistle";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
 import { loadToolSigils } from "../src/tool-sigils.js";
 import { createDesignTuiFixture } from "./design-fixture.js";

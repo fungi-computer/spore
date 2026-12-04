@@ -10,9 +10,9 @@ import {
 } from "@tanstack/react-query";
 import { createWhistle } from "@fungi.computer/whistle";
 import type { WhistleCatalogStepV1 } from "@fungi.computer/whistle/catalog";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import type { ParakeetSession } from "@fungi.computer/parakeet/headless";
-import type { SessionExtensionSlots } from "@fungi.computer/shiitake/client";
+import type { SessionExtensionSlots } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
 import { createTuiFixture } from "./fixture.js";
 

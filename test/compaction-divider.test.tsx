@@ -9,7 +9,7 @@ import {
   createWhistleKeymapAdapter,
   type WhistleKeymapHost,
 } from "@fungi.computer/whistle";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { act } from "react";
 import { TuiFrame } from "../src/frame.js";
 import { createDesignTuiFixture } from "./design-fixture.js";
@@ -232,6 +232,35 @@ test("falls back to the boundary label for an older marker with no tokensAfter",
     const frame = setup.captureCharFrame();
     expect(frame).toContain("compacted · the agent's memory starts below");
     expect(frame).not.toContain("→");
+  } finally {
+    await dispose();
+  }
+});
+
+test("uses plain compacted when the engine does not report the before count", async () => {
+  const snapshot: SessionSnapshot = {
+    ...compactionDividerDesignSnapshot,
+    compactions: [
+      {
+        id: "unknown-count",
+        sequence: 3,
+        at: 3,
+        tokensBefore: null,
+        tokensAfter: 30_000,
+        trigger: null,
+      },
+    ],
+  };
+  const { setup, dispose } = await mount(snapshot);
+  try {
+    await act(async () =>
+      setup.waitForFrame((frame) => frame.includes("compacted")),
+    );
+    const line = setup
+      .captureCharFrame()
+      .split("\n")
+      .find((line) => line.includes("compacted"));
+    expect(line?.replaceAll("─", "").trim()).toBe("compacted");
   } finally {
     await dispose();
   }

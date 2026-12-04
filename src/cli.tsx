@@ -26,6 +26,7 @@ import {
 } from "./computers-command.js";
 import process from "node:process";
 import { Readable, Writable } from "node:stream";
+import { readComputerCreateInput } from "./computer-create-input.js";
 import { parseArgs } from "node:util";
 import { privateLocalServiceVersion } from "@fungi.computer/truffle/service";
 import {
@@ -639,6 +640,10 @@ export async function runFungiCli(
       extension: { type: "string", multiple: true },
       "fungi-mcp": { type: "string" },
       "host-label": { type: "string" },
+      env: { type: "string", short: "e", multiple: true },
+      "secret-env": { type: "string", multiple: true },
+      file: { type: "string", multiple: true },
+      "setup-file": { type: "string" },
       size: { type: "string" },
       push: { type: "string" },
       hub: { type: "string" },
@@ -707,6 +712,12 @@ export async function runFungiCli(
     stdout.write(helpFor(command));
     return;
   }
+  for (const flag of ["env", "secret-env", "file", "setup-file"] as const)
+    if (
+      arguments_.values[flag] !== undefined &&
+      (command !== "computer" || positionals[0] !== "new")
+    )
+      throw new Error(`--${flag} is only valid with fungi computer new`);
   // The internal service branches never enter this dispatch. Git's credential
   // protocol and an explicit stop must not be intercepted by the upgrade.
   if (command !== "git-credential" && command !== "stop") {
@@ -1577,6 +1588,19 @@ export async function runFungiCli(
     await runComputerLifecycleCommand(
       {
         action,
+        initialization:
+          action === "new"
+            ? await readComputerCreateInput({
+                cwd: resolve(
+                  io.cwd ?? process.cwd(),
+                  arguments_.values.cd ?? ".",
+                ),
+                env: arguments_.values.env,
+                secrets: arguments_.values["secret-env"],
+                files: arguments_.values.file,
+                setupFile: arguments_.values["setup-file"],
+              })
+            : undefined,
         computer: positionals[1],
         size: z
           .enum(["small", "default", "large"])

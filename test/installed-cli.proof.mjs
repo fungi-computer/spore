@@ -16,7 +16,7 @@ import { fileURLToPath, URL } from "node:url";
 import { parseArgs } from "node:util";
 import { spawn } from "bun";
 import { mock } from "bun:test";
-import { bindSessionExtension } from "@fungi.computer/shiitake/client";
+import { bindSessionExtension } from "@fungi.computer/session-wire";
 import { mcpFormApprovalContract } from "@fungi.computer/truffle";
 import { createPrivateLocalServiceManager } from "@fungi.computer/truffle/service";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.ts";

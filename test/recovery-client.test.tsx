@@ -7,7 +7,7 @@ import {
   createWhistle,
   createWhistleKeymapAdapter,
 } from "@fungi.computer/whistle";
-import type { SessionFrame } from "@fungi.computer/shiitake/client";
+import type { SessionFrame } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
 import { createTuiFixture } from "./fixture.js";
 import { destroyTestRenderer } from "./native-renderer-cleanup.js";

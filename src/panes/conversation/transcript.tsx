@@ -689,9 +689,10 @@ export function ToolGroupRow({
  * compactions recorded no `tokensAfter`).
  */
 function compactionDividerLabel(
-  tokensBefore: number,
+  tokensBefore: number | null,
   tokensAfter: number | null,
 ): string {
+  if (tokensBefore === null) return "compacted";
   return tokensAfter === null
     ? "compacted · the agent's memory starts below"
     : `compacted ${formatTokenCount(tokensBefore)} → ${formatTokenCount(tokensAfter)}`;
@@ -718,7 +719,7 @@ function CompactionDividerRow({
   inset: number;
   terminalWidth: number;
   presentation: TuiPresentation;
-  tokensBefore: number;
+  tokensBefore: number | null;
   tokensAfter: number | null;
 }>) {
   return (

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type {
   SessionAttention,
   SessionSummaryRow,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import type { BoardAgent } from "@fungi.computer/truffle/board-agents";
 import {
   failedRows,

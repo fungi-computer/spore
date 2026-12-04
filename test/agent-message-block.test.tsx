@@ -10,7 +10,7 @@ import {
   createWhistleKeymapAdapter,
   type WhistleKeymapHost,
 } from "@fungi.computer/whistle";
-import type { SessionSnapshot } from "@fungi.computer/shiitake/client";
+import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { act } from "react";
 import { TuiFrame } from "../src/frame.js";
 import { createDesignTuiFixture } from "./design-fixture.js";

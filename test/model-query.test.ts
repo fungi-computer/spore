@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { QueryObserver, CancelledError } from "@tanstack/react-query";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { localAccountOwner } from "@fungi.computer/truffle/login";
-import type { ModelPreference } from "@fungi.computer/shiitake/model-preference";
+import { type ModelPreference } from "@fungi.computer/session-wire/model-preference";
 import {
   effectiveModelQuery,
   modelAccessQuery,

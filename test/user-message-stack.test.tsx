@@ -7,7 +7,7 @@ import { createWhistle } from "@fungi.computer/whistle";
 import type {
   SessionPendingPrompt,
   SessionSnapshot,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import { act } from "react";
 import { TuiFrame } from "../src/frame.js";
 import { createDesignTuiFixture } from "./design-fixture.js";

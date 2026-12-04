@@ -2,12 +2,12 @@ import {
   subscribeSessionActivity,
   type ParakeetInteractions,
 } from "@fungi.computer/parakeet/headless";
-import type { ShiitakeSession } from "@fungi.computer/shiitake";
+import type { Session } from "@fungi.computer/session-wire";
 import {
   parseClientEntryV1,
   type ClientEntryV1,
-  type ClientActivityV0,
 } from "@fungi.computer/shiitake/client-entry";
+import { type ClientActivityV0 } from "@fungi.computer/session-wire/extension-contract";
 import type { QueryClient } from "@tanstack/query-core";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -17,7 +17,7 @@ import * as Queue from "effect/Queue";
 import { loadInstalledClientExtension } from "./installed-client-extension.js";
 
 export function clientActivity(
-  session: ShiitakeSession,
+  session: Session,
   queryClient: QueryClient,
   interactions: ParakeetInteractions | undefined,
   signal: AbortSignal,
@@ -143,7 +143,7 @@ export function prepareClientExtensions(
     );
     return {
       entries: Fiber.join(definitions),
-      attach: (session: ShiitakeSession, interactions?: ParakeetInteractions) =>
+      attach: (session: Session, interactions?: ParakeetInteractions) =>
         // Read the loader result without inheriting its application scope.
         Fiber.await(definitions).pipe(
           Effect.flatten,

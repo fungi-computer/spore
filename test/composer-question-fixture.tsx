@@ -13,8 +13,8 @@ import type { ParakeetSession } from "@fungi.computer/parakeet/headless";
 import type {
   SessionExtensionSlots,
   SessionMessage,
-} from "@fungi.computer/shiitake/client";
-import type { Json } from "@fungi.computer/shiitake/extensions";
+} from "@fungi.computer/session-wire";
+import { type Json } from "@fungi.computer/session-wire/extensions";
 import * as Schema from "effect/Schema";
 import questionClient from "@fungi.computer/shiitake-extensions/question/client";
 import {

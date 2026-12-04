@@ -1,7 +1,7 @@
 import type {
   SessionAttention,
   SessionSummaryRow,
-} from "@fungi.computer/shiitake/client";
+} from "@fungi.computer/session-wire";
 import {
   maximumWaitingPerAgent,
   type BoardAgent,

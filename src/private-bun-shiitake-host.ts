@@ -1,5 +1,5 @@
 import { EventSource } from "eventsource";
-import { createShiitakeClient } from "@fungi.computer/shiitake/client";
+import { createSessionClient } from "@fungi.computer/session-wire";
 import {
   type openPrivateLocalShiitakeHost,
   type PrivateLocalRuntimeHostOptions,
@@ -8,7 +8,7 @@ import {
   type PrivateLocalShiitakeHost,
   type PrivateLocalShiitakeServer,
 } from "@fungi.computer/truffle";
-import type { ShiitakeAgent, ShiitakeSession } from "@fungi.computer/shiitake";
+import type { SessionAgent, Session } from "@fungi.computer/session-wire";
 
 type PrivateLoopbackUrl = Readonly<{
   hostname: string;
@@ -120,15 +120,15 @@ export async function openPrivateLocalBunShiitakeHost(
 export function connectPrivateLocalBunShiitakeHost(baseUrl: string): Promise<
   Readonly<{
     baseUrl: string;
-    client: ShiitakeAgent;
-    session: ShiitakeSession;
+    client: SessionAgent;
+    session: Session;
     close: () => Promise<void>;
   }>
 > {
   const endpoint = parseLoopbackUrl(baseUrl, false, true);
   if (!("Bun" in globalThis))
     throw new Error("Private local Shiitake connection requires Bun");
-  const client = createShiitakeClient({
+  const client = createSessionClient({
     baseUrl: endpoint.baseUrl,
     eventSource: EventSource,
   });
