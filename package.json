@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.28.3",
+  "version": "0.28.4",
   "private": false,
   "type": "module",
   "bin": {
@@ -39,21 +39,21 @@
     "proof:picker-stress": "bun test/picker-stress.proof.mjs"
   },
   "dependencies": {
-    "@fungi.computer/agar": "0.33.0",
+    "@fungi.computer/agar": "0.34.0",
     "@fungi.computer/approvals": "0.4.0",
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/cli-version": "0.0.2",
     "@fungi.computer/computer-contract": "0.6.23",
-    "@fungi.computer/corral": "0.2.1",
+    "@fungi.computer/corral": "0.2.2",
     "@fungi.computer/gills": "0.4.0",
     "@fungi.computer/lantern": "0.4.2",
     "@fungi.computer/maosaico": "0.2.0",
-    "@fungi.computer/nacre": "0.12.0",
-    "@fungi.computer/parakeet": "0.21.2",
-    "@fungi.computer/shiitake": "0.25.1",
-    "@fungi.computer/shiitake-extensions": "0.17.1",
+    "@fungi.computer/nacre": "0.13.0",
+    "@fungi.computer/parakeet": "0.21.3",
+    "@fungi.computer/shiitake": "0.25.2",
+    "@fungi.computer/shiitake-extensions": "0.17.2",
     "@fungi.computer/stipe": "0.1.1",
-    "@fungi.computer/truffle": "0.23.2",
+    "@fungi.computer/truffle": "0.23.3",
     "@fungi.computer/veil": "0.12.1",
     "@fungi.computer/whistle": "0.4.0",
     "@opencode-ai/pty": "0.3.0",
@@ -75,7 +75,7 @@
     "write-file-atomic": "8.0.0",
     "ws": "8.18.0",
     "zod": "4.4.3",
-    "@fungi.computer/session-wire": "0.0.2"
+    "@fungi.computer/session-wire": "0.0.3"
   },
   "dependenciesMeta": {
     "@fungi.computer/parakeet": {
@@ -87,7 +87,7 @@
     "@earendil-works/pi-ai": "1.5.2",
     "@fungi.computer/capnweb": "0.12.0-fungi.0",
     "@fungi.computer/mule": "0.4.2",
-    "@fungi.computer/parakeet-testing": "0.3.1",
+    "@fungi.computer/parakeet-testing": "0.3.2",
     "@fungi.computer/sigils": "0.3.2",
     "@fungi.computer/watchdog": "0.1.7",
     "@types/node": "24.13.3",
