@@ -18,7 +18,8 @@ import {
 import { createTestRenderer } from "@opentui/core/testing";
 import { act } from "react";
 import { createWhistle } from "@fungi.computer/whistle";
-import goalClient from "@fungi.computer/shiitake-extensions/goal/client";
+import rawGoalClient from "@fungi.computer/shiitake-extensions/goal/client";
+import { withTerminalGoalHint } from "../src/panes/conversation/goal-client.js";
 import { openPrivateModels } from "../../../runtimes/local/dist/local-models.js";
 import { openPrivateLocalRuntimeHost } from "../../../runtimes/local/dist/private-local-runtime-host.js";
 import {
@@ -190,6 +191,8 @@ const clearDraft = async () => {
  * packages/shiitake-extensions/src/goal/client.ts. Only live and paused titles
  * belong in its footer panel.
  */
+/** The terminal's goal client: the extension's own, with the command hint a terminal needs. */
+const goalClient = withTerminalGoalHint(rawGoalClient);
 const goalStateTitles = [
   /Pursuing goal since \d\d:\d\d · /u,
   /Goal paused \(\/goal resume\) · /u,

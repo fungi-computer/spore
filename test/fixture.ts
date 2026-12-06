@@ -50,10 +50,15 @@ import * as Schema from "effect/Schema";
 import { goalCatalog } from "@fungi.computer/shiitake-extensions/goal/host";
 import { loopCatalog } from "@fungi.computer/shiitake-extensions/loop/host";
 import goalClient from "@fungi.computer/shiitake-extensions/goal/client";
+import { withTerminalGoalHint } from "../src/panes/conversation/goal-client.js";
 import loopClient from "@fungi.computer/shiitake-extensions/loop/client";
 import planClient from "@fungi.computer/shiitake-extensions/plan/client";
 
-export const fixtureClients = [goalClient, loopClient, planClient];
+export const fixtureClients = [
+  withTerminalGoalHint(goalClient),
+  loopClient,
+  planClient,
+];
 const emptyHistory = { events: [], nextSequence: 1, omitted: 0 };
 const encodeGoalProjection = Schema.encodeUnknownSync(GoalProjection);
 const encodeLoopProjection = Schema.encodeUnknownSync(LoopProjection);

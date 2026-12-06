@@ -84,3 +84,13 @@ test("a provider usage-limit diagnostic reaches the footer without a retry sugge
     ),
   ).not.toContain("retry");
 });
+
+test("a bare area:reason code is a plain sentence, never the code", () => {
+  expect(userFacingCause("instructions:rejected")).toBe(
+    "Shiitake couldn't get ready to answer, so nothing ran. Try again. If it happens again, start a new conversation.",
+  );
+  // An unknown code is never hidden: the generic line carries it humanized.
+  expect(userFacingCause("boundary:unheard-of")).toBe(
+    "The request did not complete: boundary unheard of.",
+  );
+});

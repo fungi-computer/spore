@@ -275,6 +275,10 @@ async function withModels(
     assert.equal(setup.renderer.listenerCount("resize"), 0);
 }
 
+const openedPicker = {
+  model: /Choose a provider/u,
+  thinking: /Model default/u,
+};
 /** Start a command whose flow waits for answers, and let its first prompt draw. */
 async function begin(setup, owner, commandId) {
   let running;
@@ -283,6 +287,8 @@ async function begin(setup, owner, commandId) {
     await delay(10);
   });
   await act(async () => setup.renderOnce());
+  // The picker opens asynchronously; a fixed delay can lose that race on a loaded host.
+  await waitForFrame(setup, (frame) => openedPicker[commandId].test(frame));
   // Wrapped, so awaiting `begin` does not wait for the whole flow.
   return { settled: () => running };
 }

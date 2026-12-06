@@ -100,13 +100,14 @@ test("Esc collapses recovery, leaves the draft editable, Ctrl+B reopens and Ctrl
     await pressDecodedKey(setup, () => {
       setup.mockInput.pressKey("RETURN");
     });
-    const fullQueue = await waitForFrame(setup, (frame) =>
-      frame.includes(
-        "One prompt is already queued; it sends when the service is back.",
-      ),
+    // A second prompt queues behind the first, in order, with no refusal.
+    const queued = await waitForFrame(
+      setup,
+      (frame) =>
+        frame.includes("Still editing") &&
+        frame.includes("Keep this second draft"),
     );
-    expect(fullQueue).toContain("Still editing");
-    expect(fullQueue).toContain("Keep this second draft");
+    expect(queued).not.toContain("already queued");
     expect(fixture.promptCalls()).toBe(0);
     expect(fixture.abortCalls()).toBe(0);
     expect(fixture.cancelCalls()).toEqual([]);

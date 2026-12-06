@@ -1,5 +1,33 @@
 # @fungi.computer/spore
 
+## 0.28.15
+
+### Patch Changes
+
+- Changes since 0.28.14:
+
+  - fix(chat): requeue every in-flight prompt on a lost feed and check abort
+    after the backoff
+  - fix(chat): keep the terminal goal hint in its pane and wait for live in a
+    race test
+  - fix(chat): answer Other in the composer, queue in order, reopen the feed,
+    and show quiet states
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.36.0
+  - @fungi.computer/nacre@0.14.0
+  - @fungi.computer/parakeet@0.21.13
+  - @fungi.computer/shiitake-extensions@0.17.9
+  - @fungi.computer/session-wire@0.0.7
+  - @fungi.computer/shiitake@0.25.9
+  - @fungi.computer/truffle@0.23.11
+  - @fungi.computer/veil@0.12.3
+  - @fungi.computer/corral@0.2.9
+  - @fungi.computer/computer-contract@0.6.25
+
 ## 0.28.14
 
 ### Patch Changes

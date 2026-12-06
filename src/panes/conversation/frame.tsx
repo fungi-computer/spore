@@ -1,3 +1,4 @@
+import { withTerminalGoalHint } from "./goal-client.js";
 import { ScrollBoxRenderable } from "@opentui/core";
 import {
   useApprovalAwaiting,
@@ -196,12 +197,22 @@ export function TuiFrameContent({
     },
     [toast],
   );
+  // The terminal reopens a lost watch itself (it re-reads the service, which
+  // may be back on a new port), so Parakeet reports the loss and stays out.
+  const ownRecovery = useMemo(
+    () => ({ ...session, reopensOnLoss: false }),
+    [session],
+  );
+  const terminalClients = useMemo(
+    () => props.clients?.map(withTerminalGoalHint),
+    [props.clients],
+  );
   return (
     <ParakeetProvider
-      session={session}
+      session={ownRecovery}
       draftStorage={tuiDraftStorage}
       draftIdentity={draftIdentity}
-      clients={props.clients}
+      clients={terminalClients}
       interactionStore={props.interactionStore}
       authorOf={messageAuthor}
       onToast={showToast}
@@ -941,9 +952,7 @@ function TuiFrameConversation({
         </box>
         {composer.admissionError !== undefined ? (
           <FooterNotice color={colors.warning} inset={inset}>
-            {composer.admissionError === "offline_queue_full"
-              ? "One prompt is already queued; it sends when the service is back."
-              : "Too many prompts are still awaiting admission. Try again shortly."}
+            Too many prompts are still awaiting admission. Try again shortly.
           </FooterNotice>
         ) : null}
         {composer.recallState.kind === "recalling" ? (
