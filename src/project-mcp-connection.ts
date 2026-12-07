@@ -24,9 +24,10 @@ export async function readProjectMcpConnection(
           ...selected,
           endpoint: parseFungiMcpEndpoint(selected.endpoint).href,
         };
-  } catch {
+  } catch (cause) {
     throw new Error(
       `Invalid saved Team MCP connection in ${connectionPath(projectRoot)}; run fungi mcp forget -C ${projectRoot} to remove it`,
+      { cause },
     );
   }
 }

@@ -1,5 +1,33 @@
 # @fungi.computer/spore
 
+## 0.29.0
+
+### Minor Changes
+
+- Changes since 0.28.21:
+
+  - fix(repository): attach only a closed projection where a failure can carry a
+    credential
+  - fix(repository): count Effect.try catches and bare mapper calls, keep
+    secrets out of causes
+  - feat(repository): count errors rebuilt without their cause
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.38.0
+  - @fungi.computer/truffle@0.24.0
+  - @fungi.computer/nacre@0.15.5
+  - @fungi.computer/parakeet@0.21.19
+  - @fungi.computer/session-wire@0.0.10
+  - @fungi.computer/shiitake@0.25.13
+  - @fungi.computer/shiitake-extensions@0.17.13
+  - @fungi.computer/veil@0.12.5
+  - @fungi.computer/approvals@0.4.3
+  - @fungi.computer/corral@0.2.13
+  - @fungi.computer/computer-contract@0.6.28
+
 ## 0.28.21
 
 ### Patch Changes

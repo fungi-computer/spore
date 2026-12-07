@@ -144,8 +144,8 @@ async function readSetupScript(cwd: string, path: string) {
   const content = await readFile(resolve(cwd, path), 65_536);
   try {
     setupScript = new TextDecoder("utf-8", { fatal: true }).decode(content);
-  } catch {
-    throw new Error("--setup-file must contain valid UTF-8");
+  } catch (cause) {
+    throw new Error("--setup-file must contain valid UTF-8", { cause });
   }
   if (
     setupScript.length === 0 ||
