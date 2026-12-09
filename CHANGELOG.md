@@ -1,5 +1,12 @@
 # @fungi.computer/spore
 
+## 0.29.11
+
+### Patch Changes
+
+- @fungi.computer/nacre@0.15.11
+  - @fungi.computer/truffle@0.24.6
+
 ## 0.29.10
 
 ### Patch Changes
