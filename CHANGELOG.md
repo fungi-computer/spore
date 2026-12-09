@@ -1,5 +1,11 @@
 # @fungi.computer/spore
 
+## 0.29.10
+
+### Patch Changes
+
+- @fungi.computer/parakeet@0.21.29
+
 ## 0.29.9
 
 ### Patch Changes
