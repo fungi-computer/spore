@@ -1,5 +1,12 @@
 # @fungi.computer/spore
 
+## 0.29.14
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/computer-contract@0.6.31
+
 ## 0.29.13
 
 ### Patch Changes

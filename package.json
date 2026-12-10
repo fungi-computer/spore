@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.29.13",
+  "version": "0.29.14",
   "private": false,
   "type": "module",
   "bin": {
@@ -43,7 +43,7 @@
     "@fungi.computer/approvals": "0.4.3",
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/cli-version": "0.0.2",
-    "@fungi.computer/computer-contract": "0.6.30",
+    "@fungi.computer/computer-contract": "0.6.31",
     "@fungi.computer/corral": "0.2.19",
     "@fungi.computer/gills": "0.4.0",
     "@fungi.computer/lantern": "0.4.3",
