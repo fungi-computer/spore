@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.29.22",
+  "version": "0.29.23",
   "private": false,
   "type": "module",
   "bin": {
@@ -43,18 +43,18 @@
     "@fungi.computer/approvals": "0.4.4",
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/cli-version": "0.0.2",
-    "@fungi.computer/computer-contract": "0.6.34",
-    "@fungi.computer/corral": "0.2.25",
+    "@fungi.computer/computer-contract": "0.6.35",
+    "@fungi.computer/corral": "0.2.26",
     "@fungi.computer/gills": "0.4.0",
     "@fungi.computer/lantern": "0.4.3",
     "@fungi.computer/maosaico": "0.3.1",
     "@fungi.computer/nacre": "0.16.6",
-    "@fungi.computer/parakeet": "0.21.39",
-    "@fungi.computer/shiitake": "0.25.25",
-    "@fungi.computer/shiitake-extensions": "0.17.25",
+    "@fungi.computer/parakeet": "0.21.40",
+    "@fungi.computer/shiitake": "0.25.26",
+    "@fungi.computer/shiitake-extensions": "0.17.26",
     "@fungi.computer/stipe": "0.1.2",
-    "@fungi.computer/truffle": "0.24.13",
-    "@fungi.computer/veil": "0.12.10",
+    "@fungi.computer/truffle": "0.24.14",
+    "@fungi.computer/veil": "0.12.11",
     "@fungi.computer/whistle": "0.4.0",
     "@opencode-ai/pty": "0.3.0",
     "@opentui/core": "0.5.10",
@@ -75,7 +75,7 @@
     "write-file-atomic": "8.0.0",
     "ws": "8.18.0",
     "zod": "4.4.3",
-    "@fungi.computer/session-wire": "0.0.22"
+    "@fungi.computer/session-wire": "0.0.23"
   },
   "dependenciesMeta": {
     "@fungi.computer/parakeet": {
@@ -87,7 +87,7 @@
     "@earendil-works/pi-ai": "1.5.2",
     "@fungi.computer/capnweb": "0.12.0-fungi.0",
     "@fungi.computer/mule": "0.4.4",
-    "@fungi.computer/parakeet-testing": "0.3.25",
+    "@fungi.computer/parakeet-testing": "0.3.26",
     "@fungi.computer/sigils": "0.3.3",
     "@fungi.computer/watchdog": "0.2.1",
     "@types/node": "24.13.3",
