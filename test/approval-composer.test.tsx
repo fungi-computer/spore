@@ -50,6 +50,7 @@ function approval(recordId = "approval-1", revision = 7): ApprovalView {
       updatedAt: 100,
     },
     canAnswer: true,
+    inputJson: "{}",
     canSetAutoApprove: false,
   };
 }

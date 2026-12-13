@@ -62,6 +62,7 @@ function form(
         updatedAt: 100,
       },
       canAnswer: true,
+      inputJson: "{}",
       canSetAutoApprove: false,
     },
   };

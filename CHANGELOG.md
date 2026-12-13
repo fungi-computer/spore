@@ -1,5 +1,29 @@
 # @fungi.computer/spore
 
+## 0.29.35
+
+### Patch Changes
+
+- Changes since 0.29.34:
+
+  - fix(approvals): migrate records and disclose complete reviewed input
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.43.0
+  - @fungi.computer/approvals@0.5.0
+  - @fungi.computer/parakeet@0.22.0
+  - @fungi.computer/whistle@0.4.1
+  - @fungi.computer/nacre@0.16.13
+  - @fungi.computer/session-wire@0.0.30
+  - @fungi.computer/shiitake@0.25.33
+  - @fungi.computer/truffle@0.24.21
+  - @fungi.computer/shiitake-extensions@0.17.33
+  - @fungi.computer/corral@0.2.33
+  - @fungi.computer/computer-contract@0.6.39
+
 ## 0.29.34
 
 ### Patch Changes
