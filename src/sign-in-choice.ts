@@ -1,5 +1,8 @@
-import { isCancel, type Cli } from "@fungi.computer/lantern";
-import type { LocalLoginProvider } from "@fungi.computer/truffle/login";
+import { isCancel, type Cli, type Option } from "@fungi.computer/lantern";
+import {
+  localPopularProviderIds,
+  type LocalLoginProvider,
+} from "@fungi.computer/truffle/login";
 
 /** The ways a person can give their agent a model. */
 export type SignInDoor = "fungi" | "subscription" | "api_key";
@@ -30,18 +33,28 @@ function planName(label: string): string {
 export function subscriptionChoices(
   registry: readonly LocalLoginProvider[],
 ): readonly SubscriptionChoice[] {
-  return registry.flatMap((provider) => {
-    const method = provider.methods.find((one) => one.kind === "subscription");
-    return provider.id === "fungi" || method === undefined
-      ? []
-      : [
-          {
-            providerId: provider.id,
-            name: planName(method.label),
-            label: method.label,
-          },
-        ];
-  });
+  return registry
+    .flatMap((provider) => {
+      const method = provider.methods.find(
+        (one) => one.kind === "subscription",
+      );
+      return provider.id === "fungi" || method === undefined
+        ? []
+        : [
+            {
+              providerId: provider.id,
+              name: planName(method.label),
+              label: method.label,
+            },
+          ];
+    })
+    .sort((a, b) => {
+      const rank = (id: string) => {
+        const index = localPopularProviderIds.indexOf(id);
+        return index < 0 ? localPopularProviderIds.length : index;
+      };
+      return rank(a.providerId) - rank(b.providerId);
+    });
 }
 
 /** "ChatGPT", "ChatGPT or Anthropic (Claude Pro/Max)", or nothing when no subscription is offered. */
@@ -64,7 +77,10 @@ export async function chooseSignInDoor(
   if (options.subscriptions.length > 0)
     doors.push({
       value: "subscription",
-      label: `Use my ${subscriptionNames(options.subscriptions)} subscription (recommended)`,
+      label:
+        options.subscriptions.length === 1
+          ? `Use my ${subscriptionNames(options.subscriptions)} subscription (recommended)`
+          : "Use a paid subscription (ChatGPT, Copilot, …)",
     });
   doors.push(
     {
@@ -91,11 +107,14 @@ export async function chooseSubscription(
   if (choices.length === 1 && only !== undefined) return only.providerId;
   const provider = await cli.select({
     message: "Which subscription should Shiitake use?",
-    options: choices.map((choice) => ({
-      value: choice.providerId,
-      label: choice.name,
-      hint: choice.label,
-    })),
+    options: choices.map((choice) => {
+      const option: Option<string> = {
+        value: choice.providerId,
+        label: choice.name,
+      };
+      if (choice.label.includes(" · from ")) option.hint = choice.label;
+      return option;
+    }),
   });
   return isCancel(provider) ? undefined : provider;
 }

@@ -66,6 +66,8 @@ export type ToastStore = Readonly<{
   show: (input: ToastInput) => void;
   /** Dismiss the toast on screen; the next queued one takes its place. */
   dismiss: () => void;
+  /** Remove a producer's visible and queued cards without dismissing other attention. */
+  dismissKey: (key: string) => void;
   /** Run once; advance on completion, or retain a warning on failure. */
   activate: () => void;
   /** Stop the clock while the pointer rests on the toast. */
@@ -211,6 +213,18 @@ export function createToastStore(): ToastStore {
       publish();
     },
     dismiss,
+    dismissKey: (key) => {
+      if (disposed) return;
+      const ownedKey = toastText(key);
+      const previous = queue.length;
+      queue = queue.filter((waiting) => waiting.key !== ownedKey);
+      if (current?.key === ownedKey) {
+        // Completion handlers check the card ID before touching a later card.
+        if (current.actionPending)
+          current = { ...current, actionPending: false };
+        dismiss();
+      } else if (queue.length !== previous) publish();
+    },
     activate: () => {
       if (disposed || current?.actionPending) return;
       const active = current;

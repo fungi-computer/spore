@@ -3,16 +3,16 @@ import type {
   PrivateLocalAgentChoice,
   PrivateLocalSessionChoice,
 } from "@fungi.computer/truffle/service";
-import { fungiWordmark } from "@fungi.computer/lantern/banner";
 import type { createRoot } from "@opentui/react";
 import { useTerminalDimensions } from "@opentui/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Picker } from "./button/picker.js";
 import { useHostColors } from "./button/dialog-surface.js";
 import { fitFooterCaption } from "./button/footer-layout.js";
 import { terminalText } from "./button/terminal-text.js";
 import { agentLabel } from "./agent-label.js";
 import type { ThemeFrameProps } from "./tui-cli-contract.js";
+import { useToast } from "./button/toast.js";
 
 /** What the person picked on the landing screen. */
 export type LandingChoice =
@@ -38,6 +38,8 @@ export type LandingRenderer = (
 export type LandingSummary = Readonly<{
   account: string | undefined;
   model: string | undefined;
+  /** A safe, verified cause shown once as a toast, without shifting the rows. */
+  issue?: string | undefined;
 }>;
 
 export type LandingProps = Readonly<{
@@ -49,8 +51,6 @@ export type LandingProps = Readonly<{
   loadSummary: (signal: AbortSignal) => Promise<LandingSummary>;
   choose: (choice: LandingChoice | undefined) => void;
 }>;
-
-const wordmark = fungiWordmark.replace(/^\n+|\n+$/gu, "");
 
 /** A project folder with the home directory shortened to `~`. */
 export function displayFolder(folder: string) {
@@ -77,6 +77,8 @@ export function Landing({
   choose,
 }: LandingProps) {
   const colors = useHostColors();
+  const toast = useToast();
+  const issueKey = `landing-auth:${useId()}`;
   const { height, width } = useTerminalDimensions();
   // A changed Agent list restarts the picker, so a highlight is only good
   // for the list it was made in.
@@ -87,7 +89,15 @@ export function Landing({
     const controller = new AbortController();
     loadSummary(controller.signal).then(
       (value) => {
-        if (!controller.signal.aborted) setSummary(value);
+        if (!controller.signal.aborted) {
+          setSummary(value);
+          if (value.issue !== undefined)
+            toast.show({
+              variant: "error",
+              key: issueKey,
+              message: `${value.issue} Use /login in a conversation to sign in again.`,
+            });
+        }
       },
       () => {
         if (!controller.signal.aborted)
@@ -96,9 +106,9 @@ export function Landing({
     );
     return () => {
       controller.abort();
+      toast.dismissKey(issueKey);
     };
-  }, [loadSummary]);
-  const roomy = height >= 34 && width >= 72;
+  }, [loadSummary, toast, issueKey]);
   const contentWidth = Math.max(1, Math.min(84, width - 4));
   const signedIn =
     summary !== "loading" &&
@@ -131,18 +141,13 @@ export function Landing({
         minHeight={0}
       >
         <box flexDirection="column" flexShrink={0}>
-          {roomy ? (
-            <text fg={colors.primary} alignSelf="center">
-              {wordmark}
-            </text>
-          ) : null}
           <text
             fg={colors.foreground}
             attributes={2}
             marginBottom={1}
             alignSelf="center"
           >
-            {roomy ? "Your ideas, growing." : "fungi · Your ideas, growing."}
+            fungi · Your ideas, growing.
           </text>
           {summary === "loading" ? (
             <>
@@ -160,6 +165,9 @@ export function Landing({
             </>
           )}
           {detail("Folder", displayFolder(folder))}
+          <text fg={colors.info} attributes={2} height={1} wrapMode="none">
+            Apps to try: fungi oyster try
+          </text>
           {notice === undefined ? null : (
             <text fg={colors.info} marginTop={1} wrapMode="word">
               {terminalText(notice)}
@@ -167,7 +175,7 @@ export function Landing({
           )}
           {summary !== "loading" && !signedIn ? (
             <text fg={colors.info} marginTop={1}>
-              Sign in to start: run fungi login, or type /login in a session.
+              Type /login in a conversation to connect a model.
             </text>
           ) : null}
         </box>

@@ -1,3 +1,4 @@
+import { LocalApiKeyRefusal } from "@fungi.computer/truffle/auth";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
 import {
@@ -11,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { expect, test } from "bun:test";
+import { expect, test, beforeEach, afterEach } from "bun:test";
 import { z } from "zod";
 import { openPrivateModels } from "@fungi.computer/truffle";
 import type { LocalAuthCliOptions } from "@fungi.computer/truffle/auth";
@@ -21,6 +22,19 @@ import { manageLocalExecRules } from "@fungi.computer/truffle/rules";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 import { ShiitakeError } from "@fungi.computer/session-wire";
 import { fungiCliFailureLine, runFungiCli } from "../src/cli.js";
+
+const display = process.env.DISPLAY;
+const ssh = process.env.SSH_CONNECTION;
+beforeEach(() => {
+  process.env.DISPLAY = ":fixture";
+  delete process.env.SSH_CONNECTION;
+});
+afterEach(() => {
+  if (display === undefined) delete process.env.DISPLAY;
+  else process.env.DISPLAY = display;
+  if (ssh === undefined) delete process.env.SSH_CONNECTION;
+  else process.env.SSH_CONNECTION = ssh;
+});
 
 const cliVersion = z
   .looseObject({ version: z.string().min(1) })
@@ -290,6 +304,7 @@ test("permissions from an Agent subfolder list and remove the project rule witho
 test("--yes is accepted for the bare CLI and never mounts an unattended agent UI", async () => {
   let output = "";
   const models: NonNullable<LocalAuthCliOptions["models"]> = {
+    getAuth: () => Promise.resolve(undefined),
     getProviders: () => openaiProviders,
     checkAuth: () => Promise.resolve({ type: "oauth" }),
     login: () => Promise.reject(new Error("unexpected login")),
@@ -400,6 +415,7 @@ test("default top-level auth dispatch uses the maintained Models owner", async (
   let selectedMethod: string | undefined;
   let statusOutput = "";
   const authModels: NonNullable<LocalAuthCliOptions["models"]> = {
+    getAuth: () => Promise.resolve(undefined),
     getProviders: () => openaiProviders,
     checkAuth: () => Promise.resolve({ type: "oauth" }),
     login: async (_provider, _method, interaction) => {
@@ -655,6 +671,7 @@ test("fungi login sends the selected MCP endpoint to the OAuth enrollment flow",
       },
     },
     {
+      browserAvailable: () => true,
       signInFungi: (endpoint) => {
         selected = endpoint;
         return Promise.resolve();
@@ -1040,6 +1057,7 @@ test("an interactive Fungi MCP login confirms before replacing another origin", 
     ["login", "--fungi-mcp", "https://hub.test/api/teams/team-1/mcp"],
     { stdout: sink.stdout, stdin: Readable.from(["y\n"]), interactive: true },
     {
+      browserAvailable: () => true,
       signInFungi: async (_endpoint, options) => {
         answer = await options.confirmReplace?.(
           "https://preview.test",
@@ -1056,6 +1074,7 @@ test("an interactive Fungi MCP login confirms before replacing another origin", 
     ["login", "--fungi-mcp", "https://hub.test/api/teams/team-1/mcp"],
     { stdout: capture().stdout, interactive: false },
     {
+      browserAvailable: () => true,
       signInFungi: (_endpoint, options) => {
         offered = options.confirmReplace !== undefined;
         return Promise.resolve();
@@ -1065,7 +1084,7 @@ test("an interactive Fungi MCP login confirms before replacing another origin", 
   expect(offered).toBe(false);
 });
 
-test("a failed run without any model login points at fungi login", async () => {
+test("a service failure without a model login preserves its real cause without extra guidance", async () => {
   const stopped = new Error("model stream failed");
   const written: string[] = [];
   const original = process.stderr.write.bind(process.stderr);
@@ -1080,6 +1099,7 @@ test("a failed run without any model login points at fungi login", async () => {
         {
           cwd: "/tmp",
           authModels: {
+            getAuth: () => Promise.resolve(undefined),
             getProviders: () => openaiProviders,
             checkAuth: () => Promise.resolve(undefined),
             login: () => Promise.reject(new Error("unused")),
@@ -1098,11 +1118,7 @@ test("a failed run without any model login points at fungi login", async () => {
   } finally {
     process.stderr.write = original;
   }
-  expect(written.join("")).toContain("Use your own ChatGPT subscription");
-  expect(written.join("")).not.toContain("--provider anthropic");
-  expect(written.join("")).toContain(
-    "fungi login --provider openai --auth-type oauth",
-  );
+  expect(written.join("")).toBe("");
 });
 
 test("fungi computers lists Team state and start uses lantern progress without opening a Session", async () => {
@@ -1214,6 +1230,7 @@ test("Fungi login accepts an explicit Hub and enrolls one account for models and
     ["login", "--provider", "fungi", "--hub", "https://staging.fungi.computer"],
     { interactive: false, stdout: sink.stdout },
     {
+      browserAvailable: () => true,
       signInFungi: (issuer) => {
         selected = issuer;
         return Promise.resolve();
@@ -1236,6 +1253,7 @@ test("bare login keeps the saved Hub and models payer under the shared Fungi acc
           issuer: "https://saved.test",
           accessExpiresAt: new Date(0),
         }),
+      browserAvailable: () => true,
       signInFungi: (issuer) => {
         selected = issuer;
         return Promise.resolve();
@@ -1263,6 +1281,7 @@ test("Hub selection rejects foreign provider options and invalid origins before 
         argv,
         { interactive: false },
         {
+          browserAvailable: () => true,
           signInFungi: () => {
             calls += 1;
             return Promise.resolve();
@@ -1305,6 +1324,7 @@ test("Fungi CLI login obeys the subscription kill switch before opening account 
         ["login", "--provider", "fungi"],
         { interactive: false },
         {
+          browserAvailable: () => true,
           signInFungi: () => {
             calls += 1;
             return Promise.resolve();
@@ -1381,6 +1401,7 @@ test("ACP terminal authentication's appended login uses the ordinary login owner
     ],
     {},
     {
+      browserAvailable: () => true,
       signInFungi: (received) => {
         endpoint = received;
         return Promise.resolve();
@@ -1629,6 +1650,7 @@ test("fungi run --workspace tells an unsigned user how to sign in and exits 1 wi
           cwd: home,
           stderr: stream,
           authModels: {
+            getAuth: () => Promise.resolve(undefined),
             getProviders: () => openaiProviders,
             checkAuth: () => Promise.resolve(undefined),
             login: () => Promise.reject(new Error("unused")),
@@ -1643,15 +1665,15 @@ test("fungi run --workspace tells an unsigned user how to sign in and exits 1 wi
         },
         home,
       ),
-      (cause) => cause === rejected,
+      (cause) => {
+        stream.write(fungiCliFailureLine(cause));
+        return cause === rejected;
+      },
     );
   } finally {
     await rm(home, { recursive: true, force: true });
   }
-  stream.write(fungiCliFailureLine(rejected));
-  expect(stderr).toContain(
-    "Use your own ChatGPT subscription: /login in a Session, or fungi login --provider openai --auth-type oauth in the CLI. An API key or an extension's sign-in works too. For hosted Fungi, run fungi login --provider fungi.\nfungi: No signed-in model provider is available.",
-  );
+  expect(stderr).toBe("fungi: No model connected. Run fungi login.\n");
   expect(stderr).not.toContain("model:rejected");
   expect(stderr).not.toMatch(/\n\s+at |Error:|terminal outcome/u);
 });
@@ -1768,4 +1790,12 @@ test("fungi oyster and fungi app delegate to the owning packages at the released
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("only the command boundary adds CLI guidance to an API-key refusal", () => {
+  const refusal = new LocalApiKeyRefusal("rejected", "OpenAI", 401);
+  expect(refusal.message).not.toContain("fungi login");
+  expect(fungiCliFailureLine(refusal)).toBe(
+    "fungi: OpenAI rejected this API key (HTTP 401). Run fungi login.\n",
+  );
 });

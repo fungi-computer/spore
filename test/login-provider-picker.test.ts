@@ -12,6 +12,7 @@ const providers = (await openPrivateModels()).getProviders();
 
 function models(): LocalAuthModels {
   return {
+    getAuth: () => Promise.resolve(undefined),
     getProviders: () => providers,
     checkAuth: (id) =>
       Promise.resolve(id === "openai" ? { type: "oauth" } : undefined),
@@ -128,7 +129,7 @@ test("expanded providers use the actual terminal height", async () => {
 
 // Locks in the CLI line (`fungi: No key entered`); it passed before the
 // Local-service fix because the CLI never crossed the service.
-test("fungi login refuses a blank API key with plain No key entered and stores nothing", async () => {
+test("fungi login keeps a blank key in the prompt and Escape goes back without saving", async () => {
   const input = new PassThrough();
   const output = Object.assign(new PassThrough(), { columns: 80, rows: 36 });
   let shown = "";
@@ -139,6 +140,8 @@ test("fungi login refuses a blank API key with plain No key entered and stores n
     if (!answered && text.includes("Enter OpenAI API key")) {
       answered = true;
       queueMicrotask(() => input.write("\r"));
+    } else if (text.includes("Enter a key, or press Esc to go back.")) {
+      queueMicrotask(() => input.write("\u001b"));
     }
   });
   const openai = (await openPrivateModels())
@@ -162,6 +165,7 @@ test("fungi login refuses a blank API key with plain No key entered and stores n
     },
   };
   const authModels: LocalAuthModels = {
+    getAuth: () => Promise.resolve(undefined),
     getProviders: () => [provider],
     checkAuth: () => Promise.resolve(undefined),
     login: async (_id, _type, auth) => {
@@ -178,8 +182,7 @@ test("fungi login refuses a blank API key with plain No key entered and stores n
       authModels,
     }),
     // bin.ts prints a failure as `fungi: <message>`; the message is the line.
-    (cause: unknown) =>
-      cause instanceof Error && cause.message === "No key entered",
+    (cause: unknown) => cause instanceof Error && cause.name === "AbortError",
   );
   expect(shown).not.toContain("login complete");
 });

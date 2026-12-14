@@ -1,3 +1,4 @@
+import { localServiceReady } from "./fixtures/local-service-status.js";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { runFungiCli } from "../src/cli.js";
@@ -77,8 +78,9 @@ test("help descriptions share column 33", () => {
 test("doctor prints its title once", async () => {
   let text = "";
   await runDoctor({
-    localServiceStatus: () => Promise.resolve(undefined),
+    localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
+      getAuth: () => Promise.resolve(undefined),
       getProviders: () => [],
       checkAuth: () => Promise.resolve(undefined),
       login: () => Promise.reject(new Error("unused")),

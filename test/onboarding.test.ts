@@ -1,3 +1,5 @@
+import { localServiceReady } from "./fixtures/local-service-status.js";
+import { EventEmitter } from "node:events";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -10,7 +12,11 @@ import {
   modelLoginMissing,
   runOnboarding,
 } from "../src/onboarding.js";
-import { linearAuthInteraction } from "@fungi.computer/truffle/auth";
+import {
+  linearAuthInteraction,
+  runLocalAuthCli,
+} from "@fungi.computer/truffle/auth";
+import { openPrivateModels } from "@fungi.computer/truffle";
 import { runDoctor } from "../src/doctor.js";
 import {
   subscriptionChoices,
@@ -183,8 +189,9 @@ test("non-interactive login rejects credential prompts instead of consuming stdi
 test("doctor reports actual failed checks without exposing credentials or blocking later checks", async () => {
   let output = "";
   const result = await runDoctor({
-    localServiceStatus: () => Promise.resolve(undefined),
+    localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
+      getAuth: () => Promise.resolve(undefined),
       getProviders: () => [],
       checkAuth: () => Promise.resolve(undefined),
       login: () => Promise.reject(new Error("unused")),
@@ -198,7 +205,7 @@ test("doctor reports actual failed checks without exposing credentials or blocki
     },
   });
   expect(result).toBe(false);
-  expect(output).toContain("SETUP Local service: Not running yet.");
+  expect(output).toContain("PASS Local diagnostics: ACTIVE");
   expect(output).toContain("SETUP Fungi sign-in: Not signed in to Fungi.");
   expect(output).toContain("SETUP Fungi models: Not set up.");
   expect(output).toContain("Next: run fungi login to use a subscription");
@@ -214,8 +221,9 @@ test("doctor reports actual failed checks without exposing credentials or blocki
 test("doctor treats an untouched install as unfinished setup, not failure", async () => {
   let output = "";
   const passed = await runDoctor({
-    localServiceStatus: () => Promise.resolve(undefined),
+    localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
+      getAuth: () => Promise.resolve(undefined),
       getProviders: () => [],
       checkAuth: () => Promise.resolve(undefined),
       login: () => Promise.reject(new Error("unused")),
@@ -237,8 +245,9 @@ test("doctor reports Fungi readiness separately from a working subscription", as
   let output = "";
   const checked: string[] = [];
   const passed = await runDoctor({
-    localServiceStatus: () => Promise.resolve(undefined),
+    localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
+      getAuth: () => Promise.resolve(undefined),
       getProviders: () => [],
       checkAuth: (provider) => {
         checked.push(provider);
@@ -274,7 +283,7 @@ test("doctor reports Fungi readiness separately from a working subscription", as
 test("doctor reports saved Fungi sign-in and a ready model without credential values", async () => {
   let output = "";
   const passed = await runDoctor({
-    localServiceStatus: () =>
+    localServiceStart: () =>
       Promise.resolve({
         protocol: 5,
         version: "source",
@@ -284,6 +293,7 @@ test("doctor reports saved Fungi sign-in and a ready model without credential va
         diagnostics: { state: "active" },
       }),
     models: {
+      getAuth: () => Promise.resolve(undefined),
       getProviders: () => [],
       checkAuth: () => Promise.resolve({ type: "oauth" }),
       login: () => Promise.reject(new Error("unused")),
@@ -311,6 +321,7 @@ test("doctor reports saved Fungi sign-in and a ready model without credential va
 
 test("first-run setup is skipped when any provider already has a login", async () => {
   const signedIn = (id: string) => ({
+    getAuth: () => Promise.resolve(undefined),
     getProviders: () => [
       { id: "fungi" },
       { id: "anthropic" },
@@ -322,4 +333,159 @@ test("first-run setup is skipped when any provider already has a login", async (
   expect(await modelLoginMissing(signedIn("anthropic"))).toBe(false);
   expect(await modelLoginMissing(signedIn("none"))).toBe(true);
   expect(await modelLoginMissing(signedIn("anthropic"), "openai")).toBe(true);
+});
+
+test("Esc through real Local auth returns to setup without saving or exiting", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fungi-onboarding-back-"));
+  const path = join(root, "onboarding.json");
+  const input = new PassThrough();
+  let questions = 0;
+  let dispatched = 0;
+  let back = false;
+  let escaped = false;
+  const credentialPath = join(root, "credentials.json");
+  try {
+    const opened = await runOnboarding({
+      interactive: true,
+      yes: false,
+      path,
+      input,
+      subscriptions,
+      write: (text) => {
+        if (!escaped && text.includes("Enter OpenAI API key")) {
+          escaped = true;
+          queueMicrotask(() => input.write("\u001b"));
+        }
+        if (
+          text.includes("How should Shiitake reach a model?") &&
+          (questions === 0 || back)
+        ) {
+          back = false;
+          questions++;
+          queueMicrotask(() =>
+            input.write(
+              questions === 1
+                ? "\u001b[B\u001b[B\r"
+                : "\u001b[B\u001b[B\u001b[B\r",
+            ),
+          );
+        }
+      },
+      signIn: async (door, cli) => {
+        dispatched++;
+        expect(door).toBe("api_key");
+        expect(await hasOnboarding(path)).toBe(false);
+        try {
+          await runLocalAuthCli(
+            ["login", "--provider", "openai", "--auth-type", "api_key"],
+            {
+              credentialPath,
+              interaction: linearAuthInteraction(true, cli),
+            },
+          );
+        } catch (cause) {
+          back = true;
+          throw cause;
+        }
+      },
+    });
+    expect(opened).toBe(true);
+    expect(questions).toBe(2);
+    expect(dispatched).toBe(1);
+    expect(escaped).toBe(true);
+    expect(
+      await (await openPrivateModels(credentialPath)).checkAuth("openai"),
+    ).toBeUndefined();
+    expect(JSON.parse(await readFile(path, "utf8"))).toMatchObject({
+      door: "later",
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Ctrl-C through real Local auth quits setup without recording a choice", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fungi-setup-interrupt-")),
+    path = join(root, "onboarding.json"),
+    credentialPath = join(root, "credentials.json");
+  const input = new PassThrough();
+  let sentDoor = false,
+    sentInterrupt = false,
+    text = "",
+    calls = 0;
+  try {
+    const opened = await runOnboarding({
+      interactive: true,
+      yes: false,
+      path,
+      input,
+      subscriptions,
+      write: (chunk) => {
+        text += chunk;
+        if (!sentDoor && chunk.includes("How should Shiitake reach a model?")) {
+          sentDoor = true;
+          queueMicrotask(() => input.write("\u001b[B\u001b[B\r"));
+        }
+        if (!sentInterrupt && chunk.includes("Enter OpenAI API key")) {
+          sentInterrupt = true;
+          queueMicrotask(() => input.write("\u0003"));
+        }
+      },
+      signIn: async (door, cli) => {
+        calls++;
+        expect(door).toBe("api_key");
+        await runLocalAuthCli(
+          ["login", "--provider", "openai", "--auth-type", "api_key"],
+          { credentialPath, interaction: linearAuthInteraction(true, cli) },
+        );
+      },
+    });
+    expect(opened).toBe(false);
+    expect(calls).toBe(1);
+    expect(sentInterrupt).toBe(true);
+    expect(await hasOnboarding(path)).toBe(false);
+    expect(text).toContain("Setup not finished. Run fungi to continue.");
+    expect(text).not.toContain("Cancelled");
+    expect(
+      await (await openPrivateModels(credentialPath)).checkAuth("openai"),
+    ).toBeUndefined();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an interrupt arriving as sign-in completes cannot save a setup choice", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fungi-setup-signal-")),
+    path = join(root, "onboarding.json"),
+    input = new PassThrough(),
+    signals = new EventEmitter();
+  let sent = false,
+    text = "";
+  try {
+    const opened = await runOnboarding({
+      interactive: true,
+      yes: false,
+      path,
+      input,
+      signals,
+      subscriptions,
+      write: (chunk) => {
+        text += chunk;
+        if (!sent && chunk.includes("How should Shiitake reach a model?")) {
+          sent = true;
+          queueMicrotask(() => input.write("\r"));
+        }
+      },
+      signIn: () => {
+        signals.emit("SIGINT");
+        return Promise.resolve();
+      },
+    });
+    expect(opened).toBe(false);
+    expect(await hasOnboarding(path)).toBe(false);
+    expect(text).toContain("Setup not finished. Run fungi to continue.");
+    expect(signals.listenerCount("SIGINT")).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

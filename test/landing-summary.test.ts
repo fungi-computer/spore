@@ -98,3 +98,50 @@ test("the picker's chosen Agent drives the landing model; several Agents show no
     await b.close();
   }
 });
+
+for (const status of [200, 401, 403, 503]) {
+  test(`landing checks a previously saved OpenAI key before claiming readiness (HTTP ${String(status)})`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "landing-saved-key-"));
+    cleanup.push(root);
+    const models = createModels();
+    models.setProvider(openaiProvider());
+    const auth = spyOn(models, "checkAuth").mockImplementation((id) =>
+      Promise.resolve(id === "openai" ? { type: "api_key" } : undefined),
+    );
+    const resolved = spyOn(models, "getAuth").mockResolvedValue({
+      auth: { apiKey: "synthetic-saved-key" },
+    });
+    const request = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(
+        () => Promise.resolve(new Response(null, { status })),
+        globalThis.fetch,
+      ),
+    );
+    try {
+      const summary = await readLandingSummary(models, [], signal, {
+        credentialPath: join(root, "credentials.json"),
+      });
+      expect(request).toHaveBeenCalledTimes(1);
+      if (status === 200) {
+        expect(summary.account).toBe("OpenAI API key verified");
+        expect(summary.model).toContain("openai/");
+        expect(summary.issue).toBeUndefined();
+      } else {
+        expect(summary.account).toBe(
+          status === 401 ? undefined : "Sign-in not verified",
+        );
+        expect(summary.model).toBeUndefined();
+        expect(summary.issue).toContain(`HTTP ${String(status)}`);
+        if (status === 403) {
+          expect(summary.issue).toContain("may lack Models read permission");
+          expect(summary.issue).not.toContain("rejected this API key");
+        }
+      }
+      expect(JSON.stringify(summary)).not.toContain("synthetic-saved-key");
+    } finally {
+      request.mockRestore();
+      resolved.mockRestore();
+      auth.mockRestore();
+    }
+  });
+}

@@ -1,4 +1,8 @@
-import type { LocalAuthCliOptions } from "@fungi.computer/truffle/auth";
+import {
+  verifyLocalProviderApiKey,
+  LocalApiKeyRefusal,
+  type LocalAuthCliOptions,
+} from "@fungi.computer/truffle/auth";
 import { Cli } from "@fungi.computer/lantern";
 import { Writable } from "node:stream";
 import process from "node:process";
@@ -21,8 +25,8 @@ export async function runDoctor(options: {
   >;
   endpoint?: string | undefined;
   version: string;
-  /** Read only: doctor must never start or restart the Local service. */
-  localServiceStatus: PrivateLocalServiceManager["status"];
+  /** Attempt startup so a refusal is diagnosed before the first Session. */
+  localServiceStart: PrivateLocalServiceManager["start"];
   interactive?: boolean;
   write: (message: string) => void;
   connect?: (url: string) => Promise<boolean>;
@@ -50,25 +54,24 @@ export async function runDoctor(options: {
   };
   options.write("fungi doctor\n");
   try {
-    const service = await options.localServiceStatus();
-    if (service === undefined) {
-      setup(
-        "Local service",
-        "Not running yet. It starts the first time you run fungi.",
-      );
-    } else {
-      const diagnostics = service.diagnostics;
-      report(
-        "Local diagnostics",
-        diagnostics.state === "active",
-        diagnostics.state === "active"
-          ? "ACTIVE"
-          : `FAILED ${diagnostics.code} since ${diagnostics.since}`,
-      );
-    }
+    const service = await options.localServiceStart();
+    const diagnostics = service.diagnostics;
+    report(
+      "Local diagnostics",
+      diagnostics.state === "active",
+      diagnostics.state === "active"
+        ? "ACTIVE"
+        : `FAILED ${diagnostics.code} since ${diagnostics.since}`,
+    );
   } catch (cause) {
     reportFailure("doctor-local-service-check", cause);
-    report("Local service", false, "Could not read live service status");
+    report(
+      "Local service",
+      false,
+      cause instanceof Error
+        ? cause.message
+        : "Local service startup failed; see ~/.fungi/logs/local.jsonl",
+    );
   }
   const { header } = z
     .object({
@@ -128,22 +131,30 @@ export async function runDoctor(options: {
     report("Saved sign-ins", false, "Could not read saved sign-ins");
   }
   for (const [providerId, name] of [
-    ["openai", "ChatGPT"],
+    ["openai", "OpenAI"],
     ["anthropic", "Anthropic"],
   ] as const) {
     try {
       const auth = await options.models.checkAuth(providerId);
       if (auth !== undefined) {
+        if (auth.type === "api_key")
+          await verifyLocalProviderApiKey(options.models, providerId);
         modelProviderReady = true;
         report(
-          name,
+          auth.type === "oauth" && providerId === "openai" ? "ChatGPT" : name,
           true,
-          auth.type === "oauth" ? "subscription ready" : "API key ready",
+          auth.type === "oauth" ? "subscription ready" : "API key verified",
         );
       }
     } catch (cause) {
       reportFailure("doctor-provider-auth-check", cause);
-      report(name, false, "Could not check provider configuration");
+      report(
+        name,
+        false,
+        cause instanceof LocalApiKeyRefusal
+          ? cause.message
+          : "Could not check provider configuration",
+      );
     }
   }
   const url =

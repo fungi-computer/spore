@@ -1,5 +1,22 @@
 # @fungi.computer/spore
 
+## 0.29.43
+
+### Patch Changes
+
+- Changes since 0.29.42:
+
+  - fix: distinguish setup interrupts from back navigation
+  - fix: explain terminal login and local service failures
+  - fix: clarify key permissions and remove terminal art
+  - fix: verify saved keys before claiming terminal readiness
+  - fix: keep terminal sign-in honest and setup recoverable
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/lantern@0.4.4
+  - @fungi.computer/truffle@0.24.27
+
 ## 0.29.42
 
 ### Patch Changes

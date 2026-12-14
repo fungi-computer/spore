@@ -2,6 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
+import { emitKeypressEvents, type Key } from "node:readline";
 import { Writable, type Readable } from "node:stream";
 import { Cli } from "@fungi.computer/lantern";
 import writeFileAtomic from "write-file-atomic";
@@ -45,6 +46,10 @@ export type OnboardingOptions = {
   path?: string;
   /** Terminal input; defaults to this process's stdin. */
   input?: Readable;
+  signals?: {
+    on(signal: "SIGINT" | "SIGTERM", listener: () => void): void;
+    off(signal: "SIGINT" | "SIGTERM", listener: () => void): void;
+  };
   write: (message: string) => void;
   /** Run the chosen sign-in on this same screen; the banner is already shown. */
   signIn: (
@@ -85,20 +90,58 @@ export async function runOnboarding(
       },
     }),
   });
-  cli.welcome("Your ideas, growing.");
-  const door = await chooseSignInDoor(cli, {
-    allowSkip: true,
-    subscriptions: options.subscriptions,
-  });
-  if (door === undefined) return cancelled(cli);
-  if (door !== "later") await options.signIn(door, cli, options.subscriptions);
-  await saveSetup(options.path ?? setupPath(), savedDoor[door]);
-  cli.outro("Ready to grow.");
-  return true;
+  const input = options.input ?? process.stdin;
+  const signals = options.signals ?? process;
+  const interruption = { requested: false };
+  const wasInterrupted = (): boolean => interruption.requested;
+  const interrupt = () => {
+    interruption.requested = true;
+  };
+  const keypress = (_text: string, key: Key) => {
+    if (key.ctrl && (key.name === "c" || key.name === "d")) interrupt();
+  };
+  emitKeypressEvents(input);
+  input.on("keypress", keypress);
+  signals.on("SIGINT", interrupt);
+  signals.on("SIGTERM", interrupt);
+  try {
+    cli.info("Shiitake · Your ideas, growing.");
+    for (;;) {
+      const door = await chooseSignInDoor(cli, {
+        allowSkip: true,
+        subscriptions: options.subscriptions,
+      });
+      if (wasInterrupted()) return cancelled(cli, true);
+      if (door === undefined) return cancelled(cli, false);
+      if (door !== "later") {
+        try {
+          await options.signIn(door, cli, options.subscriptions);
+        } catch (cause) {
+          if (cause instanceof Error && cause.name === "AbortError") {
+            if (wasInterrupted()) return cancelled(cli, true);
+            continue;
+          }
+          throw cause;
+        }
+      }
+      if (wasInterrupted()) return cancelled(cli, true);
+      await saveSetup(options.path ?? setupPath(), savedDoor[door]);
+      cli.outro("Ready to grow.");
+      return true;
+    }
+  } finally {
+    input.off("keypress", keypress);
+    signals.off("SIGINT", interrupt);
+    signals.off("SIGTERM", interrupt);
+  }
 }
 
-function cancelled(cli: Cli): false {
-  cli.cancel("Setup skipped. Run fungi again whenever you're ready.");
+function cancelled(cli: Cli, interrupted = false): false {
+  cli.cancel(
+    interrupted
+      ? "Setup not finished. Run fungi to continue."
+      : "Setup skipped. Run fungi again whenever you're ready.",
+  );
   return false;
 }
 

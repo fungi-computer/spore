@@ -515,9 +515,7 @@ test("a rejected terminal stop restores HOME before the next CLI subprocess", as
       fixtureRetained: false,
       exitCode: 1,
     });
-    expect(stderr).toContain(
-      "fungi: No signed-in model provider is available.",
-    );
+    expect(stderr).toContain("fungi: No model connected. Run fungi login.");
     expect(stderr).not.toContain("Local service selection failed");
   } finally {
     // The regression must not itself poison the suite when run against RED.

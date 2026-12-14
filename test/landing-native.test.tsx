@@ -13,6 +13,7 @@ import { useTerminalTheme } from "../src/button/terminal-theme.js";
 import type { ThemeName } from "../src/button/theme-preferences.js";
 import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
 import { captureFrame } from "./frame-capture.js";
+import { ToastProvider } from "../src/button/toast.js";
 
 function ThemedLanding({
   theme,
@@ -21,7 +22,9 @@ function ThemedLanding({
   const presentation = useTerminalTheme(theme);
   return (
     <HostColorsContext.Provider value={presentation.colors}>
-      <Landing {...props} />
+      <ToastProvider>
+        <Landing {...props} />
+      </ToastProvider>
     </HostColorsContext.Provider>
   );
 }
@@ -74,6 +77,8 @@ for (const theme of ["latte", "mocha"] as const) {
         const frame = await waitForFrame(setup, (value) =>
           value.includes("Not signed in"),
         );
+        expect(frame).toContain("fungi · Your ideas, growing.");
+        expect(frame).not.toContain(",d8888b");
         expect(frame).toContain("None yet");
         expect(frame).toContain("Conversation 01");
         expect(frame).toContain("Enter open");

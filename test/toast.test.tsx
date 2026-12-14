@@ -364,3 +364,76 @@ test("attention overflow is visibly distinguished from the individually retained
     });
   }
 });
+
+test("releasing queued view attention preserves the current toast", () => {
+  const store = createToastStore();
+  try {
+    store.show({
+      variant: "info",
+      message: "Copy feedback",
+      key: "copy",
+      duration: "until-dismissed",
+    });
+    store.show({
+      variant: "error",
+      message: "Sign-in needed",
+      key: "landing",
+      duration: "until-dismissed",
+    });
+    store.dismissKey("landing");
+    expect(store.snapshot().current?.message).toBe("Copy feedback");
+    expect(store.snapshot().pending).toBe(0);
+  } finally {
+    store.dispose();
+  }
+});
+
+test("releasing visible view attention advances to another producer", () => {
+  const store = createToastStore();
+  try {
+    store.show({
+      variant: "error",
+      message: "Sign-in needed",
+      key: "landing",
+      duration: "until-dismissed",
+    });
+    store.show({
+      variant: "info",
+      message: "Copy feedback",
+      key: "copy",
+      duration: "until-dismissed",
+    });
+    store.dismissKey("landing");
+    expect(store.snapshot().current?.message).toBe("Copy feedback");
+    expect(store.snapshot().pending).toBe(0);
+  } finally {
+    store.dispose();
+  }
+});
+
+test("an action completing after its view closes cannot dismiss other attention", async () => {
+  const store = createToastStore(),
+    finished = Promise.withResolvers<undefined>();
+  try {
+    store.show({
+      variant: "info",
+      message: "Opening",
+      key: "landing",
+      duration: "until-dismissed",
+      action: { label: "Open", run: () => finished.promise },
+    });
+    store.show({
+      variant: "info",
+      message: "Other attention",
+      key: "other",
+      duration: "until-dismissed",
+    });
+    store.activate();
+    store.dismissKey("landing");
+    finished.resolve(undefined);
+    await Promise.resolve();
+    expect(store.snapshot().current?.message).toBe("Other attention");
+  } finally {
+    store.dispose();
+  }
+});

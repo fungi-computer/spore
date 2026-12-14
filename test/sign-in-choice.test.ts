@@ -79,7 +79,7 @@ test("an extension's sign-in joins the door without its provenance suffix, and i
   const { cli, seen } = picker();
   await chooseSignInDoor(cli, { allowSkip: true, subscriptions: choices });
   expect(seen[0]?.[0]?.label).toBe(
-    "Use my ChatGPT or Anthropic (Claude Pro/Max) subscription (recommended)",
+    "Use a paid subscription (ChatGPT, Copilot, …)",
   );
   expect(await chooseSubscription(cli, choices)).toBe("openai");
 });
@@ -92,4 +92,15 @@ test("one offered subscription needs no question, and none leaves no door", asyn
   expect(seen).toEqual([]);
   await chooseSignInDoor(cli, { allowSkip: false, subscriptions: [] });
   expect(seen[0]?.map((door) => door.value)).toEqual(["fungi", "api_key"]);
+});
+
+test("ChatGPT leads the subscription list regardless of registry order", () => {
+  const copilot: LocalLoginProvider = {
+    id: "github-copilot",
+    name: "GitHub Copilot",
+    methods: [{ kind: "subscription", label: "GitHub Copilot" }],
+  };
+  expect(
+    subscriptionChoices([copilot, chatgpt]).map((choice) => choice.providerId),
+  ).toEqual(["openai", "github-copilot"]);
 });

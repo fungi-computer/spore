@@ -6,6 +6,10 @@ import {
   resolveAgentStartupModel,
 } from "@fungi.computer/truffle";
 import type { LandingSummary } from "./landing.js";
+import {
+  LocalApiKeyRefusal,
+  verifyLocalProviderApiKey,
+} from "@fungi.computer/truffle/auth";
 
 /**
  * The Fungi account and Team, and the model a new Session would start with.
@@ -28,19 +32,40 @@ export async function readLandingSummary(
           signal,
         }),
   ]);
+  let modelAccount: string | undefined;
+  let issue: string | undefined;
+  if (model !== null) {
+    const auth = await models.checkAuth(model.providerId);
+    if (auth?.type === "api_key") {
+      const provider = models
+        .getProviders()
+        .find((one) => one.id === model.providerId);
+      const name = provider?.name ?? model.providerId;
+      if (model.providerId === "openai" || model.providerId === "anthropic") {
+        try {
+          await verifyLocalProviderApiKey(models, model.providerId, signal);
+          modelAccount = `${name} API key verified`;
+        } catch (cause) {
+          if (!(cause instanceof LocalApiKeyRefusal)) throw cause;
+          issue = cause.message;
+          if (cause.reason === "unreachable" || cause.reason === "unavailable")
+            modelAccount = "Sign-in not verified";
+        }
+      } else modelAccount = `${name} API key configured`;
+    } else modelAccount = `Signed in with ${model.providerId}`;
+  }
   return {
     account:
       login === undefined
-        ? model === null
-          ? undefined
-          : `Signed in with ${model.providerId}`
+        ? modelAccount
         : `Fungi · ${login.team?.name ?? "no Team chosen"}`,
     model:
-      model === null
+      model === null || issue !== undefined
         ? undefined
         : formatModelWithLevel(
             { provider: model.providerId, model: model.modelId },
             model.reasoning,
           ),
+    issue,
   };
 }

@@ -20,7 +20,7 @@ export type { ToastInput } from "./toast-store.js";
 export { toastDurationMs } from "./toast-store.js";
 
 /** What a caller needs: show a toast, or dismiss the one on screen. */
-export type ToastApi = Pick<ToastStore, "show" | "dismiss">;
+export type ToastApi = Pick<ToastStore, "show" | "dismiss" | "dismissKey">;
 
 const ToastContext = createContext<ToastStore | undefined>(undefined);
 
@@ -39,7 +39,14 @@ export function useToast(): ToastApi {
   const store = useContext(ToastContext);
   if (store === undefined)
     throw new Error("Toasts need a ToastProvider above this view");
-  return useMemo(() => ({ show: store.show, dismiss: store.dismiss }), [store]);
+  return useMemo(
+    () => ({
+      show: store.show,
+      dismiss: store.dismiss,
+      dismissKey: store.dismissKey,
+    }),
+    [store],
+  );
 }
 
 /**

@@ -65,7 +65,10 @@ export async function chooseLoginProvider(
       signal: controller.signal,
     });
     if (isCancel(selected))
-      throw new Error("Login cancelled. Run fungi login to try again.");
+      throw new DOMException(
+        "Login cancelled. Run fungi login to try again.",
+        "AbortError",
+      );
     return selected;
   } finally {
     signals.off("SIGINT", stop);
