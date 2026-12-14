@@ -9,6 +9,12 @@ Shiitake by Fungi is a coding agent that works in your project folder, on your
 own ChatGPT subscription. Spore installs it as the `fungi` command, for your
 terminal or an ACP editor such as Zed.
 
+On npm 11, installation may report that `workerd`'s postinstall script was not
+run. Spore includes the platform runtime as an optional dependency, and workerd
+resolves that executable without its postinstall script. This warning alone does
+not mean installation failed. If `fungi doctor` reports a missing native
+runtime, reinstall with `npm i -g @fungi.computer/spore --include=optional`.
+
 ## Install and start
 
 You need Node 22.13 or newer on Linux (x64 or arm64, glibc 2.35+; glibc 2.17 to

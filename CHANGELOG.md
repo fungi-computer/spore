@@ -1,5 +1,15 @@
 # @fungi.computer/spore
 
+## 0.29.42
+
+### Patch Changes
+
+- Changes since 0.29.41:
+
+  - fix(spore): drive the complete terminal gauntlet
+  - fix(spore): finish terminal gauntlet validation
+  - fix(spore): handle terminal plumbing and maintain the ftux gauntlet
+
 ## 0.29.41
 
 ### Patch Changes

@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import { test, expect } from "bun:test";
 import { act } from "react";
 import { createRoot } from "@opentui/react";
@@ -90,3 +91,44 @@ test("the production frame releases closed entries, retains the empty shell and 
     restoreActEnvironment();
   }
 });
+
+for (const event of ["end", "close", "EIO"] as const)
+  test(`terminal input ${event} releases the renderer and its input listeners`, async () => {
+    const setup = await createTestRenderer({ width: 80, height: 24 });
+    const input = new PassThrough();
+    const restore = enterReactActEnvironment();
+    try {
+      const app = await openTerminalApplication({
+        stdin: input,
+        signals: { on: () => undefined, off: () => undefined },
+        createRenderer: () => Promise.resolve(setup.renderer),
+        createRoot,
+        createQueryClient,
+        createWhistle,
+        enableKeymap: false,
+      });
+      if (app === undefined) throw new Error("terminal failed to open");
+      try {
+        if (event === "EIO")
+          input.emit(
+            "error",
+            Object.assign(new Error("terminal disconnected"), { code: "EIO" }),
+          );
+        else input.emit(event);
+        expect(app.signal.aborted).toBe(true);
+        await act(async () => {
+          await app.close();
+        });
+        expect(setup.renderer.isDestroyed).toBe(true);
+        expect(input.listenerCount("end")).toBe(0);
+        expect(input.listenerCount("close")).toBe(0);
+        expect(input.listenerCount("error")).toBe(0);
+      } finally {
+        await act(async () => {
+          await app.close();
+        });
+      }
+    } finally {
+      restore();
+    }
+  });

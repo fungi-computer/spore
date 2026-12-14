@@ -13,7 +13,6 @@ const help = `Usage: fungi [command] [options]
 Start here:
   fungi                          Open your conversations in this folder
   fungi new                      Start a new conversation
-  fungi login                    Choose a subscription, API key or Fungi models
 
 First time? Run fungi in your project folder, choose a subscription, finish
 browser sign-in, then send a prompt. A provider API key or funded Fungi Team
@@ -62,7 +61,7 @@ Fungi itself:
 
 Options:
   -h, --help                     Show help for fungi or a command
-  -V, --version                  Print the Spore version
+  -V, --version                  Print the fungi CLI version
   -C, --cd <path>                Project folder (default: current folder)
       --extension <entry>        Enable an installed client extension
                                  (repeatable)
@@ -71,9 +70,6 @@ Options:
       --workspace                Run commands in the project sandbox
                                  (Git writes ask first)
       --read-only                Run commands in the read-only sandbox
-
-If the Agent runs git init in the folder, you run git there afterwards only
-after reviewing its hooks and config.
 
 Choose models and thinking levels inside fungi with /model and /thinking.
 Saved conversations remain after fungi stop.
@@ -215,7 +211,8 @@ not meant to be run by hand.
 
 Show what needs you across this folder's Agents, which Agents are stuck, and
 what shipped today. It reads each Agent's saved state without starting the
-Agent. --json prints what needs attention once, as schemaVersion 1, for scripts
+Agent. Without a terminal, prints a plain snapshot.
+--json prints what needs attention once, as schemaVersion 1, for scripts
 and Agents. It needs no terminal. It includes parents, ages and escalation
 provenance, without the display cut. It reads no shipping source. A failed read
 is written as readFailure before exiting non-zero.

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import assert from "node:assert/strict";
 import { runFungiCli } from "../src/cli.js";
 import { helpFor } from "../src/cli-help.js";
 import { runDoctor } from "../src/doctor.js";
@@ -93,4 +94,30 @@ test("doctor prints its title once", async () => {
   expect(
     text.split("\n").filter((line) => line === "fungi doctor"),
   ).toHaveLength(1);
+});
+
+test("top-level help lists login once and names the printed version", () => {
+  const help = helpFor(undefined);
+  expect(help.match(/^ {2}fungi login /gmu)).toHaveLength(1);
+  expect(help).toContain("Print the fungi CLI version");
+  expect(help).not.toContain("git init");
+});
+
+test("computers without a Team endpoint tells the person how to sign in", async () => {
+  const { createIsolatedCliEnvironment } =
+    await import("./cli-test-isolation.js");
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    await assert.rejects(
+      runFungiCli(
+        ["computers"],
+        { cwd: isolated.home, interactive: false },
+        {},
+        isolated.home,
+      ),
+      /Sign in to Fungi first with fungi login/u,
+    );
+  } finally {
+    await isolated.cleanup();
+  }
 });

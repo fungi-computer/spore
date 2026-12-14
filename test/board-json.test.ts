@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { BoardAgent } from "@fungi.computer/truffle/board-agents";
 import type { SessionAttention } from "@fungi.computer/session-wire";
 import { boardJsonSchema, renderBoardJson } from "../src/board/json.js";
+import { renderBoardText } from "../src/board/text.js";
 import { project, readRows } from "../src/board/model.js";
 import { readBoardRows } from "../src/board/controller.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
@@ -88,6 +89,7 @@ test("the shared store read reports a real failure instead of a calm zero", asyn
     const rows = await readBoardRows(root, 500);
     const view = boardJsonSchema.parse(JSON.parse(renderBoardJson(rows, root)));
     expect(view.readFailure).not.toBeNull();
+    expect(() => renderBoardText(rows)).toThrow(rows.failure);
     expect(view.needsYou).toEqual([]);
     expect(view.lanes).toEqual([]);
   } finally {
@@ -204,3 +206,35 @@ test("the fungi executable exits 1 after writing a failed board --json document"
     ]);
   }
 }, 20_000);
+
+test("piped board prints a plain snapshot and finishes without a renderer", async () => {
+  const { runFungiCli } = await import("../src/cli.js");
+  const area = join(import.meta.dir, "../../../.botanical");
+  await mkdir(area, { recursive: true });
+  const root = await mkdtemp(join(area, "fungi-board-pipe-"));
+  let output = "";
+  try {
+    await runFungiCli(
+      ["board", "-C", root],
+      {
+        interactive: false,
+        stdout: {
+          write: (chunk) => {
+            output += String(chunk);
+            return true;
+          },
+        },
+      },
+      {
+        createRenderer: () => {
+          throw new Error("piped board opened a renderer");
+        },
+      },
+    );
+    expect(output).toContain("Nothing needs you.");
+    expect(output).toContain("No Agents in this folder.");
+    expect(output).not.toContain("\x1b");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

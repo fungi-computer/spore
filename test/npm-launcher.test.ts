@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmod,
   copyFile,
@@ -24,6 +24,7 @@ async function launch(
   darwinRelease = "22.6.0",
   cpuModel: string | null = "Intel(R) Core(TM)",
   nodeVersion = process.versions.node,
+  signal?: NodeJS.Signals,
 ) {
   const root = await mkdtemp(join(tmpdir(), "fungi-launcher-"));
   try {
@@ -69,9 +70,81 @@ require("node:os").cpus = () => ${JSON.stringify(cpuModel === null ? [] : [{ mod
       const bun = join(bunBin, "bun");
       await writeFile(
         bun,
-        '#!/usr/bin/env node\nconsole.log(process.argv.includes("--test-spore-version") ? process.env.FUNGI_SPORE_VERSION : "RUNTIME_STARTED");\n',
+        signal === undefined
+          ? '#!/usr/bin/env node\nconsole.log(process.argv.includes("--test-spore-version") ? process.env.FUNGI_SPORE_VERSION : "RUNTIME_STARTED");\n'
+          : '#!/usr/bin/env node\nprocess.on("SIGTERM", () => { console.log("FORWARDED"); process.exit(0); }); process.on("SIGHUP", () => { console.log("FORWARDED"); process.exit(0); }); process.on("SIGINT", () => { console.log("FORWARDED"); process.exit(0); }); console.log("READY"); setInterval(() => {}, 1000);\n',
       );
       await chmod(bun, 0o755);
+    }
+    if (signal !== undefined) {
+      const wrapper = spawn(
+        "node",
+        ["--require", preload, join(dist, "fungi.cjs")],
+        {
+          env: { PATH: process.env.PATH, HOME: root },
+          stdio: ["ignore", "pipe", "pipe"],
+          detached: true,
+        },
+      );
+      let stdout = "";
+      let stderr = "";
+      return await new Promise<{
+        status: number | null;
+        stdout: string;
+        stderr: string;
+        signal: NodeJS.Signals | null;
+        error?: Error;
+      }>((done, reject) => {
+        const deadline = setTimeout(() => {
+          try {
+            if (wrapper.pid !== undefined)
+              process.kill(-wrapper.pid, "SIGKILL");
+          } catch (cause) {
+            if (!(
+              cause instanceof Error &&
+              "code" in cause &&
+              cause.code === "ESRCH"
+            )) {
+              reject(
+                new Error("Could not stop the launcher fixture", { cause }),
+              );
+              return;
+            }
+          }
+          reject(new Error("launcher did not forward its signal"));
+        }, 5000);
+        wrapper.stdout.on("data", (chunk: Buffer) => {
+          stdout += chunk.toString();
+          if (stdout === "READY\n") wrapper.kill(signal);
+        });
+        wrapper.stderr.on("data", (chunk: Buffer) => {
+          stderr += chunk.toString();
+        });
+        wrapper.once("error", (error) => {
+          clearTimeout(deadline);
+          reject(error);
+        });
+        wrapper.once("exit", (status, received) => {
+          clearTimeout(deadline);
+          if (status === null && wrapper.pid !== undefined) {
+            try {
+              process.kill(-wrapper.pid, "SIGKILL");
+            } catch (cause) {
+              if (!(
+                cause instanceof Error &&
+                "code" in cause &&
+                cause.code === "ESRCH"
+              )) {
+                reject(
+                  new Error("Could not stop the launcher fixture", { cause }),
+                );
+                return;
+              }
+            }
+          }
+          done({ status, signal: received, stdout, stderr });
+        });
+      });
     }
     return spawnSync(
       "node",
@@ -279,3 +352,21 @@ for (const version of ["20.20.0", "22.12.0"]) {
     expect(child.stderr).toContain("then run fungi");
   });
 }
+
+for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const)
+  test(`launcher forwards ${signal} and waits for its runtime`, async () => {
+    const child = await launch(
+      "linux",
+      "x64",
+      "2.39",
+      [],
+      true,
+      undefined,
+      undefined,
+      undefined,
+      signal,
+    );
+    expect(child.status).toBe(0);
+    expect(child.stdout).toBe("READY\nFORWARDED\n");
+    expect(child.stderr).toBe("");
+  });

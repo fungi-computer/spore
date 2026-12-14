@@ -1,27 +1,56 @@
-// Pre-install interactive smoke: the real launcher in a real PTY, driven by
+// Interactive terminal proof: the real launcher in a real PTY, driven by
 // keystrokes the way a person uses it. Frame tests render React trees; this
 // proof types into a freshly opened pane and reads the emulated screen.
 //
-// Usage: bun test/interactive-smoke.proof.mjs [launcher]
+// Usage: bun test/interactive-smoke.proof.mjs [launcher] [--gauntlet]
+//   --from-npm <version|latest>: gauntlet against a fresh npm installation.
+//   --out <directory>: PNGs, text grids and report.json.
+//   --scenario <name> --theme dark|light --size 120x40|80x24: focused rerun.
 //   launcher: a packaged `dist/fungi.cjs`, or a `cli.js` run by this Bun.
 //   Omitted: build this checkout's TUI and run its `dist/cli.js`.
 // Run it under the bounded runner (`pnpm --dir apps/tui proof:interactive`).
 // Each variant owns a temp HOME, a synthetic project and its own Local
 // service; nothing reads or writes the real ~/.fungi or a user's pane.
-import { Terminal as Emulator } from "@xterm/headless";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import {
+  access,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { parseArgs } from "node:util";
+import { setTimeout, clearTimeout } from "node:timers";
+import {
+  session,
+  signalGroup,
+  keys as terminalKeys,
+} from "./interactive-terminal.mjs";
+import { z } from "zod";
 import { join, resolve } from "node:path";
-import { fileURLToPath, URL } from "node:url";
+import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import console from "node:console";
 import process from "node:process";
-import { serve, sleep, spawn, Terminal } from "bun";
+import { serve, sleep, spawn } from "bun";
 
+const { values: options, positionals } = parseArgs({
+  args: process.argv.slice(2).filter((value) => value !== "--"),
+  allowPositionals: true,
+  options: {
+    gauntlet: { type: "boolean" },
+    "from-npm": { type: "string" },
+    out: { type: "string" },
+    scenario: { type: "string", multiple: true },
+    theme: { type: "string" },
+    size: { type: "string" },
+  },
+});
 const columns = 120;
 const rows = 36;
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const repository = resolve(packageRoot, "../..");
-const pickerFooter = "↑↓ choose · Enter select · Esc cancel";
+const pickerFooter = "↑↓ choose · Enter select";
 const composerPlaceholder = "Ask anything";
 const terminalPrompt = "smoke-terminal> ";
 const keys = {
@@ -34,28 +63,76 @@ const keys = {
   interrupt: "\x03",
 };
 
-async function run(command, cwd) {
-  const child = spawn(command, { cwd, stdout: "pipe", stderr: "pipe" });
-  const [code, stdout, stderr] = await Promise.all([
-    child.exited,
-    new globalThis.Response(child.stdout).text(),
-    new globalThis.Response(child.stderr).text(),
-  ]);
-  if (code !== 0)
-    throw new Error(`${command.join(" ")} failed:\n${stdout}${stderr}`);
+async function run(command, cwd, env, log, timeoutMs = 30_000) {
+  const child = spawn(["setsid", ...command], {
+    cwd,
+    env,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  let timedOut = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    signalGroup(child.pid, "SIGKILL");
+  }, timeoutMs);
+  try {
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new globalThis.Response(child.stdout).text(),
+      new globalThis.Response(child.stderr).text(),
+    ]);
+    clearTimeout(deadline);
+    if (log !== undefined) await writeFile(log, `${stdout}${stderr}`);
+    if (timedOut)
+      throw new Error(
+        `${command.join(" ")} exceeded ${timeoutMs}ms; its process group was killed`,
+      );
+    if (code !== 0)
+      throw new Error(
+        `${command.join(" ")} failed (${code}):\n${stdout}${stderr}`,
+      );
+    return stdout;
+  } finally {
+    clearTimeout(deadline);
+  }
 }
 
 /** Build this checkout first (turbo-cached); the fixture reads its schema. */
 async function launcherCommand() {
   await run(
-    ["pnpm", "turbo:run", "run", "build", "--filter=@fungi.computer/spore"],
+    [
+      "pnpm",
+      "turbo:run",
+      "run",
+      "build",
+      "--filter=@fungi.computer/spore...",
+      ...(options.gauntlet || options["from-npm"] !== undefined
+        ? [
+            "--filter=@fungi.computer/docs",
+            "--filter=@fungi.computer/oyster...",
+            "--filter=@fungi.computer/truffle",
+            "--filter=@fungi.computer/trellis",
+          ]
+        : []),
+    ],
     repository,
+    undefined,
+    undefined,
+    20 * 60_000,
   );
-  const supplied = process.argv.slice(2).find((value) => value !== "--");
+  const supplied = positionals[0];
   if (supplied === undefined)
-    return [process.execPath, join(packageRoot, "dist/cli.js")];
+    return [
+      process.execPath,
+      "--config=/dev/null",
+      "--no-env-file",
+      join(packageRoot, "dist/cli.js"),
+    ];
   const path = resolve(supplied);
-  return path.endsWith(".js") ? [process.execPath, path] : [path];
+  return path.endsWith(".js")
+    ? [process.execPath, "--config=/dev/null", "--no-env-file", path]
+    : [path];
 }
 
 /** A loopback stand-in for the Hub's Team App directory; no real account. */
@@ -166,26 +243,11 @@ async function prepareVariant(root, variant, hubOrigin) {
     XDG_STATE_HOME: join(home, ".local/state"),
     XDG_RUNTIME_DIR: runtime,
     TERM: "xterm-256color",
+    COLORTERM: "truecolor",
     SHELL: "/bin/sh",
     LANG: "C.UTF-8",
   };
   return { home, project, env };
-}
-
-function createScreen() {
-  const emulator = new Emulator({
-    cols: columns,
-    rows,
-    scrollback: 0,
-    allowProposedApi: true,
-  });
-  const lines = () =>
-    Array.from(
-      { length: rows },
-      (_, row) =>
-        emulator.buffer.active.getLine(row)?.translateToString(true) ?? "",
-    );
-  return { emulator, lines, text: () => lines().join("\n") };
 }
 
 function occurrences(text, needle) {
@@ -212,37 +274,29 @@ function pickerRows(lines) {
 }
 
 async function runVariant(command, variant, appDirectoryResponseSchema) {
-  const root = await mkdtemp(join(tmpdir(), `fungi-interactive-${variant}-`));
+  const root = await mkdtemp(
+    join(repository, `.botanical/fungi-interactive-${variant}-`),
+  );
   const hub =
     variant === "signed-in"
       ? startFixtureHub(appDirectoryResponseSchema)
       : undefined;
   const { project, env } = await prepareVariant(root, variant, hub?.origin);
-  const screen = createScreen();
-  const terminal = new Terminal({
+  const screen = session({
+    command: ["setsid", "-c", ...command],
+    cwd: project,
+    env,
     cols: columns,
     rows,
-    data: (_terminal, bytes) => {
-      screen.emulator.write(bytes);
-    },
+    theme: "dark",
+    outDir: join(root, "shots"),
   });
   const results = [];
-  const child = spawn(command, { cwd: project, env, terminal });
-  const exited = () => child.exitCode !== null;
-
-  const type = async (input) => {
-    terminal.write(input);
-    // A bare Esc followed too soon by another key decodes as Alt+key.
-    await sleep(input === keys.escape ? 400 : 120);
-  };
-  const waitFor = async (predicate, timeout = 5_000) => {
-    const deadline = Date.now() + timeout;
-    while (Date.now() < deadline && !exited()) {
-      if (predicate(screen.text(), screen.lines())) return true;
-      await sleep(50);
-    }
-    return predicate(screen.text(), screen.lines());
-  };
+  const child = screen.child;
+  const exited = screen.exited;
+  const type = (input) => screen.type(input);
+  const waitFor = (predicate, timeout = 5000) =>
+    screen.waitFor(predicate, timeout);
   const expect = async (predicate, message, timeout) => {
     if (!(await waitFor(predicate, timeout)))
       throw new Error(`${message}\n${screen.text()}`);
@@ -634,9 +688,7 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
       await type(keys.interrupt);
       await Promise.race([child.exited, sleep(1_500)]);
     }
-    if (!exited()) child.kill();
-    terminal.close();
-    screen.emulator.dispose();
+    await screen.kill();
     const stop = spawn([...command, "stop"], {
       cwd: project,
       env,
@@ -666,25 +718,566 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
   return results;
 }
 
-const command = await launcherCommand();
-// Imported after the build: a fresh checkout has no Oyster dist before it.
-const { appDirectoryResponseSchema } =
-  await import("@fungi.computer/nacre/app-directory");
-const results = [
-  ...(await runVariant(command, "signed-out", appDirectoryResponseSchema)),
-  ...(await runVariant(command, "signed-in", appDirectoryResponseSchema)),
-];
-for (const result of results)
-  console.log(
-    `${result.ok ? "PASS" : "FAIL"} [${result.variant}] ${result.name}${result.ok ? "" : ` — ${result.reason}`}`,
-  );
-const failures = results.filter((result) => !result.ok);
-for (const failure of failures)
-  if (failure.screen !== undefined)
-    console.log(
-      `\n--- screen at FAIL [${failure.variant}] ${failure.name}\n${failure.screen.replace(/\s+$/gmu, "")}`,
+const stepSchema = z.union([
+  z.tuple([z.literal("wait"), z.number().nonnegative()]),
+  z.tuple([z.literal("type"), z.string(), z.number().optional()]),
+  z.tuple([z.literal("raw"), z.string(), z.number().optional()]),
+  z.tuple([
+    z.literal("key"),
+    z.enum(Object.keys(terminalKeys)),
+    z.number().int().positive().optional(),
+  ]),
+  z.tuple([z.literal("waitFor"), z.string(), z.number().optional()]),
+  z.tuple([z.literal("choose"), z.string()]),
+  z.tuple([z.literal("restart")]),
+  z.tuple([z.literal("exists"), z.string()]),
+  z.tuple([z.literal("stop")]),
+  z.tuple([z.literal("hangup")]),
+  z.tuple([z.literal("signal"), z.enum(["SIGTERM", "SIGHUP", "SIGINT"])]),
+  z.tuple([z.literal("shot"), z.string().regex(/^[a-z0-9-]+$/u)]),
+  z.tuple([
+    z.literal("resize"),
+    z.number().int().positive(),
+    z.number().int().positive(),
+  ]),
+  z.tuple([
+    z.literal("expectExit"),
+    z.number().optional(),
+    z.enum(["SIGHUP", "login-cancelled", "startup-refused"]).optional(),
+  ]),
+]);
+const scenariosSchema = z
+  .array(
+    z.strictObject({
+      name: z.string(),
+      args: z.array(z.string()).optional(),
+      model: z.boolean().optional(),
+      setup: z.boolean().optional(),
+      runtime: z.literal("public").optional(),
+      program: z.literal("oyster-notice").optional(),
+      steps: z.array(stepSchema).min(1),
+    }),
+  )
+  .min(1);
+
+async function runGauntlet() {
+  const out = resolve(options.out ?? join(repository, ".botanical/ftux"));
+  await mkdir(out, { recursive: true });
+  const results = [];
+  const captures = [];
+  let installRoot;
+  let command;
+  let sourceHead;
+  let sourceDirty;
+  let version;
+  try {
+    sourceHead = (await run(["git", "rev-parse", "HEAD"], repository)).trim();
+    sourceDirty =
+      (await run(["git", "status", "--porcelain"], repository)).trim() !== "";
+    // Build the maintained runtime fixture even when the client comes from npm.
+    command = await launcherCommand();
+    if (options["from-npm"] !== undefined) {
+      installRoot = await mkdtemp(join(repository, ".botanical/ftux-install-"));
+      const { project, env } = await prepareVariant(installRoot, "signed-out");
+      const prefix = join(installRoot, "prefix");
+      const started = Date.now();
+      await run(
+        [
+          "npm",
+          "install",
+          "--global",
+          "--ignore-scripts",
+          "--prefix",
+          prefix,
+          "--cache",
+          join(installRoot, "npm-cache"),
+          `@fungi.computer/spore@${options["from-npm"]}`,
+        ],
+        project,
+        env,
+        join(out, "install.txt"),
+        180_000,
+      );
+      results.push({ name: "npm install", ok: true, ms: Date.now() - started });
+      const workerdStarted = Date.now();
+      const workerd = await run(
+        [
+          "node",
+          fileURLToPath(
+            new URL("./interactive-workerd.fixture.mjs", import.meta.url),
+          ),
+          join(prefix, "lib/node_modules/@fungi.computer/spore/package.json"),
+        ],
+        project,
+        env,
+      );
+      results.push({
+        name: "installed workerd without postinstall",
+        ok: workerd.includes("workerd"),
+        output: workerd.trim(),
+        ms: Date.now() - workerdStarted,
+      });
+      command = [join(prefix, "bin/fungi")];
+    }
+    const cliRoot = await mkdtemp(join(repository, ".botanical/ftux-cli-"));
+    const cli = await prepareVariant(cliRoot, "signed-out");
+    try {
+      for (const args of [
+        ["--help"],
+        ["--version"],
+        ["doctor"],
+        ["board"],
+        ["sessions", "list"],
+      ]) {
+        const started = Date.now();
+        try {
+          const output = await run(
+            [...command, ...args],
+            cli.project,
+            cli.env,
+            join(out, `cli-${args.join("-").replaceAll("--", "")}.txt`),
+          );
+          if (args[0] === "--version") version = output.trim();
+          results.push({
+            name: `CLI ${args.join(" ")}`,
+            ok: true,
+            ms: Date.now() - started,
+          });
+        } catch (cause) {
+          results.push({
+            name: `CLI ${args.join(" ")}`,
+            ok: false,
+            reason: cause.message,
+          });
+        }
+      }
+      const pipeStarted = Date.now();
+      try {
+        const piped = spawn([...command, "sessions", "list"], {
+          cwd: cli.project,
+          env: cli.env,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        await piped.stdout.cancel();
+        const [code, error] = await Promise.all([
+          piped.exited,
+          new globalThis.Response(piped.stderr).text(),
+        ]);
+        if (code !== 0 || error !== "")
+          throw new Error(`Closed stdout exited ${code}: ${error}`);
+        results.push({
+          name: "CLI closed stdout (sessions list)",
+          ok: true,
+          ms: Date.now() - pipeStarted,
+        });
+      } catch (cause) {
+        results.push({
+          name: "CLI closed stdout (sessions list)",
+          ok: false,
+          reason: cause.message,
+        });
+      }
+    } finally {
+      await run([...command, "stop"], cli.project, cli.env);
+      await rm(cliRoot, { recursive: true, force: true });
+    }
+    const recipesStarted = Date.now();
+    await run(
+      ["pnpm", "--dir", "apps/docs", "run", "test:agents"],
+      repository,
+      undefined,
+      join(out, "docs-recipes.txt"),
+      120_000,
     );
-console.log(
-  `TUI interactive smoke ${failures.length === 0 ? "PASS" : "FAIL"}: ${String(results.length - failures.length)}/${String(results.length)} (${command.join(" ")}; temp HOME, own Local service, no real account)`,
-);
-process.exitCode = failures.length === 0 ? 0 : 1;
+    results.push({
+      name: "built docs recipe assertions",
+      ok: true,
+      ms: Date.now() - recipesStarted,
+    });
+    if (options.scenario === undefined) {
+      const { appDirectoryResponseSchema } =
+        await import("@fungi.computer/nacre/app-directory");
+      for (const variant of ["signed-out", "signed-in"]) {
+        try {
+          results.push(
+            ...(await runVariant(command, variant, appDirectoryResponseSchema)),
+          );
+        } catch (cause) {
+          results.push({
+            name: "pane smoke",
+            variant,
+            ok: false,
+            reason: cause.message,
+          });
+        }
+      }
+    }
+    const scenarios = scenariosSchema.parse(
+      JSON.parse(
+        await readFile(
+          new URL("./interactive-scenarios.json", import.meta.url),
+          "utf8",
+        ),
+      ),
+    );
+    const selected =
+      options.scenario === undefined
+        ? scenarios
+        : scenarios.filter((scenario) =>
+            options.scenario.includes(scenario.name),
+          );
+    if (
+      selected.length === 0 ||
+      options.scenario?.some(
+        (name) => !scenarios.some((scenario) => scenario.name === name),
+      )
+    )
+      throw new Error("Unknown or empty scenario selection");
+    const themes =
+      options.theme === undefined
+        ? ["dark", "light"]
+        : [z.enum(["dark", "light"]).parse(options.theme)];
+    const sizes =
+      options.size === undefined
+        ? [
+            [120, 40],
+            [80, 24],
+          ]
+        : [
+            z
+              .enum(["120x40", "80x24"])
+              .parse(options.size)
+              .split("x")
+              .map(Number),
+          ];
+    const capture = async (terminal, name) => {
+      await terminal.shot(name);
+      const png = join(out, `${name}.png`);
+      // Playwright is owned by the repository as a development tool.
+      await run(
+        [
+          "pnpm",
+          "exec",
+          "playwright",
+          "screenshot",
+          "--browser",
+          "chromium",
+          "--viewport-size",
+          `${Math.round(terminal.emu.cols * 9.03) + 20},${terminal.emu.rows * 19 + 20}`,
+          "--wait-for-selector",
+          ".t",
+          "--timeout",
+          "15000",
+          pathToFileURL(join(out, `${name}.html`)).href,
+          png,
+        ],
+        repository,
+      );
+      captures.push(png);
+      return png;
+    };
+    for (const theme of themes)
+      for (const [cols, height] of sizes)
+        for (const scenario of selected) {
+          const root = await mkdtemp(join(repository, ".botanical/ftux-case-"));
+          const { home, project, env } = await prepareVariant(
+            root,
+            "signed-out",
+          );
+          env.TMPDIR = root;
+          if (scenario.setup) await rm(join(home, ".fungi/onboarding.json"));
+          if (scenario.runtime === "public")
+            await chmod(env.XDG_RUNTIME_DIR, 0o755);
+          const tag = `${theme}-${cols}x${height}`;
+          let fixture;
+          let terminal;
+          let activeStep;
+          const started = Date.now();
+          try {
+            if (scenario.name === "approval")
+              await run(["git", "init", "--quiet"], project, env);
+            if (scenario.model) {
+              await mkdir(join(home, ".fungi/service"), {
+                recursive: true,
+                mode: 0o700,
+              });
+              const credentials = join(home, ".config/fungi");
+              await mkdir(credentials, { recursive: true, mode: 0o700 });
+              await writeFile(
+                join(credentials, "credentials.json"),
+                JSON.stringify({
+                  openai: { type: "api_key", key: "sk-ftux" },
+                }),
+                { mode: 0o600 },
+              );
+              const version = z
+                .string()
+                .parse(
+                  JSON.parse(
+                    await run(
+                      [...command, "--internal-build-id"],
+                      project,
+                      env,
+                    ),
+                  ),
+                );
+              const fixtureEnv = { ...env };
+              if (version !== "source")
+                fixtureEnv.FUNGI_BUNDLED_BUILD_ID = version;
+              fixture = spawn(
+                [
+                  process.execPath,
+                  "--config=/dev/null",
+                  "--no-env-file",
+                  fileURLToPath(
+                    new URL("./interactive-model.fixture.mjs", import.meta.url),
+                  ),
+                  join(home, ".fungi/service"),
+                  scenario.name,
+                ],
+                {
+                  cwd: project,
+                  env: fixtureEnv,
+                  stdout: "ignore",
+                  stderr: "pipe",
+                },
+              );
+              let ready = false;
+              for (let attempt = 0; attempt < 300; attempt += 1) {
+                try {
+                  await access(join(home, ".fungi/service/service.json"));
+                  ready = true;
+                  break;
+                } catch (cause) {
+                  if (cause.code !== "ENOENT") throw cause;
+                }
+                if (fixture.exitCode !== null)
+                  throw new Error(
+                    `Model fixture exited ${fixture.exitCode}: ${await new globalThis.Response(fixture.stderr).text()}`,
+                  );
+                await sleep(100);
+              }
+              if (!ready)
+                throw new Error(
+                  "Model fixture did not publish its service within 30 seconds",
+                );
+            }
+            const caseCommand =
+              scenario.program === "oyster-notice"
+                ? [
+                    process.execPath,
+                    "--config=/dev/null",
+                    "--no-env-file",
+                    fileURLToPath(
+                      new URL(
+                        "../../../packages/oyster/test/standalone/terminal-notice.fixture.mjs",
+                        import.meta.url,
+                      ),
+                    ),
+                  ]
+                : command;
+            const openTerminal = (args = scenario.args ?? []) =>
+              session({
+                command: ["setsid", "-c", ...caseCommand, ...args],
+                cwd: project,
+                env,
+                cols,
+                rows: height,
+                theme,
+                outDir: out,
+              });
+            terminal = openTerminal();
+            for (const [op, ...args] of scenario.steps) {
+              const stepStarted = Date.now();
+              activeStep = [op, ...args];
+              let png;
+              if (op === "restart") {
+                await terminal.kill();
+                terminal = openTerminal([]);
+              } else if (op === "hangup") {
+                terminal.term.close();
+              } else if (op === "signal") {
+                terminal.child.kill(args[0]);
+              } else if (op === "stop") {
+                await run([...command, "stop"], project, env);
+              } else if (op === "wait") await sleep(args[0]);
+              else if (op === "type") await terminal.typeText(args[0], args[1]);
+              else if (op === "raw") await terminal.type(args[0], args[1]);
+              else if (op === "key")
+                for (let i = 0; i < (args[1] ?? 1); i += 1)
+                  await terminal.type(terminalKeys[args[0]]);
+              else if (op === "choose") {
+                const choices = terminal.lines().flatMap((line) => {
+                  const match = /^\s*([1-9])(\.|\s)\s*(.*)$/u.exec(line);
+                  if (match === null) return [];
+                  const label = match[3].replace(/^[▶● ]+/u, "").trimEnd();
+                  return label === args[0] ||
+                    label.startsWith(`${args[0]}  `) ||
+                    label === `${args[0]} (recommended)`
+                    ? [{ key: match[1], confirm: match[2] === "." }]
+                    : [];
+                });
+                if (choices.length !== 1)
+                  throw new Error(
+                    `Expected one visible choice named ${args[0]}, found ${choices.length}`,
+                  );
+                await terminal.type(choices[0].key);
+                // Decision numbers highlight; picker numbers select immediately.
+                if (choices[0].confirm) await terminal.type(terminalKeys.enter);
+              } else if (op === "resize")
+                await terminal.resize(args[0], args[1]);
+              else if (op === "exists") await access(join(project, args[0]));
+              else if (op === "waitFor") {
+                if (
+                  !(await terminal.waitFor(
+                    (text) => text.includes(args[0]),
+                    args[1] ?? 15000,
+                  ))
+                )
+                  throw new Error(
+                    `Timed out waiting for ${JSON.stringify(args[0])}`,
+                  );
+              } else if (op === "expectExit") {
+                await Promise.race([
+                  terminal.child.exited,
+                  sleep(args[0] ?? 5000),
+                ]);
+                await terminal.flush();
+                const expectedCause =
+                  args[1] === "login-cancelled"
+                    ? "Login cancelled. Run fungi login to try again."
+                    : args[1] === "startup-refused"
+                      ? "XDG_RUNTIME_DIR must be a private directory"
+                      : undefined;
+                const statusMatches =
+                  expectedCause === undefined
+                    ? terminal.child.exitCode === 0 ||
+                      (args[1] === "SIGHUP" &&
+                        terminal.child.signalCode === "SIGHUP")
+                    : terminal.child.exitCode === 1 &&
+                      terminal.text().split(expectedCause).length === 2;
+                if (!terminal.exited() || !statusMatches)
+                  throw new Error(
+                    `Expected the declared exit; got ${terminal.child.exitCode}/${terminal.child.signalCode}`,
+                  );
+                if (
+                  scenario.name === "terminal-hangup" ||
+                  scenario.name === "launcher-term"
+                ) {
+                  const deadline = Date.now() + 1500;
+                  while (terminal.groupAlive() && Date.now() < deadline)
+                    await sleep(50);
+                  if (terminal.groupAlive())
+                    throw new Error(
+                      "Launcher exited but its terminal process group is still running",
+                    );
+                }
+              } else if (op === "shot") {
+                png = await capture(terminal, `${args[0]}-${tag}`);
+              }
+              results.push({
+                name: scenario.name,
+                program: scenario.program ?? "fungi",
+                tag,
+                step: activeStep,
+                capture: png,
+                ok: true,
+                ms: Date.now() - stepStarted,
+              });
+            }
+            if (
+              scenario.name === "inventory" &&
+              !captures.some((path) =>
+                path.endsWith(`inv-agent-reply-${tag}.png`),
+              )
+            )
+              throw new Error("Inventory never captured an Agent reply");
+            results.push({
+              name: scenario.name,
+              program: scenario.program ?? "fungi",
+              tag,
+              ok: true,
+              ms: Date.now() - started,
+            });
+          } catch (cause) {
+            const png =
+              terminal === undefined
+                ? undefined
+                : await capture(terminal, `failure-${scenario.name}-${tag}`);
+            results.push({
+              name: scenario.name,
+              program: scenario.program ?? "fungi",
+              tag,
+              step: activeStep,
+              capture: png,
+              ms: Date.now() - started,
+              ok: false,
+              reason: cause instanceof Error ? cause.message : String(cause),
+            });
+          } finally {
+            if (terminal !== undefined) await terminal.kill();
+            if (scenario.runtime === "public")
+              await chmod(env.XDG_RUNTIME_DIR, 0o700);
+            try {
+              await run([...command, "stop"], project, env);
+            } finally {
+              if (fixture !== undefined) {
+                if (fixture.exitCode === null) fixture.kill("SIGTERM");
+                await Promise.race([fixture.exited, sleep(5000)]);
+                if (fixture.exitCode === null) fixture.kill("SIGKILL");
+                await fixture.exited;
+              }
+              await rm(root, { recursive: true, force: true });
+            }
+          }
+        }
+  } catch (cause) {
+    results.push({
+      name: "gauntlet",
+      ok: false,
+      reason: cause instanceof Error ? cause.message : String(cause),
+    });
+  } finally {
+    if (installRoot !== undefined)
+      await rm(installRoot, { recursive: true, force: true });
+    const ok = results.length > 0 && results.every((result) => result.ok);
+    await writeFile(
+      join(out, "report.json"),
+      `${JSON.stringify({ schemaVersion: 1, sourceHead, sourceDirty, version, npmRequested: options["from-npm"] ?? null, ok, inference: "faux", visualReview: "required", command, captures, results }, null, 2)}\n`,
+    );
+    console.log(
+      `TUI gauntlet ${ok ? "PASS" : "FAIL"}: ${captures.length} PNGs; ${join(out, "report.json")}`,
+    );
+    for (const result of results.filter((result) => !result.ok))
+      console.error(`${result.name} ${result.tag ?? ""}: ${result.reason}`);
+    process.exitCode = ok ? 0 : 1;
+  }
+}
+
+if (options.gauntlet || options["from-npm"] !== undefined) {
+  await runGauntlet();
+} else {
+  const command = await launcherCommand();
+  // Imported after the build: a fresh checkout has no Oyster dist before it.
+  const { appDirectoryResponseSchema } =
+    await import("@fungi.computer/nacre/app-directory");
+  const results = [
+    ...(await runVariant(command, "signed-out", appDirectoryResponseSchema)),
+    ...(await runVariant(command, "signed-in", appDirectoryResponseSchema)),
+  ];
+  for (const result of results)
+    console.log(
+      `${result.ok ? "PASS" : "FAIL"} [${result.variant}] ${result.name}${result.ok ? "" : ` — ${result.reason}`}`,
+    );
+  const failures = results.filter((result) => !result.ok);
+  for (const failure of failures)
+    if (failure.screen !== undefined)
+      console.log(
+        `\n--- screen at FAIL [${failure.variant}] ${failure.name}\n${failure.screen.replace(/\s+$/gmu, "")}`,
+      );
+  console.log(
+    `TUI interactive smoke ${failures.length === 0 ? "PASS" : "FAIL"}: ${String(results.length - failures.length)}/${String(results.length)} (${command.join(" ")}; temp HOME, own Local service, no real account)`,
+  );
+  process.exitCode = failures.length === 0 ? 0 : 1;
+}

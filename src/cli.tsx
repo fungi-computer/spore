@@ -683,6 +683,11 @@ export async function runFungiCli(
     ? ["resume", ...restPositionals]
     : restPositionals;
   const stdout = io.stdout ?? process.stdout;
+  const interactiveTerminal = () =>
+    !arguments_.values.yes &&
+    (io.interactive ??
+      (isInteractiveStream(io.stdin ?? process.stdin) &&
+        isInteractiveStream(stdout)));
   /** This folder's enabled extension clients and programs; never Agent tools. */
   const projectExtensions = async (
     invocationRoot: string,
@@ -742,7 +747,9 @@ export async function runFungiCli(
         command === "acp" ||
         command === "serve" ||
         (command === "sessions" && positionals[0] === "resume") ||
-        (command === "board" && arguments_.values.json !== true))
+        (command === "board" &&
+          arguments_.values.json !== true &&
+          interactiveTerminal()))
     ) {
       const folderUpgrade = await upgradeLocalFolder(
         resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
@@ -869,11 +876,6 @@ export async function runFungiCli(
     });
     return;
   }
-  const interactiveTerminal = () =>
-    !arguments_.values.yes &&
-    (io.interactive ??
-      (isInteractiveStream(io.stdin ?? process.stdin) &&
-        isInteractiveStream(stdout)));
   if (command === "vm") {
     const action = z
       .enum(["login", "stop", "rm"])
@@ -1102,7 +1104,7 @@ export async function runFungiCli(
       )
     )
       throw new Error("fungi board accepts only -C <directory> and --json");
-    if (arguments_.values.json === true) {
+    if (arguments_.values.json === true || !interactiveTerminal()) {
       const { renderBoardJson } = await import("./board/json.js");
       const { readBoardRows } = await import("./board/controller.js");
       const root = resolve(
@@ -1110,7 +1112,12 @@ export async function runFungiCli(
         arguments_.values.cd ?? ".",
       );
       const rows = await readBoardRows(root, Date.now());
-      stdout.write(`${renderBoardJson(rows, root)}\n`);
+      if (arguments_.values.json === true)
+        stdout.write(`${renderBoardJson(rows, root)}\n`);
+      else {
+        const { renderBoardText } = await import("./board/text.js");
+        stdout.write(renderBoardText(rows));
+      }
       if (rows.failure !== undefined) throw new Error(rows.failure);
       return;
     }
@@ -1303,7 +1310,7 @@ export async function runFungiCli(
       } else {
         for (const [index, session] of discovery.sessions.entries())
           stdout.write(
-            `${String(index + 1)}. ${displayText(session.title)}  ${session.sessionId}  ${new Date(session.updatedAt).toLocaleString()}\n`,
+            `${String(index + 1)}. ${displayText(session.title.trim() || "Untitled")}  ${session.sessionId}  ${new Date(session.updatedAt).toLocaleString()}\n`,
           );
       }
       return;
@@ -1437,7 +1444,7 @@ export async function runFungiCli(
       )?.endpoint;
     if (selected === undefined)
       throw new Error(
-        `${usage} requires --fungi-mcp <url> or a saved project endpoint (fungi mcp use <url>)`,
+        `Sign in to Fungi first with fungi login, then select this project’s Team endpoint with fungi mcp use <url> (or pass --fungi-mcp <url> to ${usage}).`,
       );
     return selected;
   };
@@ -2192,6 +2199,11 @@ export function fungiCliFailureLine(cause: unknown): string {
 }
 
 if (import.meta.main) {
+  // A downstream reader closing its pipe is a successful end of CLI output.
+  process.stdout.on("error", (cause: NodeJS.ErrnoException) => {
+    if (cause.code === "EPIPE") process.exit(0);
+    throw cause;
+  });
   // Source launches and internal-service starts have the same release source
   // as the npm launcher; Local must never read the TUI source manifest.
   process.env.FUNGI_SPORE_VERSION = fungiVersion;

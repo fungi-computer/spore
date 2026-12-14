@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 const { resolve } = require("node:path");
 const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
@@ -87,7 +87,7 @@ const cli = resolve(__dirname, "cli.js");
 const buildId = createHash("sha256").update(readFileSync(cli)).digest("hex");
 // Bun otherwise loads the project's bunfig.toml preload and .env into this
 // unsandboxed host process before the CLI can establish Agent authority.
-const child = spawnSync(
+const child = spawn(
   bun,
   ["--config=/dev/null", "--no-env-file", cli, ...process.argv.slice(2)],
   {
@@ -102,6 +102,22 @@ const child = spawnSync(
     },
   },
 );
-if (child.error) throw child.error;
-if (child.signal) process.kill(process.pid, child.signal);
-process.exitCode = child.status ?? 1;
+// The wrapper owns the runtime it launched, including terminal-window hangup.
+const signals = ["SIGTERM", "SIGHUP", "SIGINT"];
+const forwarders = new Map();
+for (const signal of signals) {
+  const forward = () => child.kill(signal);
+  forwarders.set(signal, forward);
+  process.on(signal, forward);
+}
+child.once("error", (error) => {
+  console.error(
+    `fungi: Could not start the terminal runtime: ${error.message}`,
+  );
+  process.exitCode = 1;
+});
+child.once("exit", (code, signal) => {
+  for (const [name, forward] of forwarders) process.off(name, forward);
+  if (signal) process.kill(process.pid, signal);
+  else process.exitCode = code ?? 1;
+});

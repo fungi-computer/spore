@@ -8,6 +8,7 @@ import {
 import { KeymapProvider } from "@opentui/keymap/react";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
 import { createRoot } from "@opentui/react";
+import type { Readable } from "node:stream";
 import { createElement } from "react";
 import { QueryClient } from "@tanstack/query-core";
 import {
@@ -47,6 +48,7 @@ export type TerminalApplicationDependencies = Readonly<{
     on: (signal: "SIGHUP" | "SIGTERM", listener: () => void) => void;
     off: (signal: "SIGHUP" | "SIGTERM", listener: () => void) => void;
   }>;
+  stdin?: Pick<Readable, "on" | "off">;
   createQueryClient: () => QueryClient;
   createRenderer: typeof createCliRenderer;
   createRoot: typeof createRoot;
@@ -186,17 +188,28 @@ export async function openTerminalApplication(
       },
     );
   };
+  const input = dependencies.stdin ?? process.stdin;
+  const inputError = (cause: NodeJS.ErrnoException) => {
+    if (cause.code !== "EIO") reportFailure("terminal-input", cause);
+    forceExit();
+  };
   try {
     const resources = await runTuiEffect(
       Effect.gen(function* () {
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             dependencies.signals.on("SIGHUP", forceExit);
+            input.on("end", forceExit);
+            input.on("close", forceExit);
+            input.on("error", inputError);
             dependencies.signals.on("SIGTERM", forceExit);
           }),
           () =>
             Effect.sync(() => {
               dependencies.signals.off("SIGHUP", forceExit);
+              input.off("end", forceExit);
+              input.off("close", forceExit);
+              input.off("error", inputError);
               dependencies.signals.off("SIGTERM", forceExit);
             }),
         );

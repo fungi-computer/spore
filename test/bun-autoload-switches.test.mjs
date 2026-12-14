@@ -13,7 +13,7 @@ test("every Bun host entry disables project config and .env autoload", () => {
   const entries = [
     [
       "apps/tui/scripts/fungi.cjs",
-      /spawnSync\(\s*bun,\s*\["--config=\/dev\/null", "--no-env-file", cli,/u,
+      /spawn\(\s*bun,\s*\["--config=\/dev\/null", "--no-env-file", cli,/u,
     ],
     [
       "apps/tui/scripts/binary-entry.ts.txt",

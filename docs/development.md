@@ -397,3 +397,51 @@ The installed extension-version baseline lives in
 Advance it when releasing higher state versions. A state version must never be
 lowered during cleanup; the guard compares actual registered versions against
 that baseline.
+
+## Terminal FTUX gauntlet
+
+From the repository root, run the maintained interactive proof with its JSON
+screen inventory. It uses private homes, projects, npm prefixes and Local
+services under `.botanical/`, then stops its children before returning:
+
+```sh
+HEAVY_CLASS=other ~/bin/agent-heavy pnpm --dir apps/tui exec bun --config=/dev/null --no-env-file test/interactive-smoke.proof.mjs --gauntlet --out ../../.botanical/ftux
+```
+
+To test the published CLI instead, append `--from-npm latest` (or an exact npm
+version). Installation uses a fresh HOME, prefix and npm cache, with scripts
+disabled; the proof then runs the installed workerd executable and serves a
+local Worker to verify that its postinstall is unnecessary. The test still
+builds this checkout's runtime fixture; a published client with a different
+service protocol will fail rather than claim model coverage. No real model
+credentials or hosted accounts are used. The existing ACP proof's embedded Local
+service supplies Pi's faux model for replies and tool approvals.
+
+`test/interactive-scenarios.json` owns the screen steps. The default matrix is
+light and dark, each at 120×40 and 80×24. Each capture has a PNG, HTML cell grid
+and text grid. `report.json` records step durations, captures and failures; a
+timeout or unexpected exit makes the command fail. Non-PTY commands also have
+deadlines and own process groups, so an older piped CLI cannot hang the run.
+PNGs render the actual PTY output via xterm and Chromium, including terminal
+colour replies, bold, dim and inverse cells. They do not prove graphics protocol
+rendering in a physical terminal.
+
+For a focused rerun, use `--scenario approval --theme dark --size 80x24`.
+Without `--gauntlet` or `--from-npm`, `proof:interactive` retains its pane and
+keyboard smoke. On a login host,
+`PROOF_TIME_BOUND_BASE_MIN=20 pnpm --dir apps/tui proof:interactive -- --gauntlet`
+also supplies the existing bounded systemd wrapper; use the direct Bun command
+above inside the factory’s pinned heavy slot. Both modes accept a packaged
+launcher as a positional argument.
+
+Provider rejection and offline scenarios exercise the real OpenAI adapter with
+an offline fetch response or transport error. Successful replies and approvals
+use Pi's faux provider; no hosted model is called. The non-private runtime case
+requires the service's real startup refusal: a generic handshake error fails the
+scenario. Login cancellation requires its current exit status and one retry
+sentence.
+
+The Oyster notice capture calls its real credential-custody owner with the
+supported no-keychain adapter, in the case's private HOME. It records the actual
+stderr notice and does not print the generated key. It qualifies the notice's
+terminal rendering; the complete Oyster starter flow is separate.
