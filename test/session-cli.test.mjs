@@ -225,6 +225,7 @@ test("serve remains alive until a signal and closes its batch once", async () =>
                 "credentials.json",
               ),
               serviceDirectory: join(process.env.HOME, ".fungi", "service"),
+              logDirectory: join(process.env.HOME, ".fungi", "logs"),
             },
           },
         },

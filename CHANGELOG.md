@@ -1,5 +1,16 @@
 # @fungi.computer/spore
 
+## 0.29.44
+
+### Patch Changes
+
+- Changes since 0.29.43:
+
+  - fix: finish SSH sign-in and safe terminal diagnostics
+
+- Updated dependencies
+  - @fungi.computer/truffle@0.24.28
+
 ## 0.29.43
 
 ### Patch Changes

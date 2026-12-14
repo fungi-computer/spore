@@ -122,7 +122,7 @@ for (const status of [200, 401, 403]) {
         },
       });
       expect(request).toHaveBeenCalledTimes(1);
-      expect(passed).toBe(status === 200);
+      expect(passed).toBe(status !== 401);
       expect(output).not.toContain("synthetic-key");
       expect(output).not.toContain("PASS ChatGPT");
       expect(output).toContain(
@@ -130,7 +130,7 @@ for (const status of [200, 401, 403]) {
           ? "PASS OpenAI: API key verified"
           : status === 401
             ? "FAIL OpenAI: OpenAI rejected this API key (HTTP 401)"
-            : "FAIL OpenAI: OpenAI denied the Models verification request (HTTP 403)",
+            : "PASS OpenAI: Limited API key; Models access not verified (HTTP 403)",
       );
       if (status === 403) expect(output).not.toContain("rejected this API key");
     } finally {
@@ -167,4 +167,37 @@ test("doctor reports the real service startup refusal", async () => {
     "FAIL Local service: XDG_RUNTIME_DIR must be a private directory owned by this user.",
   );
   expect(output).not.toContain("Not running yet");
+});
+
+test("doctor always requests the non-replacing service probe", async () => {
+  let requested: Parameters<
+    import("@fungi.computer/truffle").PrivateLocalServiceManager["start"]
+  >[0];
+  let output = "";
+  await runDoctor({
+    localServiceStart: (options) => {
+      requested = options;
+      return Promise.resolve({
+        ...localServiceReady,
+        version: "older-running-build",
+      });
+    },
+    fungiAccount: () => Promise.resolve(undefined),
+    models: {
+      getAuth: () => Promise.resolve(undefined),
+      getProviders: () => [],
+      checkAuth: () => Promise.resolve(undefined),
+      login: () => Promise.reject(new Error("unused")),
+      logout: () => Promise.resolve(),
+    },
+    connect: () => Promise.resolve(true),
+    version: "fixture",
+    write: (text) => {
+      output += text;
+    },
+  });
+  expect(requested).toEqual({ replaceRunning: false });
+  expect(output).toContain(
+    "PASS Local diagnostics: ACTIVE · build older-runnin",
+  );
 });

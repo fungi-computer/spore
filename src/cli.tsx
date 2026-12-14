@@ -1052,7 +1052,7 @@ export async function runFungiCli(
       resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
     );
     const passed = await runDoctor({
-      localServiceStart: () => createServiceManager().start(),
+      localServiceStart: (request) => createServiceManager().start(request),
       models: io.authModels ?? (await openPrivateModels(credentialPath)),
       saved:
         io.authModels === undefined

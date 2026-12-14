@@ -1,3 +1,4 @@
+import { localServiceReady } from "./fixtures/local-service-status.js";
 import { LocalApiKeyRefusal } from "@fungi.computer/truffle/auth";
 import { createRequire } from "node:module";
 import { Readable } from "node:stream";
@@ -12,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { expect, test, beforeEach, afterEach } from "bun:test";
+import { expect, test, beforeEach, afterEach, spyOn } from "bun:test";
 import { z } from "zod";
 import { openPrivateModels } from "@fungi.computer/truffle";
 import type { LocalAuthCliOptions } from "@fungi.computer/truffle/auth";
@@ -1798,4 +1799,54 @@ test("only the command boundary adds CLI guidance to an API-key refusal", () => 
   expect(fungiCliFailureLine(refusal)).toBe(
     "fungi: OpenAI rejected this API key (HTTP 401). Run fungi login.\n",
   );
+});
+
+test("fungi doctor forwards its non-replacing policy to the service manager", async () => {
+  const home = await mkdtemp(join(tmpdir(), "fungi-doctor-policy-"));
+  const manager = createPrivateLocalServiceManager({ home });
+  const requests: Parameters<typeof manager.start>[0][] = [];
+  const request = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      () => Promise.resolve(new Response(null, { status: 200 })),
+      globalThis.fetch,
+    ),
+  );
+  let output = "";
+  try {
+    await runFungiCli(
+      ["doctor"],
+      {
+        cwd: home,
+        interactive: false,
+        stdout: {
+          write: (chunk) => {
+            output += String(chunk);
+            return true;
+          },
+        },
+        authModels: {
+          getAuth: () => Promise.resolve(undefined),
+          getProviders: () => [],
+          checkAuth: () => Promise.resolve(undefined),
+          login: () => Promise.reject(new Error("unused")),
+          logout: () => Promise.resolve(),
+        },
+      },
+      {
+        createServiceManager: () => ({
+          ...manager,
+          start: (options) => {
+            requests.push(options);
+            return Promise.resolve(localServiceReady);
+          },
+        }),
+      },
+      home,
+    );
+    expect(requests).toEqual([{ replaceRunning: false }]);
+    expect(output).toContain("PASS Local diagnostics: ACTIVE");
+  } finally {
+    request.mockRestore();
+    await rm(home, { recursive: true, force: true });
+  }
 });

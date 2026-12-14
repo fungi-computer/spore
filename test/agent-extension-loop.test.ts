@@ -182,6 +182,7 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
         home: isolated.home,
         credentialPath: resolveDefaultCredentialPath(isolated.home),
         serviceDirectory: directory,
+        logDirectory: join(isolated.home, ".fungi", "logs"),
       };
       const startService = () =>
         runPrivateLocalService(

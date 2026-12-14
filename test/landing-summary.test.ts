@@ -126,16 +126,18 @@ for (const status of [200, 401, 403, 503]) {
         expect(summary.account).toBe("OpenAI API key verified");
         expect(summary.model).toContain("openai/");
         expect(summary.issue).toBeUndefined();
+      } else if (status === 403) {
+        expect(summary.account).toBe(
+          "OpenAI API key · limited (Models access not verified)",
+        );
+        expect(summary.model).toContain("openai/");
+        expect(summary.issue).toBeUndefined();
       } else {
         expect(summary.account).toBe(
           status === 401 ? undefined : "Sign-in not verified",
         );
         expect(summary.model).toBeUndefined();
         expect(summary.issue).toContain(`HTTP ${String(status)}`);
-        if (status === 403) {
-          expect(summary.issue).toContain("may lack Models read permission");
-          expect(summary.issue).not.toContain("rejected this API key");
-        }
       }
       expect(JSON.stringify(summary)).not.toContain("synthetic-saved-key");
     } finally {

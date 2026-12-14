@@ -25,7 +25,7 @@ export async function runDoctor(options: {
   >;
   endpoint?: string | undefined;
   version: string;
-  /** Attempt startup so a refusal is diagnosed before the first Session. */
+  /** Probe/start without replacing a running service of any build. */
   localServiceStart: PrivateLocalServiceManager["start"];
   interactive?: boolean;
   write: (message: string) => void;
@@ -54,13 +54,13 @@ export async function runDoctor(options: {
   };
   options.write("fungi doctor\n");
   try {
-    const service = await options.localServiceStart();
+    const service = await options.localServiceStart({ replaceRunning: false });
     const diagnostics = service.diagnostics;
     report(
       "Local diagnostics",
       diagnostics.state === "active",
       diagnostics.state === "active"
-        ? "ACTIVE"
+        ? `ACTIVE · build ${service.version.slice(0, 12)}`
         : `FAILED ${diagnostics.code} since ${diagnostics.since}`,
     );
   } catch (cause) {
@@ -70,7 +70,7 @@ export async function runDoctor(options: {
       false,
       cause instanceof Error
         ? cause.message
-        : "Local service startup failed; see ~/.fungi/logs/local.jsonl",
+        : "Local service startup failed; see the Local diagnostics log",
     );
   }
   const { header } = z
@@ -137,13 +137,19 @@ export async function runDoctor(options: {
     try {
       const auth = await options.models.checkAuth(providerId);
       if (auth !== undefined) {
-        if (auth.type === "api_key")
-          await verifyLocalProviderApiKey(options.models, providerId);
+        const verification =
+          auth.type === "api_key"
+            ? await verifyLocalProviderApiKey(options.models, providerId)
+            : undefined;
         modelProviderReady = true;
         report(
           auth.type === "oauth" && providerId === "openai" ? "ChatGPT" : name,
           true,
-          auth.type === "oauth" ? "subscription ready" : "API key verified",
+          auth.type === "oauth"
+            ? "subscription ready"
+            : verification === "limited"
+              ? "Limited API key; Models access not verified (HTTP 403)"
+              : "API key verified",
         );
       }
     } catch (cause) {

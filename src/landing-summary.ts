@@ -43,8 +43,15 @@ export async function readLandingSummary(
       const name = provider?.name ?? model.providerId;
       if (model.providerId === "openai" || model.providerId === "anthropic") {
         try {
-          await verifyLocalProviderApiKey(models, model.providerId, signal);
-          modelAccount = `${name} API key verified`;
+          const verification = await verifyLocalProviderApiKey(
+            models,
+            model.providerId,
+            signal,
+          );
+          modelAccount =
+            verification === "limited"
+              ? `${name} API key · limited (Models access not verified)`
+              : `${name} API key verified`;
         } catch (cause) {
           if (!(cause instanceof LocalApiKeyRefusal)) throw cause;
           issue = cause.message;
