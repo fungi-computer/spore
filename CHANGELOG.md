@@ -1,5 +1,13 @@
 # @fungi.computer/spore
 
+## 0.29.55
+
+### Patch Changes
+
+- Changes since 0.29.54:
+
+  - fix(spore): declare the gauntlet cache and build inputs
+
 ## 0.29.54
 
 ### Patch Changes

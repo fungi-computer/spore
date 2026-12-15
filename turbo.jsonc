@@ -34,9 +34,26 @@
     "typecheck": {
       "dependsOn": ["^build", "@fungi.computer/parakeet#sync:injected"],
     },
-    // Runs the cached clean-checkout regression beside the host proof.
+    // Unit metadata readers also reach the gauntlet's prepared Oyster sources.
+    "test:unit": {
+      "dependsOn": ["build", "@fungi.computer/oyster#build"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/oyster/test/standalone/terminal-notice.fixture.mjs",
+      ],
+    },
+    // Every gauntlet flow runs at one maintained size/theme on merges. The
+    // explicit proof:interactive -- --gauntlet command retains the full matrix.
+    // All producers finish before the proof consumes the supplied launcher.
     "test:merge": {
-      "dependsOn": ["test:cold-build"],
+      "dependsOn": [
+        "build",
+        "test:cold-build",
+        "@fungi.computer/docs#build",
+        "@fungi.computer/oyster#build",
+        "@fungi.computer/truffle#build",
+        "@fungi.computer/trellis#build",
+      ],
       "cache": false,
       "outputs": [],
     },

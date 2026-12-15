@@ -332,7 +332,7 @@
     "steps": [
       ["waitFor", "Ask anything", 30000],
       ["stop"],
-      ["waitFor", "Reconnecting", 15000],
+      ["waitFor", "The service stopped", 15000],
       ["shot", "inv-service-recovery"],
       ["key", "ctrlc"],
       ["expectExit", 5000]

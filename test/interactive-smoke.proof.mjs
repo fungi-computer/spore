@@ -101,8 +101,15 @@ async function run(command, cwd, env, log, timeoutMs = 30_000) {
   }
 }
 
-/** Build this checkout first (turbo-cached); the fixture reads its schema. */
+/** A supplied launcher consumes prepared artifacts; the standalone command builds. */
 async function launcherCommand() {
+  const supplied = positionals[0];
+  if (supplied !== undefined) {
+    const path = resolve(supplied);
+    return path.endsWith(".js")
+      ? [process.execPath, "--config=/dev/null", "--no-env-file", path]
+      : [path];
+  }
   await run(
     [
       "pnpm",
@@ -124,18 +131,12 @@ async function launcherCommand() {
     undefined,
     20 * 60_000,
   );
-  const supplied = positionals[0];
-  if (supplied === undefined)
-    return [
-      process.execPath,
-      "--config=/dev/null",
-      "--no-env-file",
-      join(packageRoot, "dist/cli.js"),
-    ];
-  const path = resolve(supplied);
-  return path.endsWith(".js")
-    ? [process.execPath, "--config=/dev/null", "--no-env-file", path]
-    : [path];
+  return [
+    process.execPath,
+    "--config=/dev/null",
+    "--no-env-file",
+    join(packageRoot, "dist/cli.js"),
+  ];
 }
 
 /** A loopback stand-in for the Hub's Team App directory; no real account. */
