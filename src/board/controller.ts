@@ -1,3 +1,7 @@
+import {
+  capturePrivateLocalConfigRoot,
+  type PrivateLocalConfigRoot,
+} from "@fungi.computer/truffle";
 import { reportFailure } from "../button/log-event.js";
 import { readBoardAgents } from "@fungi.computer/truffle/board-agents";
 import type { ShippingSources } from "@fungi.computer/truffle/board-shipping";
@@ -16,9 +20,10 @@ export async function readBoardRows(
   root: string,
   now: number,
   previous?: BoardRows,
+  configRoot: PrivateLocalConfigRoot = capturePrivateLocalConfigRoot(),
 ): Promise<BoardRows> {
   try {
-    return readRows(await readBoardAgents(root), now);
+    return readRows(await readBoardAgents(root, configRoot), now);
   } catch (cause) {
     reportFailure("board-agents-read", cause);
     return failedRows(previous, cause, now);
@@ -53,12 +58,14 @@ export type BoardController = Readonly<{
 export function createBoardController(
   options: Readonly<{
     root: string;
+    configRoot?: PrivateLocalConfigRoot;
     shipping: ShippingSources;
     timing?: BoardTiming;
     shippingTiming?: ShippingTiming;
     now?: () => number;
   }>,
 ): BoardController {
+  const configRoot = options.configRoot ?? capturePrivateLocalConfigRoot();
   const timing = options.timing ?? { pollMs: 5_000 };
   const now = options.now ?? Date.now;
   const listeners = new Set<() => void>();
@@ -82,7 +89,7 @@ export function createBoardController(
     reading = true;
     clearTimeout(timer);
     void shipping.tick();
-    rows = await readBoardRows(options.root, now(), rows);
+    rows = await readBoardRows(options.root, now(), rows, configRoot);
     reading = false;
     changed();
     if (!stopped())

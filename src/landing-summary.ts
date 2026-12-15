@@ -1,3 +1,7 @@
+import {
+  capturePrivateLocalConfigRoot,
+  type PrivateLocalConfigRoot,
+} from "@fungi.computer/truffle";
 import { formatModelWithLevel } from "@fungi.computer/parakeet/headless";
 import type { Models } from "@earendil-works/pi-ai";
 import {
@@ -20,14 +24,19 @@ export async function readLandingSummary(
   models: Models,
   agents: readonly Pick<PrivateLocalAgentChoice, "databasePath">[],
   signal: AbortSignal,
-  options: { credentialPath?: string } = {},
+  options: {
+    configRoot?: PrivateLocalConfigRoot;
+    credentialPath?: string;
+  } = {},
 ): Promise<LandingSummary> {
+  const configRoot = options.configRoot ?? capturePrivateLocalConfigRoot();
   const [login, model] = await Promise.all([
     readFungiAccountStatus(options),
     agents.length > 1
       ? null
       : resolveAgentStartupModel({
           models,
+          configRoot,
           databasePath: agents[0]?.databasePath,
           signal,
         }),

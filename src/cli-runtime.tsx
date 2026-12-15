@@ -1,3 +1,4 @@
+import { capturePrivateLocalConfigRoot } from "@fungi.computer/truffle";
 import * as Effect from "effect/Effect";
 import process from "node:process";
 import { homedir } from "node:os";
@@ -20,10 +21,7 @@ import { createRoot } from "@opentui/react";
 import type { QueryClient } from "@tanstack/query-core";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { createWhistle } from "@fungi.computer/whistle";
-import {
-  openPrivateModels,
-  resolveDefaultCredentialPath,
-} from "@fungi.computer/truffle";
+import { openPrivateModels } from "@fungi.computer/truffle";
 import { localAccountOwner } from "@fungi.computer/truffle/login";
 import {
   contributeAccountCommands,
@@ -166,7 +164,8 @@ export async function runTuiCli(
   overrides: Partial<TuiCliDependencies> = {},
   home = homedir(),
 ): Promise<void> {
-  const credentialPath = resolveDefaultCredentialPath(home);
+  const configRoot = capturePrivateLocalConfigRoot(home);
+  const credentialPath = configRoot.credentialPath;
   const dependencies: TuiCliDependencies = {
     ...defaultDependencies,
     createServiceManager: () =>
@@ -179,6 +178,7 @@ export async function runTuiCli(
     loginProviders: async () =>
       (
         await openPrivateModels(credentialPath, {
+          configRoot,
           report: (cause) => {
             reportFailure("extension-login", cause);
           },
@@ -194,13 +194,14 @@ export async function runTuiCli(
         loadSummary: async (signal) =>
           readLandingSummary(
             await openPrivateModels(credentialPath, {
+              configRoot,
               report: (cause) => {
                 reportFailure("extension-login", cause);
               },
             }),
             agents,
             signal,
-            { credentialPath },
+            { credentialPath, configRoot },
           ),
         choose,
       });

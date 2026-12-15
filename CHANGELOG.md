@@ -1,5 +1,26 @@
 # @fungi.computer/spore
 
+## 0.29.50
+
+### Patch Changes
+
+- Changes since 0.29.49:
+
+  - fix: finish captured diagnostics and stale doctor recovery
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/truffle@0.24.34
+  - @fungi.computer/veil@0.13.0
+  - @fungi.computer/agar@0.43.6
+  - @fungi.computer/nacre@0.16.20
+  - @fungi.computer/parakeet@0.22.9
+  - @fungi.computer/shiitake@0.25.40
+  - @fungi.computer/session-wire@0.0.36
+  - @fungi.computer/shiitake-extensions@0.17.40
+  - @fungi.computer/corral@0.2.40
+  - @fungi.computer/computer-contract@0.6.40
+
 ## 0.29.49
 
 ### Patch Changes

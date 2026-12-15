@@ -1,3 +1,4 @@
+import { capturePrivateLocalConfigRoot } from "@fungi.computer/truffle";
 import { createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { createQueryClient } from "@fungi.computer/agar/query";
@@ -22,6 +23,7 @@ export async function runBoardProgram(
     environment: Readonly<Record<string, string | undefined>>;
   }>,
 ): Promise<void> {
+  const configRoot = capturePrivateLocalConfigRoot(options.home);
   const application = await openTerminalApplication({
     signals: process,
     createQueryClient,
@@ -35,6 +37,7 @@ export async function runBoardProgram(
   application.inputHandoff?.pause();
   const preference = await loadThemePreference();
   const controller = createBoardController({
+    configRoot,
     root: options.root,
     shipping: createLocalShippingSources({
       cwd: options.root,

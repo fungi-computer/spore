@@ -1,4 +1,8 @@
 #!/usr/bin/env bun
+import {
+  capturePrivateLocalConfigRoot,
+  type PrivateLocalConfigRoot,
+} from "@fungi.computer/truffle";
 import almanacClient from "@fungi.computer/shiitake-extensions/almanac/client";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
 import { displayText } from "./shell/display-text.js";
@@ -52,7 +56,6 @@ import { localLoginProviders } from "@fungi.computer/truffle/login";
 import {
   createPrivateCredentialStore,
   openPrivateModels,
-  resolveDefaultCredentialPath,
   listPrivateTeamComputers,
   startPrivateTeamComputer,
   mintPrivateComputerSshCertificate,
@@ -198,8 +201,9 @@ export type TuiAuthCall = LocalAuthCliOptions & {
 function authOptionsFromIo(
   io: FungiCliIo,
   credentialPath: string,
+  configRoot: PrivateLocalConfigRoot,
 ): TuiAuthCall {
-  const options: TuiAuthCall = { credentialPath };
+  const options: TuiAuthCall = { credentialPath, configRoot };
   if (io.stdin !== undefined) options.input = io.stdin;
   if (io.stdout !== undefined)
     options.output = new Writable({
@@ -624,25 +628,28 @@ export async function runFungiCli(
     });
     return;
   }
-  const credentialPath = resolveDefaultCredentialPath(home);
+  const configRoot = capturePrivateLocalConfigRoot(home);
+  const credentialPath = configRoot.credentialPath;
   const createServiceManager =
     overrides.createServiceManager ??
     (() => createPrivateLocalServiceManager({ home }));
   const readFungiStatus =
     overrides.readFungiStatus ??
-    (() => readFungiAccountStatus({ credentialPath }));
+    (() => readFungiAccountStatus({ credentialPath, configRoot }));
   const signOutFungi =
     overrides.signOutFungi ??
-    ((endpoint?: string) => signOutFungiAccount(endpoint, { credentialPath }));
+    ((endpoint?: string) =>
+      signOutFungiAccount(endpoint, { credentialPath, configRoot }));
   const signInFungi: NonNullable<typeof overrides.signInFungi> =
     overrides.signInFungi ??
     ((endpoint, options) =>
-      signInFungiAccount(endpoint, { ...options, credentialPath }));
+      signInFungiAccount(endpoint, { ...options, credentialPath, configRoot }));
   const signInFungiDevice: NonNullable<typeof overrides.signInFungiDevice> =
     overrides.signInFungiDevice ??
     ((endpoint, options) =>
       signInFungiAccountWithDeviceCode(endpoint, {
         ...options,
+        configRoot,
         credentialPath,
       }));
   const arguments_ = parseArgs({
@@ -998,7 +1005,11 @@ export async function runFungiCli(
     arguments_.values.method === undefined &&
     arguments_.values["fungi-mcp"] === undefined
   ) {
-    const subscriptions = await offeredSubscriptions(io, credentialPath);
+    const subscriptions = await offeredSubscriptions(
+      io,
+      credentialPath,
+      configRoot,
+    );
     const door = await chooseSignInDoor(linearCli, {
       allowSkip: false,
       subscriptions,
@@ -1100,7 +1111,9 @@ export async function runFungiCli(
     );
     const passed = await runDoctor({
       localServiceStart: (request) => createServiceManager().start(request),
-      models: io.authModels ?? (await openPrivateModels(credentialPath)),
+      models:
+        io.authModels ??
+        (await openPrivateModels(credentialPath, { configRoot })),
       saved:
         io.authModels === undefined
           ? () => createPrivateCredentialStore(credentialPath).list()
@@ -1177,7 +1190,7 @@ export async function runFungiCli(
         io.cwd ?? process.cwd(),
         arguments_.values.cd ?? ".",
       );
-      const rows = await readBoardRows(root, Date.now());
+      const rows = await readBoardRows(root, Date.now(), undefined, configRoot);
       if (arguments_.values.json === true)
         stdout.write(`${renderBoardJson(rows, root)}\n`);
       else {
@@ -1920,7 +1933,7 @@ export async function runFungiCli(
           linearCli.info(linearCli.link("Open sign-in page", url.href));
           linearCli.url(url.href);
           linearCli.info("Waiting for the browser… Finish signing in there.");
-          launchPlatformBrowser(url);
+          launchPlatformBrowser(url, configRoot);
         },
       };
       if (interactiveTerminal())
@@ -2008,7 +2021,7 @@ export async function runFungiCli(
         if (method !== undefined) args.push("--method", method);
         await runLocalAuthCli(args, authOptions);
       });
-    const authCall = authOptionsFromIo(io, credentialPath);
+    const authCall = authOptionsFromIo(io, credentialPath, configRoot);
     if (command === "login")
       authCall.interaction = linearAuthInteraction(
         interactiveTerminal(),
@@ -2028,7 +2041,8 @@ export async function runFungiCli(
       const { chooseLoginProvider } =
         await import("./login-provider-picker.js");
       const models =
-        authCall.models ?? (await openPrivateModels(credentialPath));
+        authCall.models ??
+        (await openPrivateModels(credentialPath, { configRoot }));
       authCall.models = models;
       authCall.providerId = await chooseLoginProvider(
         linearCli,
@@ -2122,7 +2136,7 @@ export async function runFungiCli(
     reasoning,
   };
   const models = async () =>
-    io.authModels ?? (await openPrivateModels(credentialPath));
+    io.authModels ?? (await openPrivateModels(credentialPath, { configRoot }));
   if (
     command === undefined &&
     arguments_.values.connect === undefined &&
@@ -2136,7 +2150,7 @@ export async function runFungiCli(
       yes: arguments_.values.yes ?? false,
       input: io.stdin === undefined ? process.stdin : Readable.from(io.stdin),
       write: (message) => stdout.write(message),
-      subscriptions: await offeredSubscriptions(io, credentialPath),
+      subscriptions: await offeredSubscriptions(io, credentialPath, configRoot),
       signIn: async (door, cli, subscriptions) =>
         runFungiCli(
           await signInArguments(door, cli, subscriptions),
@@ -2231,8 +2245,10 @@ export async function runFungiCli(
 async function offeredSubscriptions(
   io: FungiCliIo,
   credentialPath: string,
+  configRoot: PrivateLocalConfigRoot,
 ): Promise<readonly SubscriptionChoice[]> {
-  const models = io.authModels ?? (await openPrivateModels(credentialPath));
+  const models =
+    io.authModels ?? (await openPrivateModels(credentialPath, { configRoot }));
   return subscriptionChoices(localLoginProviders(models.getProviders()));
 }
 
@@ -2335,7 +2351,9 @@ if (import.meta.main) {
       const directory = process.argv[3];
       if (directory === undefined)
         throw new Error("Local service requires its private directory");
-      await runPrivateLocalServiceProcess(directory);
+      await runPrivateLocalServiceProcess(directory, {
+        configRoot: capturePrivateLocalConfigRoot(),
+      });
     } else {
       await runFungiCli(process.argv.slice(2), { cwd: process.cwd() });
     }
