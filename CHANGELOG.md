@@ -1,5 +1,19 @@
 # @fungi.computer/spore
 
+## 0.29.56
+
+### Patch Changes
+
+- Changes since 0.29.55:
+
+  - fix(tui): return editor sign-in to its caller
+  - fix(tui): preserve terminal capabilities for supplied stdin
+  - fix(tui): share the sign-in input with interrupt tracking
+  - fix(tui): recover sign-in failures and continue into chat
+
+- Updated dependencies
+  - @fungi.computer/truffle@0.24.36
+
 ## 0.29.55
 
 ### Patch Changes

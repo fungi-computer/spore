@@ -13,6 +13,7 @@ import {
   type SignInDoor,
   type SubscriptionChoice,
 } from "./sign-in-choice.js";
+import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
 import { reportFailure } from "./button/log-event.js";
 
 /** The stored door names predate the one-question setup; their meaning is fixed. */
@@ -91,6 +92,27 @@ export async function runOnboarding(
       },
     }),
   });
+  cli.info("Shiitake · Your ideas, growing.");
+  const outcome = await runSignInDoor({ ...options, cli, allowSkip: true });
+  if (outcome.kind === "cancelled") return cancelled(cli, outcome.interrupted);
+  await saveSetup(options.path ?? setupPath(), savedDoor[outcome.door]);
+  cli.outro("Ready to grow.");
+  return true;
+}
+
+/** One owner for first-run and standalone sign-in retry/back/interrupt behaviour. */
+export async function runSignInDoor(options: {
+  cli: Cli;
+  allowSkip: boolean;
+  input?: OnboardingOptions["input"];
+  signals?: OnboardingOptions["signals"];
+  subscriptions: OnboardingOptions["subscriptions"];
+  signIn: OnboardingOptions["signIn"];
+}): Promise<
+  | { kind: "signed-in"; door: SignInDoor | "later" }
+  | { kind: "cancelled"; interrupted: boolean }
+> {
+  const cli = options.cli;
   const input = options.input ?? process.stdin;
   const signals = options.signals ?? process;
   const interruption = { requested: false };
@@ -106,29 +128,35 @@ export async function runOnboarding(
   signals.on("SIGINT", interrupt);
   signals.on("SIGTERM", interrupt);
   try {
-    cli.info("Shiitake · Your ideas, growing.");
     for (;;) {
       const door = await chooseSignInDoor(cli, {
-        allowSkip: true,
+        allowSkip: options.allowSkip,
         subscriptions: options.subscriptions,
       });
-      if (wasInterrupted()) return cancelled(cli, true);
-      if (door === undefined) return cancelled(cli, false);
+      if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
+      if (door === undefined) return { kind: "cancelled", interrupted: false };
       if (door !== "later") {
         try {
           await options.signIn(door, cli, options.subscriptions);
         } catch (cause) {
           if (cause instanceof Error && cause.name === "AbortError") {
-            if (wasInterrupted()) return cancelled(cli, true);
+            if (wasInterrupted())
+              return { kind: "cancelled", interrupted: true };
             continue;
           }
-          throw cause;
+          if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
+          reportFailure("sign-in", cause);
+          cli.warn(
+            cause instanceof Error
+              ? userFacingCause(cause.message)
+              : "Internal error, ref sign_in",
+            "Choose another sign-in method below, or try again.",
+          );
+          continue;
         }
       }
-      if (wasInterrupted()) return cancelled(cli, true);
-      await saveSetup(options.path ?? setupPath(), savedDoor[door]);
-      cli.outro("Ready to grow.");
-      return true;
+      if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
+      return { kind: "signed-in", door };
     }
   } finally {
     input.off("keypress", keypress);

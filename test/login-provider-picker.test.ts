@@ -46,6 +46,7 @@ test("onboarding searches the shared provider groups and passes the selected ID 
     ["login", "--auth-type", "api_key"],
     {
       interactive: true,
+      authOnly: true,
       stdin: t.input,
       stdout: t.stdout,
       signals: t.signals,

@@ -1056,7 +1056,12 @@ test("an interactive Fungi MCP login confirms before replacing another origin", 
   let answer: boolean | undefined;
   await runFungiCli(
     ["login", "--fungi-mcp", "https://hub.test/api/teams/team-1/mcp"],
-    { stdout: sink.stdout, stdin: Readable.from(["y\n"]), interactive: true },
+    {
+      stdout: sink.stdout,
+      stdin: Readable.from(["y\n"]),
+      interactive: true,
+      authOnly: true,
+    },
     {
       browserAvailable: () => true,
       signInFungi: async (_endpoint, options) => {

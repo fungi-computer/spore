@@ -100,6 +100,7 @@ import {
   hasOnboarding,
   modelLoginMissing,
   runOnboarding,
+  runSignInDoor,
 } from "./onboarding.js";
 import { helpFor } from "./cli-help.js";
 import {
@@ -108,7 +109,6 @@ import {
   type DoorRunner,
 } from "./door-command.js";
 import {
-  chooseSignInDoor,
   chooseSubscription,
   type SignInDoor,
   type SubscriptionChoice,
@@ -191,6 +191,8 @@ export type FungiCliIo = Readonly<{
   interactive?: boolean;
   /** Another fungi screen already showed the banner on this terminal. */
   quiet?: boolean;
+  /** The surrounding door owns recovery and entry into chat. */
+  authOnly?: boolean;
   /** Reuse the prompt owner when setup opens its sign-in flow. */
   cli?: Cli | undefined;
 }>;
@@ -946,7 +948,7 @@ export async function runFungiCli(
       }
       await runFungiCli(
         argv.filter((_, index) => !projectArguments.has(index)),
-        io,
+        { ...io, authOnly: true },
         overrides,
         home,
       );
@@ -1018,13 +1020,19 @@ export async function runFungiCli(
     return;
   }
   const hub = arguments_.values.hub;
+  const linearInput =
+    io.stdin === undefined
+      ? process.stdin
+      : io.stdin instanceof Readable
+        ? io.stdin
+        : Readable.from(io.stdin);
   const linearCli =
     io.cli ??
     new Cli({
       brand: "fungi",
       interactive: interactiveTerminal(),
       columns: process.stdout.columns,
-      input: io.stdin === undefined ? process.stdin : Readable.from(io.stdin),
+      input: linearInput,
       output:
         stdout instanceof Writable
           ? stdout
@@ -1035,6 +1043,10 @@ export async function runFungiCli(
               },
             }),
     });
+  const continueAfterLogin = async () => {
+    if (interactiveTerminal() && io.authOnly !== true)
+      await runFungiCli(["new"], io, overrides, home);
+  };
   if (command === "login" && io.quiet !== true && linearCli.interactive)
     linearCli.info("Shiitake · Sign in");
   if (
@@ -1051,21 +1063,26 @@ export async function runFungiCli(
       credentialPath,
       configRoot,
     );
-    const door = await chooseSignInDoor(linearCli, {
+    const outcome = await runSignInDoor({
+      cli: linearCli,
       allowSkip: false,
       subscriptions,
+      input: linearInput,
+      signals: io.signals ?? process,
+      signIn: async (door, cli, choices) =>
+        runFungiCli(
+          await signInArguments(door, cli, choices),
+          { ...io, quiet: true, authOnly: true, cli },
+          overrides,
+          home,
+        ),
     });
-    if (door === undefined || door === "later")
+    if (outcome.kind === "cancelled")
       throw new DOMException(
         "Login cancelled. Run fungi login to try again.",
         "AbortError",
       );
-    await runFungiCli(
-      await signInArguments(door, linearCli, subscriptions),
-      { ...io, quiet: true, cli: linearCli },
-      overrides,
-      home,
-    );
+    await continueAfterLogin();
     return;
   }
   if (
@@ -2029,13 +2046,14 @@ export async function runFungiCli(
             : hub !== undefined
               ? "--hub"
               : undefined;
-        linearCli.info(
-          retryOption === undefined
-            ? device
-              ? "To try again, run fungi login --device."
-              : "To try again, run fungi login --provider fungi."
-            : `To try again, rerun fungi login with the same ${retryOption} option.`,
-        );
+        if (io.authOnly !== true)
+          linearCli.info(
+            retryOption === undefined
+              ? device
+                ? "To try again, run fungi login --device."
+                : "To try again, run fungi login --provider fungi."
+              : `To try again, rerun fungi login with the same ${retryOption} option.`,
+          );
         throw cause;
       } finally {
         loginSignals.off("SIGINT", cancelLogin);
@@ -2044,6 +2062,7 @@ export async function runFungiCli(
       stdout.write(
         "Fungi login complete. Models and Team MCP use this account.\n",
       );
+      await continueAfterLogin();
       return;
     }
     if (command === "logout" && arguments_.values.provider === "fungi") {
@@ -2111,11 +2130,13 @@ export async function runFungiCli(
     } catch (cause) {
       if (
         command === "login" &&
+        io.authOnly !== true &&
         !(cause instanceof Error && cause.name === "AbortError")
       )
         linearCli.info("To try again, run fungi login.");
       throw cause;
     }
+    if (command === "login") await continueAfterLogin();
     return;
   }
   const { parseReasoning } = await import("./reasoning-option.js");
@@ -2190,13 +2211,13 @@ export async function runFungiCli(
       signals: io.signals ?? process,
       interactive: interactiveTerminal(),
       yes: arguments_.values.yes ?? false,
-      input: io.stdin === undefined ? process.stdin : Readable.from(io.stdin),
+      input: linearInput,
       write: (message) => stdout.write(message),
       subscriptions: await offeredSubscriptions(io, credentialPath, configRoot),
       signIn: async (door, cli, subscriptions) =>
         runFungiCli(
           await signInArguments(door, cli, subscriptions),
-          { ...io, quiet: true, cli },
+          { ...io, quiet: true, authOnly: true, cli },
           overrides,
           home,
         ),

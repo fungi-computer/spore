@@ -326,6 +326,7 @@ for (const injected of [false, true]) {
         ["login", "--auth-type", "api_key"],
         {
           interactive: true,
+          authOnly: true,
           stdin: input,
           signals,
           authModels: injected ? models : undefined,
