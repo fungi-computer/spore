@@ -8,14 +8,18 @@ import {
 import { DialogSurface } from "./dialog-surface.js";
 import type { TuiPresentation } from "./presentation.js";
 
-type DialogHandle = Readonly<{
+export type DialogRender = (handle: DialogHandle) => ReactNode;
+
+export type DialogHandle = Readonly<{
+  /** Refresh content without replacing the dialog or its mounted controls. */
+  update: (render: DialogRender) => void;
   dismiss: () => void;
   isCurrent: () => boolean;
 }>;
 
 type DialogEntry = Readonly<{
   key: number;
-  render: (handle: DialogHandle) => ReactNode;
+  render: DialogRender;
   handle: DialogHandle;
   onDismiss?: (() => void) | undefined;
   beforeDismiss?: (() => boolean) | undefined;
@@ -53,13 +57,21 @@ export function useDialog(lifetime?: Readonly<{ address: string }> | string) {
   }, [close]);
   const show = useCallback(
     (
-      render: DialogEntry["render"],
+      render: DialogRender,
       options?: Readonly<{
         onDismiss?: () => void;
         beforeDismiss?: () => boolean;
       }>,
     ): DialogHandle => {
       const handle: DialogHandle = {
+        update: (render) => {
+          if (!handle.isCurrent()) return;
+          const previous = current.current;
+          if (previous === undefined) return;
+          const next = { ...previous, render };
+          current.current = next;
+          setEntry(next);
+        },
         isCurrent: () => mounted.current && current.current?.handle === handle,
         dismiss: () => {
           // The dialog's own completion closes it; user dismissal goes through

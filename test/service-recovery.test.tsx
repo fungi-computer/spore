@@ -25,6 +25,7 @@ import {
   ServiceRecoveryContent,
   useServiceRecovery,
   type RecoveryClock,
+  type ServiceRecoveryView,
 } from "../src/panes/conversation/service-recovery.js";
 
 async function record(name: string, frame: string) {
@@ -155,12 +156,14 @@ function Harness({
   controls,
   clock,
   lastReplyAt,
+  onView,
 }: Readonly<{
   rebind: (signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>;
   reconnect: () => Promise<ParakeetReconnectOutcome>;
   controls: ControlsRef;
   clock: RecoveryClock;
   lastReplyAt?: number;
+  onView?: (view: ServiceRecoveryView | undefined) => void;
 }>) {
   const [unavailable, setUnavailable] = useState(false);
   controls.current = { setUnavailable };
@@ -173,6 +176,7 @@ function Harness({
     clock,
     lastReplyAt,
   });
+  onView?.(view);
   return view === undefined ? (
     <text>connected</text>
   ) : (
@@ -715,6 +719,117 @@ test("restart input queued during an automatic probe runs next without overlap",
     expect(peak).toBe(1);
   } finally {
     probe.resolve({ kind: "unavailable", alive: false });
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("one recovery choice advertises only its available shortcut", async () => {
+  const { setup, settle, lose } = await mount(
+    () => Promise.resolve({ kind: "unavailable", alive: false }),
+    () => Promise.resolve({ kind: "reconnected" }),
+  );
+  try {
+    await lose();
+    await settle(1_000);
+    const frame = setup.captureCharFrame();
+    expect(frame).toContain("Enter restart");
+    expect(frame).toContain("Esc back to draft");
+    expect(frame).toContain("1 pick");
+    expect(frame).not.toContain("1–9");
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("Enter shows Restarting until the attempt fails, then allows a retry", async () => {
+  const pending = Promise.withResolvers<ServiceRebind>();
+  let restarts = 0;
+  const { setup, settle, lose, heal } = await mount(
+    (_signal, restart) => {
+      if (!restart)
+        return Promise.resolve({ kind: "unavailable", alive: false });
+      restarts += 1;
+      return restarts === 1
+        ? pending.promise
+        : Promise.resolve({ kind: "rebound" });
+    },
+    () => Promise.resolve({ kind: "reconnected" }),
+  );
+  try {
+    await lose();
+    await settle(1_000);
+    await act(async () => {
+      setup.mockInput.pressEnter();
+      await setup.renderOnce();
+    });
+    await waitForFrame(setup, (frame) => frame.includes("Restarting…"));
+    expect(setup.captureCharFrame()).toContain("Restarting…");
+    expect(setup.captureCharFrame()).not.toContain("Restart the service");
+    await settle(5_000);
+    expect(setup.captureCharFrame()).toContain("Restarting…");
+    expect(restarts).toBe(1);
+    await act(async () => {
+      pending.reject(
+        new Error(
+          "The operating system refused permission to start the service.",
+        ),
+      );
+      await setup.renderOnce();
+    });
+    await settle(0);
+    await waitForFrame(setup, (frame) => frame.includes("refused permission"));
+    expect(setup.captureCharFrame()).toContain("refused permission");
+    expect(setup.captureCharFrame()).toContain("Restart the service");
+    await act(async () => {
+      setup.mockInput.pressEnter();
+      await setup.renderOnce();
+    });
+    expect(restarts).toBe(2);
+    await heal();
+    await settle(0);
+    expect(setup.captureCharFrame()).toContain("connected");
+  } finally {
+    pending.resolve({ kind: "unavailable", alive: false });
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("unchanged stopped facts retain the same published view across ticks and probes", async () => {
+  const timer = testClock();
+  const controls: ControlsRef = { current: undefined };
+  let latest: ServiceRecoveryView | undefined;
+  const setup = await testRender(
+    <Harness
+      rebind={() => Promise.resolve({ kind: "unavailable", alive: false })}
+      reconnect={() => Promise.resolve({ kind: "reconnected" })}
+      controls={controls}
+      clock={timer.clock}
+      onView={(view) => {
+        latest = view;
+      }}
+    />,
+    { width: 80, height: 24 },
+  );
+  try {
+    await act(async () => {
+      controls.current?.setUnavailable(true);
+      await setup.renderOnce();
+    });
+    await timer.advance(1_000);
+    await act(async () => setup.renderOnce());
+    expect(latest?.phase).toBe("stuck");
+    const stopped = latest;
+    await timer.advance(40_000);
+    await act(async () => setup.renderOnce());
+    expect(latest === stopped).toBe(true);
+    expect(setup.captureCharFrame()).toContain("The service stopped");
+  } finally {
     act(() => {
       setup.renderer.destroy();
     });

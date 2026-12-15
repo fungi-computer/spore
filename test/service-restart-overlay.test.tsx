@@ -214,7 +214,14 @@ for (const stop of ["graceful", "SIGKILL"]) {
           );
           expect(frame()).toContain("The service stopped");
           await record("2-overlay.txt");
-          await settle(1_500);
+          const picker = setup.renderer.currentFocusedRenderable;
+          assert.ok(picker && !(picker instanceof TextareaRenderable));
+          for (let tick = 0; tick < 3; tick += 1) {
+            await settle(1_100);
+            expect(setup.renderer.currentFocusedRenderable === picker).toBe(
+              true,
+            );
+          }
           expect(composerText(setup)).toEqual(["my unsent draft"]);
           await act(async () => {
             setup.mockInput.pressEnter();
@@ -224,7 +231,10 @@ for (const stop of ["graceful", "SIGKILL"]) {
           expect(composerText(setup)).toEqual(["my unsent draft"]);
           await until(
             "the overlay to go away",
-            () => !frame().includes("The service stopped"),
+            () =>
+              !frame().includes("The service stopped") &&
+              !frame().includes("Restarting…") &&
+              !frame().includes("Reconnecting to the service"),
           );
           const second = await manager.status();
           assert.ok(second);

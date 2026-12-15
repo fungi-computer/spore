@@ -19,7 +19,7 @@ export type ServiceRecoveryTiming = Readonly<{
   firstAttemptAfterMs: number;
   /** A lost connection shorter than this shows nothing. */
   appearAfterMs: number;
-  /** After this long, the overlay stops promising and says what to do. */
+  /** After this long, the recovery notice stops promising and says what to do. */
   stuckAfterMs: number;
   /** Retries back off up to this. */
   maxRetryDelayMs: number;
@@ -53,6 +53,7 @@ const serviceRecoveryTiming: ServiceRecoveryTiming = {
 /** What the pane shows while its service connection is being recovered. */
 export type ServiceRecoveryView =
   | Readonly<{ phase: "incompatible"; message: string }>
+  | Readonly<{ phase: "reconnecting" }>
   | Readonly<{ phase: "restarting" }>
   | Readonly<{
       phase: "stuck";
@@ -115,27 +116,50 @@ export function useServiceRecovery(
     let shown = alreadySilentFor >= timing.appearAfterMs;
     let stuck = alreadySilentFor >= timing.stuckAfterMs;
     const publish = () => {
-      setView(
+      const next: ServiceRecoveryView | undefined =
         terminalMessage !== undefined
           ? { phase: "incompatible", message: terminalMessage }
           : !shown
             ? undefined
-            : stuck
-              ? {
-                  phase: "stuck",
-                  alive,
-                  seconds: Math.max(
-                    0,
-                    Math.floor((clock.now() - lostAt) / 1_000),
-                  ),
-                  lastError,
-                  restart:
-                    alive === false && rebindService !== undefined
-                      ? requestRestart
-                      : undefined,
-                }
-              : { phase: "restarting" },
-      );
+            : restarting || restartRequested
+              ? { phase: "restarting" }
+              : stuck
+                ? {
+                    phase: "stuck",
+                    alive,
+                    // A stopped owner has no changing elapsed-time readout.
+                    seconds:
+                      alive === false
+                        ? 0
+                        : Math.max(
+                            0,
+                            Math.floor((clock.now() - lostAt) / 1_000),
+                          ),
+                    lastError,
+                    restart:
+                      alive === false && rebindService !== undefined
+                        ? requestRestart
+                        : undefined,
+                  }
+                : { phase: "reconnecting" };
+      setView((previous) => {
+        if (previous?.phase !== next?.phase) return next;
+        if (next === undefined) return previous;
+        if (next.phase === "incompatible")
+          return previous?.phase === "incompatible" &&
+            previous.message === next.message
+            ? previous
+            : next;
+        if (next.phase === "stuck")
+          return previous?.phase === "stuck" &&
+            previous.alive === next.alive &&
+            previous.seconds === next.seconds &&
+            previous.lastError === next.lastError &&
+            previous.restart === next.restart
+            ? previous
+            : next;
+        return previous;
+      });
     };
     let attempts = 0;
     let attempting = false;
@@ -146,6 +170,7 @@ export function useServiceRecovery(
     const requestRestart = () => {
       if (!isCurrent() || restarting || restartRequested) return;
       restartRequested = true;
+      publish();
       cancelRetry?.();
       if (!attempting) void recover();
     };
@@ -156,6 +181,7 @@ export function useServiceRecovery(
       const restart = restartRequested;
       restarting = restart;
       restartRequested = false;
+      publish();
       try {
         const replaced = await onObservationUnavailable?.();
         if (!isCurrent() || replaced) return;
@@ -230,7 +256,7 @@ export function useServiceRecovery(
     );
     const tick = () => {
       if (!isCurrent()) return;
-      if (stuck) publish();
+      if (stuck && alive !== false) publish();
       cancelTick = clock.schedule(tick, 1_000);
     };
     let cancelTick = clock.schedule(tick, 1_000);
@@ -271,25 +297,30 @@ export function ServiceRecoveryContent({
       ? { title: "Can't use the service", summary: view.message }
       : view.phase === "restarting"
         ? {
-            title: "Reconnecting to the service",
-            summary: "Your conversation will resume.",
+            title: "Restarting…",
+            summary: "Your conversation will resume; your draft is kept.",
           }
-        : {
-            title:
-              view.alive === false
-                ? "The service stopped"
-                : `The service is busy (no reply for ${String(view.seconds)}s)`,
-            summary:
-              view.alive === false
-                ? view.restart === undefined
-                  ? "Run fungi resume in another terminal to restart the service. Your draft stays here."
-                  : "The local service is no longer running. Restart it to continue; your draft stays here."
-                : "Your conversation will resume; your draft is kept.",
-            facts:
-              view.lastError === undefined
-                ? []
-                : [{ label: "Error", value: view.lastError }],
-          };
+        : view.phase === "reconnecting"
+          ? {
+              title: "Reconnecting to the service",
+              summary: "Your conversation will resume.",
+            }
+          : {
+              title:
+                view.alive === false
+                  ? "The service stopped"
+                  : `The service is busy (no reply for ${String(view.seconds)}s)`,
+              summary:
+                view.alive === false
+                  ? view.restart === undefined
+                    ? "Run fungi resume in another terminal to restart the service. Your draft stays here."
+                    : "The local service is no longer running. Restart it to continue; your draft stays here."
+                  : "Your conversation will resume; your draft is kept.",
+              facts:
+                view.lastError === undefined
+                  ? []
+                  : [{ label: "Error", value: view.lastError }],
+            };
   return (
     <box flexDirection="column">
       <ModalHeader

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { act, useEffect, useState } from "react";
 import { InputRenderable } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
+import { waitForFrame } from "./native-readiness.js";
 import { DialogHost, useDialog } from "../src/button/dialog.js";
 import { useTerminalTheme } from "../src/button/terminal-theme.js";
 
@@ -19,7 +20,7 @@ function Harness({
     });
   }, [dialog, ready]);
   return (
-    <box>
+    <box width="100%" height="100%" flexDirection="column">
       <text>Chat ready</text>
       <input id="composer" focused={!dialog.isOpen} />
       <DialogHost dialog={dialog} colors={colors} />
@@ -158,6 +159,77 @@ test("changing Sessions retires even a dialog that is waiting to cancel", async 
     expect(setup.captureCharFrame()).not.toContain("Old Session dialog");
     expect(retired).toBe(1);
     expect(setup.renderer.currentFocusedRenderable?.id).toBe("composer");
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+function UpdatingContent({ label }: Readonly<{ label: string }>) {
+  return (
+    <box width="100%" height={2} flexDirection="column">
+      <text height={1}>{label}</text>
+      <input id="updating-dialog" width="100%" focused />
+    </box>
+  );
+}
+
+test("updating dialog content retains native control identity and ignores retired handles", async () => {
+  let dialog: ReturnType<typeof useDialog> | undefined;
+  const setup = await testRender(
+    <Harness
+      ready={(value) => {
+        dialog = value;
+      }}
+    />,
+    { width: 80, height: 24 },
+  );
+  let handle: ReturnType<ReturnType<typeof useDialog>["show"]> | undefined;
+  let dismissed = 0;
+  try {
+    await waitForFrame(setup, (frame) => frame.includes("Chat ready"));
+    await act(async () => {
+      handle = dialog?.show(() => <UpdatingContent label="Waiting" />, {
+        onDismiss: () => {
+          dismissed += 1;
+        },
+      });
+      await setup.renderOnce();
+    });
+    await waitForFrame(setup, (frame) => frame.includes("Waiting"));
+    await act(async () => {
+      await setup.mockInput.typeText("keep this input");
+      await setup.renderOnce();
+    });
+    const input = setup.renderer.currentFocusedRenderable;
+    expect(input).toBeInstanceOf(InputRenderable);
+    for (const label of [
+      "Still waiting",
+      "Restarting…",
+      "Permission refused",
+    ]) {
+      await act(async () => {
+        handle?.update(() => <UpdatingContent label={label} />);
+        await setup.renderOnce();
+      });
+      await waitForFrame(setup, (frame) => frame.includes(label));
+      expect(setup.renderer.currentFocusedRenderable === input).toBe(true);
+      expect(setup.captureCharFrame()).toContain(label);
+      expect(setup.captureCharFrame()).toContain("keep this input");
+      expect(dismissed).toBe(0);
+    }
+    await act(async () => {
+      dialog?.show(() => <input id="replacement" focused />);
+      await setup.renderOnce();
+    });
+    expect(dismissed).toBe(1);
+    await act(async () => {
+      handle?.update(() => <text>Stale async result</text>);
+      await setup.renderOnce();
+    });
+    expect(setup.renderer.currentFocusedRenderable?.id).toBe("replacement");
+    expect(setup.captureCharFrame()).not.toContain("Stale async result");
   } finally {
     act(() => {
       setup.renderer.destroy();

@@ -556,7 +556,21 @@ export function Picker({
         ) : null}
       </scrollbox>
       <HintRow
-        hints={[...hints, { keys: "1–9", label: "pick", priority: 3 }]}
+        hints={
+          options.length === 0
+            ? hints
+            : [
+                ...hints,
+                {
+                  keys:
+                    options.length === 1
+                      ? "1"
+                      : `1–${String(Math.min(9, options.length))}`,
+                  label: "pick",
+                  priority: 3,
+                },
+              ]
+        }
         compact={width < 48 || compact}
         width={contentWidth}
         colors={colors}

@@ -294,3 +294,31 @@ for (const width of [80, 160]) {
     }
   });
 }
+
+for (const count of [0, 1, 2, 8, 9, 10]) {
+  test(`shortcut hint matches the ${String(count)} selectable rows`, async () => {
+    const setup = await testRender(
+      <DialogPicker
+        choices={Array.from({ length: count }, (_, i) => ({
+          name: `Choice ${String(i + 1)}`,
+        }))}
+        onSelect={() => undefined}
+        onCancel={() => undefined}
+      />,
+      { width: 80, height: 24 },
+    );
+    try {
+      await act(async () => setup.renderOnce());
+      const frame = setup.captureCharFrame();
+      if (count === 0) expect(frame).not.toContain("pick");
+      else
+        expect(frame).toContain(
+          `${count === 1 ? "1" : `1–${String(Math.min(9, count))}`} pick`,
+        );
+    } finally {
+      act(() => {
+        setup.renderer.destroy();
+      });
+    }
+  });
+}

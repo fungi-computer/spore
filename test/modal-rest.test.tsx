@@ -235,6 +235,7 @@ for (const size of sizes) {
 
   test(`Service recovery overlay at ${suffix} columns`, async () => {
     const views: [string, ServiceRecoveryView][] = [
+      ["reconnecting", { phase: "reconnecting" }],
       ["restarting", { phase: "restarting" }],
       [
         "stuck",

@@ -101,7 +101,11 @@ import {
   type EmptyConversationState,
 } from "./transcript.js";
 import { reportFailure } from "../../button/index.js";
-import type { ServiceRebind } from "../../button/index.js";
+import type {
+  ServiceRebind,
+  DialogHandle,
+  DialogRender,
+} from "../../button/index.js";
 import {
   ServiceRecoveryContent,
   useServiceRecovery,
@@ -438,42 +442,76 @@ function TuiFrameConversation({
   const { presentation } = themeControls;
   usePanePresentation(presentation);
   const { colors, surface } = presentation;
-  const recoveryDialog = useRef<ReturnType<typeof dialog.show> | undefined>(
-    undefined,
-  );
+  const recoveryDialog = useRef<DialogHandle | undefined>(undefined);
   const canShowRecovery =
     !dialogOpen || recoveryDialog.current?.isCurrent() === true;
+  const showRecovery =
+    serviceRecovery !== undefined && !recoveryCollapsed && canShowRecovery;
+  const recoveryPhase = serviceRecovery?.phase;
+  const recoveryMessage =
+    serviceRecovery?.phase === "incompatible"
+      ? serviceRecovery.message
+      : undefined;
+  const recoveryAlive =
+    serviceRecovery?.phase === "stuck" ? serviceRecovery.alive : undefined;
+  const recoverySeconds =
+    serviceRecovery?.phase === "stuck" ? serviceRecovery.seconds : 0;
+  const recoveryError =
+    serviceRecovery?.phase === "stuck" ? serviceRecovery.lastError : undefined;
+  const recoveryRestart =
+    serviceRecovery?.phase === "stuck" ? serviceRecovery.restart : undefined;
   useEffect(() => {
-    if (serviceRecovery === undefined || recoveryCollapsed || !canShowRecovery)
-      return;
-    // Recovery is a modal interaction, so use the same owner as every other
-    // dialog. A painted overlay alone cannot suspend the composer's focus.
-    let retired = false;
-    const handle = dialog.show(
-      (active) => (
-        <ServiceRecoveryContent
-          view={serviceRecovery}
-          viewport={{ width, height }}
-          colors={colors}
-          onClose={active.dismiss}
-        />
-      ),
-      {
-        onDismiss: () => {
-          if (!retired) setRecoveryCollapsed(true);
-        },
-      },
-    );
-    recoveryDialog.current = handle;
+    if (!showRecovery) return;
     return () => {
-      retired = true;
-      handle.dismiss();
-      if (recoveryDialog.current === handle) recoveryDialog.current = undefined;
+      const handle = recoveryDialog.current;
+      recoveryDialog.current = undefined;
+      handle?.dismiss();
     };
+  }, [showRecovery]);
+  useEffect(() => {
+    if (!showRecovery || recoveryPhase === undefined) return;
+    const view =
+      recoveryPhase === "incompatible"
+        ? { phase: recoveryPhase, message: recoveryMessage ?? "" }
+        : recoveryPhase === "stuck"
+          ? {
+              phase: recoveryPhase,
+              alive: recoveryAlive,
+              seconds: recoverySeconds,
+              lastError: recoveryError,
+              restart: recoveryRestart,
+            }
+          : { phase: recoveryPhase };
+    const render: DialogRender = (active) => (
+      <ServiceRecoveryContent
+        view={view}
+        viewport={{ width, height }}
+        colors={colors}
+        onClose={active.dismiss}
+      />
+    );
+    // Refresh the existing modal through its owner. New facts must not replace
+    // the Picker, restore composer focus, or discard a control's local state.
+    if (recoveryDialog.current?.isCurrent()) {
+      recoveryDialog.current.update(render);
+      return;
+    }
+    const handle = dialog.show(render, {
+      onDismiss: () => {
+        if (recoveryDialog.current !== handle) return;
+        recoveryDialog.current = undefined;
+        setRecoveryCollapsed(true);
+      },
+    });
+    recoveryDialog.current = handle;
   }, [
-    serviceRecovery,
-    recoveryCollapsed,
-    canShowRecovery,
+    showRecovery,
+    recoveryPhase,
+    recoveryMessage,
+    recoveryAlive,
+    recoverySeconds,
+    recoveryError,
+    recoveryRestart,
     dialog.show,
     colors,
     width,

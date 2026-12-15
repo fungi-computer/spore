@@ -1,5 +1,14 @@
 # @fungi.computer/spore
 
+## 0.29.54
+
+### Patch Changes
+
+- Changes since 0.29.53:
+
+  - fix(tui): expose the dialog types consumed by panes
+  - fix(tui): keep recovery controls steady during service restart
+
 ## 0.29.53
 
 ### Patch Changes

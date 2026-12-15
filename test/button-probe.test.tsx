@@ -109,7 +109,11 @@ function fakeKit() {
     },
     dialogs: {
       dismiss: () => false,
-      show: () => ({ dismiss: () => undefined, isCurrent: () => false }),
+      show: () => ({
+        update: () => undefined,
+        dismiss: () => undefined,
+        isCurrent: () => false,
+      }),
       open: value(false).store,
     },
     status: {

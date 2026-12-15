@@ -130,7 +130,11 @@ function workspace(
     dialogs: {
       dismiss: () => false,
       open: overlay.value,
-      show: () => ({ dismiss: () => undefined, isCurrent: () => false }),
+      show: () => ({
+        update: () => undefined,
+        dismiss: () => undefined,
+        isCurrent: () => false,
+      }),
     },
     sessions: {
       acquire: () => Promise.reject(new Error("Fixture has no Session")),

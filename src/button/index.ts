@@ -11,6 +11,7 @@
  * `launcher` puts it in **Open pane** without a shell edit. Apps reach the
  * terminal through Gills, which are admitted data, never pane code.
  */
+import type { DialogController } from "./dialog.js";
 import type {
   ParakeetSession,
   ParakeetDraftCheckpoint,
@@ -63,20 +64,8 @@ export type PaneInput = Readonly<{
 export type { PaneCommands } from "@fungi.computer/nacre/command-host";
 
 /** One dialog on the shell's stack, drawn with the shell's dialog frame. */
-export type PaneDialogHandle = Readonly<{
-  dismiss: () => void;
-  isCurrent: () => boolean;
-}>;
-
 export type PaneDialogs = Readonly<{
-  show: (
-    render: (handle: PaneDialogHandle) => ReactNode,
-    options?: Readonly<{
-      onDismiss?: () => void;
-      /** Return false to keep the dialog open. */
-      beforeDismiss?: () => boolean;
-    }>,
-  ) => PaneDialogHandle;
+  show: DialogController["show"];
   open: PaneValue<boolean>;
   dismiss: () => boolean;
 }>;
@@ -349,7 +338,7 @@ export { usePermissionsControls } from "./permissions-controls.js";
 export type { TuiModelSource } from "./model-query.js";
 export { useDialog, DialogHost } from "./dialog.js";
 export { DialogSurface } from "./dialog-surface.js";
-export type { DialogController } from "./dialog.js";
+export type { DialogController, DialogHandle, DialogRender } from "./dialog.js";
 export { useInteractionDialog } from "./interaction-dialog.js";
 export {
   loadMcpApprovalSource,
