@@ -479,10 +479,10 @@ test("sessions list and resume by number, ID, or unique prefix use the same disc
       title: "Older work",
     },
   ];
-  let discoveries = 0;
+  let readOnlyDiscoveries = 0;
   const manager = {
-    discover: async () => {
-      discoveries += 1;
+    discover: async (_root, options = {}) => {
+      if (options.startIfMissing === false) readOnlyDiscoveries += 1;
       return {
         agents: [
           {
@@ -529,7 +529,7 @@ test("sessions list and resume by number, ID, or unique prefix use the same disc
     {},
     overrides,
   );
-  assert.equal(discoveries, 5);
+  assert.equal(readOnlyDiscoveries, 4);
   assert.equal(resumed, 3);
   assert.equal(latestResumed, 1);
 });

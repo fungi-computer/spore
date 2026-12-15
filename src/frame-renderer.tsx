@@ -147,14 +147,20 @@ function MountedFrameContent({ store }: Readonly<{ store: FrameStore }>) {
     );
   if (entries === undefined || projection.queryClient === undefined)
     return (
-      <box flexDirection="column" flexGrow={1}>
-        <Placeholder
-          state="loading"
-          message="Connecting to Local Shiitake… Ctrl+C to exit."
-          colors={initialPresentation.colors}
-        />
+      <box
+        flexDirection="column"
+        flexGrow={1}
+        backgroundColor={initialPresentation.colors.background}
+      >
+        {dialog.isOpen ? null : (
+          <Placeholder
+            state="loading"
+            message="Loading conversations… Ctrl+C to exit."
+            colors={initialPresentation.colors}
+          />
+        )}
         {dialog.isOpen ? (
-          <InitialDialog dialog={dialog} colors={initialPresentation.colors} />
+          <DialogHost dialog={dialog} colors={initialPresentation.colors} />
         ) : null}
       </box>
     );
@@ -341,16 +347,6 @@ export function renderTuiConnectionRecovery(
     ...store.read(),
     recovery: { error, retry, exit },
   });
-}
-
-function InitialDialog({
-  dialog,
-  colors,
-}: Readonly<{
-  dialog: ReturnType<typeof useDialog>;
-  colors: ReturnType<typeof useTerminalTheme>["colors"];
-}>) {
-  return <DialogHost dialog={dialog} colors={colors} />;
 }
 
 /** OpenTUI root.render creates a container; invoke it once per application. */

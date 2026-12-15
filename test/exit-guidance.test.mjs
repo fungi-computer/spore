@@ -10,6 +10,7 @@ for (const mode of [
   "startup-close",
   "picker-cancel",
   "saved-session",
+  "empty-session",
   "closed-terminal",
   "failed-output",
 ])
@@ -60,11 +61,11 @@ for (const mode of [
                   sessionCount: 2,
                 },
               ],
-              sessions: ["one", "two"].map((sessionId) => ({
+              sessions: ["session-fixture", "older"].map((sessionId) => ({
                 databasePath: host.databasePath,
                 sessionId,
                 title: sessionId,
-                hasContent: true,
+                hasContent: mode !== "empty-session" || sessionId === "older",
                 createdAt: 1,
                 updatedAt: 2,
                 resume: open,
@@ -115,11 +116,17 @@ for (const mode of [
       await completion;
       if (mode === "saved-session") {
         assert.equal(opened, 1);
-        assert.equal(output.split("Reopen with fungi resume --last").length, 2);
+        assert.equal(
+          output.split("Reopen with fungi resume session-fixture").length,
+          2,
+        );
       } else {
-        assert.equal(opened, mode === "closed-terminal" ? 1 : 0);
+        assert.equal(
+          opened,
+          ["closed-terminal", "empty-session"].includes(mode) ? 1 : 0,
+        );
         if (mode === "picker-cancel") assert.equal(picker, true);
-        assert.doesNotMatch(output, /Reopen with fungi resume --last/u);
+        assert.doesNotMatch(output, /Reopen with fungi resume/u);
       }
     } finally {
       await isolated.cleanup();

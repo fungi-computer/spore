@@ -207,23 +207,28 @@ for (const stop of ["graceful", "SIGKILL"]) {
             if (stop === "SIGKILL") await killService();
             else await manager.stop();
           });
-          // Exact timing belongs to the injected-clock tests, not this
-          // process-level proof, whose stop can take longer under load.
-          await until("the restart overlay", () =>
-            frame().includes("Reconnecting to the service"),
+          // Timing belongs to the clock tests. This consumer proof owns the
+          // real keyboard: Enter must restart, never submit the saved draft.
+          await until("the restart action", () =>
+            frame().includes("Restart the service"),
           );
-          expect(frame()).toContain("Your conversation will resume.");
+          expect(frame()).toContain("The service stopped");
           await record("2-overlay.txt");
-
-          // Still down a while later: still the overlay, still the draft.
           await settle(1_500);
-          expect(frame()).toContain("Reconnecting to the service");
-          const second = await act(async () => manager.start());
-          assert.notEqual(second.baseUrl, firstBaseUrl);
+          expect(composerText(setup)).toEqual(["my unsent draft"]);
+          await act(async () => {
+            setup.mockInput.pressEnter();
+            await setup.renderOnce();
+          });
+          await settle(100);
+          expect(composerText(setup)).toEqual(["my unsent draft"]);
           await until(
             "the overlay to go away",
-            () => !frame().includes("Reconnecting to the service"),
+            () => !frame().includes("The service stopped"),
           );
+          const second = await manager.status();
+          assert.ok(second);
+          assert.notEqual(second.baseUrl, firstBaseUrl);
           await settle(300);
           expect(frame()).not.toContain("not answering");
           expect(composerText(setup)).toEqual(["my unsent draft"]);

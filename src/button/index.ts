@@ -179,7 +179,9 @@ export type PaneSessionContext = Readonly<{
   observationUnavailable?:
     ((paneId: string) => boolean | Promise<boolean>) | undefined;
   /** Point the Session at the service service.json now names, after a restart. */
-  rebindService?: ((signal: AbortSignal) => Promise<ServiceRebind>) | undefined;
+  rebindService?:
+    | ((signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>)
+    | undefined;
   initialErrors?: readonly string[] | undefined;
   initialNotice?: string | undefined;
 }>;

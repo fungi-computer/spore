@@ -17,11 +17,12 @@ import type {
 import { idleActivity } from "@fungi.computer/parakeet-testing";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { DialogSurface } from "../src/button/dialog-surface.js";
 import type { ServiceRebind } from "../src/button/index.js";
 import { useTerminalTheme } from "../src/button/terminal-theme.js";
 import { waitForFrame } from "./native-readiness.js";
 import {
-  ServiceRecoveryOverlay,
+  ServiceRecoveryContent,
   useServiceRecovery,
   type RecoveryClock,
 } from "../src/panes/conversation/service-recovery.js";
@@ -155,7 +156,7 @@ function Harness({
   clock,
   lastReplyAt,
 }: Readonly<{
-  rebind: (signal: AbortSignal) => Promise<ServiceRebind>;
+  rebind: (signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>;
   reconnect: () => Promise<ParakeetReconnectOutcome>;
   controls: ControlsRef;
   clock: RecoveryClock;
@@ -175,17 +176,19 @@ function Harness({
   return view === undefined ? (
     <text>connected</text>
   ) : (
-    <ServiceRecoveryOverlay
-      viewport={{ width: 80, height: 24 }}
-      view={view}
-      colors={colors}
-      onClose={() => undefined}
-    />
+    <DialogSurface colors={colors} onClose={() => undefined}>
+      <ServiceRecoveryContent
+        viewport={{ width: 80, height: 24 }}
+        view={view}
+        colors={colors}
+        onClose={() => undefined}
+      />
+    </DialogSurface>
   );
 }
 
 async function mount(
-  rebind: (signal: AbortSignal) => Promise<ServiceRebind>,
+  rebind: (signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>,
   reconnect: () => Promise<ParakeetReconnectOutcome>,
 ) {
   const controls: ControlsRef = { current: undefined };
@@ -243,7 +246,7 @@ test("a connection that comes back within the delay shows nothing", async () => 
   }
 });
 
-test("a loss that outlasts the delay shows the overlay, and a successful rebind removes it", async () => {
+test("a stopped service offers restart after the appearance delay, and successful rebind removes it", async () => {
   let serviceBack = false;
   const { setup, settle, lose, heal } = await mount(
     () =>
@@ -259,10 +262,8 @@ test("a loss that outlasts the delay shows the overlay, and a successful rebind 
     await settle(999);
     expect(setup.captureCharFrame()).not.toContain("Reconnecting");
     await settle(1);
-    expect(setup.captureCharFrame()).toContain("Reconnecting to the service");
-    expect(setup.captureCharFrame()).toContain(
-      "Your conversation will resume.",
-    );
+    expect(setup.captureCharFrame()).toContain("The service stopped");
+    expect(setup.captureCharFrame()).toContain("Restart the service");
     serviceBack = true;
     await settle(200);
     await heal();
@@ -287,7 +288,8 @@ test("a service that stays away gives plain recovery guidance", async () => {
     await settle(1);
     const frame = setup.captureCharFrame();
     expect(frame).toContain("The service stopped");
-    expect(frame).toContain("Trying to reconnect. Your draft stays here.");
+    expect(frame).toContain("Restart the service");
+    expect(frame).not.toContain("Trying to reconnect");
     expect(frame).not.toContain("`");
     expect(frame).not.toContain("Reconnecting to the service");
     await record("4-service-down-30s.txt", frame);
@@ -382,7 +384,7 @@ function ObservedRecovery({
   onOutcome,
 }: Readonly<{
   clock: RecoveryClock;
-  rebind: (signal: AbortSignal) => Promise<ServiceRebind>;
+  rebind: (signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>;
   onOutcome: (outcome: ParakeetReconnectOutcome) => void;
 }>) {
   const status = useStatus();
@@ -403,12 +405,14 @@ function ObservedRecovery({
     <>
       <text>{status.observation.status}</text>
       {view === undefined ? null : (
-        <ServiceRecoveryOverlay
-          viewport={{ width: 80, height: 24 }}
-          view={view}
-          colors={colors}
-          onClose={() => undefined}
-        />
+        <DialogSurface colors={colors} onClose={() => undefined}>
+          <ServiceRecoveryContent
+            viewport={{ width: 80, height: 24 }}
+            view={view}
+            colors={colors}
+            onClose={() => undefined}
+          />
+        </DialogSurface>
       )}
     </>
   );
@@ -620,6 +624,97 @@ test("a service returning after 35 seconds is retried within the existing maximu
     expect(setup.captureCharFrame()).toContain("connected");
     expect(setup.captureCharFrame()).not.toContain("The service stopped");
   } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("restart input coalesces while one service recovery is in flight", async () => {
+  const pending = Promise.withResolvers<ServiceRebind>();
+  let restarts = 0;
+  let active = 0;
+  let peak = 0;
+  const { setup, settle, lose } = await mount(
+    (_signal, restart) => {
+      active++;
+      peak = Math.max(peak, active);
+      if (restart) {
+        restarts++;
+        return pending.promise.finally(() => {
+          active--;
+        });
+      }
+      active--;
+      return Promise.resolve({ kind: "unavailable", alive: false });
+    },
+    () => Promise.resolve({ kind: "reconnected" }),
+  );
+  try {
+    await lose();
+    await settle(30_000);
+    await act(async () => {
+      setup.mockInput.pressEnter();
+      setup.mockInput.pressEnter();
+      setup.mockInput.pressEnter();
+      await setup.renderOnce();
+    });
+    expect(restarts).toBe(1);
+    await settle(120_000);
+    expect(peak).toBe(1);
+    expect(restarts).toBe(1);
+    pending.resolve({ kind: "unavailable", alive: false });
+    await act(async () => setup.renderOnce());
+  } finally {
+    pending.resolve({ kind: "unavailable", alive: false });
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("restart input queued during an automatic probe runs next without overlap", async () => {
+  const probe = Promise.withResolvers<ServiceRebind>();
+  let probes = 0;
+  let restarts = 0;
+  let active = 0;
+  let peak = 0;
+  const { setup, settle, lose } = await mount(
+    (_signal, restart) => {
+      active++;
+      peak = Math.max(peak, active);
+      if (restart) {
+        restarts++;
+        active--;
+        return Promise.resolve({ kind: "rebound" });
+      }
+      probes++;
+      if (probes === 2)
+        return probe.promise.finally(() => {
+          active--;
+        });
+      active--;
+      return Promise.resolve({ kind: "unavailable", alive: false });
+    },
+    () => Promise.resolve({ kind: "reconnected" }),
+  );
+  try {
+    await lose();
+    await settle(1_000);
+    expect(probes).toBe(2);
+    await act(async () => {
+      setup.mockInput.pressEnter();
+      await setup.renderOnce();
+    });
+    expect(restarts).toBe(0);
+    probe.resolve({ kind: "unavailable", alive: false });
+    await act(async () => {
+      await setup.renderOnce();
+    });
+    expect(restarts).toBe(1);
+    expect(peak).toBe(1);
+  } finally {
+    probe.resolve({ kind: "unavailable", alive: false });
     act(() => {
       setup.renderer.destroy();
     });

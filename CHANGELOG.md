@@ -1,5 +1,20 @@
 # @fungi.computer/spore
 
+## 0.29.53
+
+### Patch Changes
+
+- Changes since 0.29.52:
+
+  - fix(tui): observe restart requests queued during recovery
+  - fix(tui): preserve ctrl-c exit during service recovery
+  - fix(tui): bind recovery dialogs to the pane viewport
+  - fix(tui): own recovery focus and keep exit discovery read-only
+  - fix(tui): recover stopped services and resume the exited conversation
+
+- Updated dependencies
+  - @fungi.computer/truffle@0.24.35
+
 ## 0.29.52
 
 ### Patch Changes

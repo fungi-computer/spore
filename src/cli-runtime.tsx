@@ -54,6 +54,7 @@ import {
   type SelectedSessionApplication,
   type SelectedSessionDependencies,
 } from "./selected-session.js";
+import type { TuiSessionMount } from "./session-navigation.js";
 import { validateTuiSelection } from "./session-navigation.js";
 import type { TuiCliOptions } from "./tui-cli-contract.js";
 
@@ -61,7 +62,11 @@ export type { TuiCliOptions } from "./tui-cli-contract.js";
 
 export type TuiCliDependencies = Readonly<{
   resumeInstalledUpdate: typeof resumeInstalledUpdate;
-  onExitWithSession?: (() => void) | undefined;
+  onExitWithSession?:
+    | ((
+        session: Pick<TuiSessionMount, "databasePath" | "sessionId">,
+      ) => void | Promise<void>)
+    | undefined;
   signals: TerminalApplicationDependencies["signals"];
   loadThemePreference: typeof loadThemePreference;
   saveThemePreference: typeof saveThemePreference;
@@ -208,7 +213,8 @@ export async function runTuiCli(
     },
     ...overrides,
   };
-  let hadSession = false;
+  let exitedSession:
+    Pick<TuiSessionMount, "databasePath" | "sessionId"> | undefined;
   let failure: Error | undefined;
   let terminal: TerminalApplication | undefined;
   let installedRestart:
@@ -300,7 +306,7 @@ export async function runTuiCli(
         },
       );
       try {
-        hadSession = await runSessionApplication(
+        exitedSession = await runSessionApplication(
           options,
           dependencies,
           application,
@@ -324,5 +330,6 @@ export async function runTuiCli(
     throw combinedCliFailure(failure, cleanupFailures);
   if (installedRestart !== undefined)
     await dependencies.resumeInstalledUpdate(installedRestart);
-  else if (hadSession) dependencies.onExitWithSession?.();
+  else if (exitedSession !== undefined)
+    await dependencies.onExitWithSession?.(exitedSession);
 }

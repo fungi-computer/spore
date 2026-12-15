@@ -103,7 +103,7 @@ import {
 import { reportFailure } from "../../button/index.js";
 import type { ServiceRebind } from "../../button/index.js";
 import {
-  ServiceRecoveryOverlay,
+  ServiceRecoveryContent,
   useServiceRecovery,
 } from "./service-recovery.js";
 
@@ -151,7 +151,8 @@ export type TuiFrameProps = Readonly<{
   onObservationUnavailable?: (() => boolean | Promise<boolean>) | undefined;
   /** Point this pane at the service service.json now names; absent for remote Sessions. */
   onRebindService?:
-    ((signal: AbortSignal) => Promise<ServiceRebind>) | undefined;
+    | ((signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>)
+    | undefined;
   initialCommandErrors?: readonly string[] | undefined;
   initialCommandNotice?: string | undefined;
 }>;
@@ -323,6 +324,7 @@ function TuiFrameConversation({
           }
         };
   const focused = usePaneFocused();
+  const { width, height } = usePaneViewport();
   const dialogOpen = useSyncExternalStore(
     kit.dialogs.open.subscribe,
     kit.dialogs.open.read,
@@ -436,6 +438,47 @@ function TuiFrameConversation({
   const { presentation } = themeControls;
   usePanePresentation(presentation);
   const { colors, surface } = presentation;
+  const recoveryDialog = useRef<ReturnType<typeof dialog.show> | undefined>(
+    undefined,
+  );
+  const canShowRecovery =
+    !dialogOpen || recoveryDialog.current?.isCurrent() === true;
+  useEffect(() => {
+    if (serviceRecovery === undefined || recoveryCollapsed || !canShowRecovery)
+      return;
+    // Recovery is a modal interaction, so use the same owner as every other
+    // dialog. A painted overlay alone cannot suspend the composer's focus.
+    let retired = false;
+    const handle = dialog.show(
+      (active) => (
+        <ServiceRecoveryContent
+          view={serviceRecovery}
+          viewport={{ width, height }}
+          colors={colors}
+          onClose={active.dismiss}
+        />
+      ),
+      {
+        onDismiss: () => {
+          if (!retired) setRecoveryCollapsed(true);
+        },
+      },
+    );
+    recoveryDialog.current = handle;
+    return () => {
+      retired = true;
+      handle.dismiss();
+      if (recoveryDialog.current === handle) recoveryDialog.current = undefined;
+    };
+  }, [
+    serviceRecovery,
+    recoveryCollapsed,
+    canShowRecovery,
+    dialog.show,
+    colors,
+    width,
+    height,
+  ]);
   const modelControls = useModelControls({ source: modelSource, commands });
   const { status: sandboxStatus, refresh: refreshSandbox } =
     usePermissionsControls({ source: sandboxSource, commands, dialog, colors });
@@ -490,7 +533,6 @@ function TuiFrameConversation({
   inspectionActive.current = inspectedRow !== undefined;
   const inspectionScroll = useRef<ScrollBoxRenderable>(null);
   const inspectionRows = inspectedRow?.inspection?.rows;
-  const { width, height } = usePaneViewport();
   const [inspectionContent, setInspectionContent] = useState<
     Readonly<{
       rows: typeof inspectionRows;
@@ -731,7 +773,9 @@ function TuiFrameConversation({
     },
     exit: onExit,
     dismissInteraction: () =>
-      dialog.dismiss() ||
+      // Recovery reports status, rather than asking for a decision. Ctrl+C
+      // keeps the normal draft/exit policy; Esc already collapses recovery.
+      (!recoveryDialog.current?.isCurrent() && dialog.dismiss()) ||
       escapeDecision() ||
       ((slash.open ||
         slash.interactions.open !== undefined ||
@@ -1176,7 +1220,7 @@ function TuiFrameConversation({
               ? `${serviceRecovery.message} · Ctrl+B shows details`
               : serviceRecovery.phase === "stuck" &&
                   serviceRecovery.alive === false
-                ? "The service stopped. Run `fungi resume`. · Ctrl+B shows details"
+                ? "The service stopped · Ctrl+B for recovery"
                 : serviceRecovery.phase === "stuck" &&
                     serviceRecovery.alive === true
                   ? `Service busy (no reply for ${String(serviceRecovery.seconds)}s) · Ctrl+B shows details`
@@ -1184,16 +1228,6 @@ function TuiFrameConversation({
           </FooterNotice>
         ) : null}
       </box>
-      {serviceRecovery === undefined || recoveryCollapsed ? null : (
-        <ServiceRecoveryOverlay
-          view={serviceRecovery}
-          viewport={{ width, height }}
-          colors={colors}
-          onClose={() => {
-            setRecoveryCollapsed(true);
-          }}
-        />
-      )}
     </box>
   );
 }

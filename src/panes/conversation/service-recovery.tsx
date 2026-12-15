@@ -4,7 +4,7 @@ import type {
 } from "@fungi.computer/parakeet/headless";
 import { useEffect, useState } from "react";
 import {
-  DialogSurface,
+  Picker,
   ModalHeader,
   modalContentWidth,
   type PaneViewport,
@@ -59,6 +59,7 @@ export type ServiceRecoveryView =
       alive: boolean | undefined;
       seconds: number;
       lastError: string | undefined;
+      restart?: (() => void) | undefined;
     }>;
 
 /**
@@ -74,7 +75,8 @@ export function useServiceRecovery(
     /** Resolves true when the pane was replaced and recovery is moot. */
     onObservationUnavailable: (() => boolean | Promise<boolean>) | undefined;
     rebindService:
-      ((signal: AbortSignal) => Promise<ServiceRebind>) | undefined;
+      | ((signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>)
+      | undefined;
     timing?: ServiceRecoveryTiming | undefined;
     clock?: RecoveryClock | undefined;
     /** Latest successful connect or delivered frame, from the watch's cache. */
@@ -127,21 +129,41 @@ export function useServiceRecovery(
                     Math.floor((clock.now() - lostAt) / 1_000),
                   ),
                   lastError,
+                  restart:
+                    alive === false && rebindService !== undefined
+                      ? requestRestart
+                      : undefined,
                 }
               : { phase: "restarting" },
       );
     };
     let attempts = 0;
+    let attempting = false;
+    let restartRequested = false;
+    // Input callbacks can enqueue while recover is suspended at an await.
+    const hasQueuedRestart = () => restartRequested;
+    let restarting = false;
+    const requestRestart = () => {
+      if (!isCurrent() || restarting || restartRequested) return;
+      restartRequested = true;
+      cancelRetry?.();
+      if (!attempting) void recover();
+    };
     let cancelRetry: (() => void) | undefined;
     const recover = async (): Promise<void> => {
+      if (!isCurrent() || attempting) return;
+      attempting = true;
+      const restart = restartRequested;
+      restarting = restart;
+      restartRequested = false;
       try {
         const replaced = await onObservationUnavailable?.();
         if (!isCurrent() || replaced) return;
-        const rebound = await rebindService?.(cancellation.signal);
+        const rebound = await rebindService?.(cancellation.signal, restart);
         if (!isCurrent()) return;
         if (rebound?.kind === "unavailable") {
-          lastError = undefined;
           alive = rebound.alive;
+          if (!alive) stuck = true;
         } else {
           if (rebound?.kind === "rebound") alive = true;
           const outcome = await reconnect();
@@ -165,8 +187,15 @@ export function useServiceRecovery(
           return;
         }
         lastError = cause instanceof Error ? cause.message : String(cause);
+      } finally {
+        attempting = false;
+        restarting = false;
       }
       publish();
+      if (hasQueuedRestart()) {
+        void recover();
+        return;
+      }
       schedule();
     };
     function schedule() {
@@ -225,8 +254,8 @@ export function useServiceRecovery(
   return view;
 }
 
-/** The pane's dialog-styled notice that its service connection is being restored. */
-export function ServiceRecoveryOverlay({
+/** Recovery content uses the workspace dialog owner for focus and dismissal. */
+export function ServiceRecoveryContent({
   view,
   colors,
   viewport,
@@ -252,7 +281,9 @@ export function ServiceRecoveryOverlay({
                 : `The service is busy (no reply for ${String(view.seconds)}s)`,
             summary:
               view.alive === false
-                ? "Trying to reconnect. Your draft stays here."
+                ? view.restart === undefined
+                  ? "Run fungi resume in another terminal to restart the service. Your draft stays here."
+                  : "The local service is no longer running. Restart it to continue; your draft stays here."
                 : "Your conversation will resume; your draft is kept.",
             facts:
               view.lastError === undefined
@@ -260,7 +291,7 @@ export function ServiceRecoveryOverlay({
                 : [{ label: "Error", value: view.lastError }],
           };
   return (
-    <DialogSurface colors={colors} onClose={onClose}>
+    <box flexDirection="column">
       <ModalHeader
         content={content}
         colors={colors}
@@ -268,6 +299,18 @@ export function ServiceRecoveryOverlay({
         compact={viewport.height < 14}
         full
       />
-    </DialogSurface>
+      {view.phase === "stuck" && view.restart !== undefined ? (
+        <Picker
+          colors={colors}
+          choices={[{ name: "Restart the service" }]}
+          hints={[
+            { keys: "Enter", label: "restart", priority: 0 },
+            { keys: "Esc", label: "back to draft", priority: 1 },
+          ]}
+          onSelect={view.restart}
+          onCancel={onClose}
+        />
+      ) : null}
+    </box>
   );
 }

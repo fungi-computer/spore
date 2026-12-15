@@ -6,7 +6,10 @@ import { createTestRenderer } from "@opentui/core/testing";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { createWhistle } from "@fungi.computer/whistle";
 import { openTerminalApplication } from "../src/terminal-application.js";
-import { renderTuiConversation } from "../src/frame-renderer.js";
+import {
+  renderTuiConversation,
+  renderTuiSessionPicker,
+} from "../src/frame-renderer.js";
 import { createTuiFixture } from "./fixture.js";
 import { waitForFrame } from "./native-readiness.js";
 import { enterReactActEnvironment } from "./native-renderer-cleanup.js";
@@ -132,3 +135,49 @@ for (const event of ["end", "close", "EIO"] as const)
       restore();
     }
   });
+
+test("the initial resume picker paints its themed backdrop without a connecting placeholder", async () => {
+  const setup = await createTestRenderer({ width: 80, height: 24 });
+  const restore = enterReactActEnvironment();
+  const root = createRoot(setup.renderer);
+  try {
+    await act(async () => {
+      renderTuiSessionPicker(root, {
+        initialTheme: "latte",
+        sessions: [
+          {
+            databasePath: "/fixture/store",
+            sessionId: "saved",
+            title: "Saved conversation",
+            hasContent: true,
+            createdAt: 1,
+            updatedAt: 2,
+            resume: () => {
+              throw new Error("Picker must wait for selection");
+            },
+          },
+        ],
+        onSelect: () => undefined,
+        onCancel: () => undefined,
+      });
+      await setup.renderOnce();
+    });
+    await waitForFrame(setup, () =>
+      setup.captureCharFrame().includes("Saved conversation"),
+    );
+    const frame = setup.captureCharFrame();
+    const bg = setup.renderer.currentRenderBuffer.buffers.bg.slice(0, 3);
+    expect({
+      loading:
+        frame.includes("Connecting to Local Shiitake") ||
+        frame.includes("Loading conversations"),
+      themedBackdrop: [...bg].every((channel) => channel > 0.2),
+    }).toEqual({ loading: false, themedBackdrop: true });
+  } finally {
+    act(() => {
+      root.unmount();
+      setup.renderer.destroy();
+    });
+    restore();
+  }
+});

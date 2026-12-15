@@ -385,12 +385,14 @@ exports[`Service recovery overlay at 80 columns 2`] = `
 
 
 
-
-
         The service stopped
-        Trying to reconnect. Your draft stays here.
+        The local service is no longer running. Restart it to continue;
+        your draft stays here.
 
-        Error  connect ECONNREFUSED 127.0.0.1:4317"
+        Error  connect ECONNREFUSED 127.0.0.1:4317
+        1 ▶ Restart the service
+
+        Enter restart · Esc back to draft · 1–9 pick"
 `;
 
 exports[`Service recovery overlay at 80 columns 3`] = `
@@ -954,12 +956,14 @@ exports[`Service recovery overlay at 120 columns 2`] = `
 
 
 
-
-
                             The service stopped
-                            Trying to reconnect. Your draft stays here.
+                            The local service is no longer running. Restart it to continue;
+                            your draft stays here.
 
-                            Error  connect ECONNREFUSED 127.0.0.1:4317"
+                            Error  connect ECONNREFUSED 127.0.0.1:4317
+                            1 ▶ Restart the service
+
+                            Enter restart · Esc back to draft · 1–9 pick"
 `;
 
 exports[`Service recovery overlay at 120 columns 3`] = `

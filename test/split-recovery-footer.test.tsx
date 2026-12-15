@@ -13,8 +13,8 @@ import {
   useDialog,
   usePaneViewport,
 } from "../src/button/index.js";
-import { useHostColors } from "../src/button/dialog-surface.js";
-import { ServiceRecoveryOverlay } from "../src/panes/conversation/service-recovery.js";
+import { useHostColors, DialogSurface } from "../src/button/dialog-surface.js";
+import { ServiceRecoveryContent } from "../src/panes/conversation/service-recovery.js";
 import { createTuiFixture } from "./fixture.js";
 import { captureFrame } from "./frame-capture.js";
 
@@ -22,12 +22,20 @@ function RecoveryPane() {
   const viewport = usePaneViewport();
   const colors = useHostColors();
   return (
-    <ServiceRecoveryOverlay
-      view={{ phase: "stuck", alive: false, seconds: 30, lastError: undefined }}
-      viewport={viewport}
-      colors={colors}
-      onClose={() => undefined}
-    />
+    <DialogSurface colors={colors} onClose={() => undefined}>
+      <ServiceRecoveryContent
+        view={{
+          phase: "stuck",
+          restart: () => undefined,
+          alive: false,
+          seconds: 30,
+          lastError: undefined,
+        }}
+        viewport={viewport}
+        colors={colors}
+        onClose={() => undefined}
+      />
+    </DialogSurface>
   );
 }
 
@@ -231,9 +239,7 @@ for (const [width, height] of [
       );
       expect(readableFooter).toBe(true);
       expect(recoveryText).toContain("The service stopped");
-      expect(recoveryText).toContain(
-        "Trying to reconnect. Your draft stays here.",
-      );
+      expect(recoveryText).toContain("Restart the service");
     } finally {
       await act(async () => {
         await application.close();

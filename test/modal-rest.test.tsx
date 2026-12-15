@@ -12,7 +12,7 @@ import { ConnectionRecovery, ServiceUpdated } from "../src/frame-renderer.js";
 import { HostColorsContext } from "../src/button/dialog-surface.js";
 import { TerminationPrompt } from "../src/panes/terminal/termination-prompt.js";
 import {
-  ServiceRecoveryOverlay,
+  ServiceRecoveryContent,
   type ServiceRecoveryView,
 } from "../src/panes/conversation/service-recovery.js";
 import { collectRestPrompts } from "./modal-prompts.js";
@@ -240,6 +240,7 @@ for (const size of sizes) {
         "stuck",
         {
           phase: "stuck",
+          restart: () => undefined,
           alive: false,
           seconds: 40,
           lastError: "connect ECONNREFUSED 127.0.0.1:4317",
@@ -256,7 +257,7 @@ for (const size of sizes) {
     for (const [name, recovery] of views) {
       const modal = await render(
         (colors) => (
-          <ServiceRecoveryOverlay
+          <ServiceRecoveryContent
             viewport={size}
             view={recovery}
             colors={colors}
@@ -264,7 +265,6 @@ for (const size of sizes) {
           />
         ),
         size,
-        false,
       );
       try {
         expect(modal.text()).toMatchSnapshot();

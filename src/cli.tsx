@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import { quote } from "shell-quote";
+import { reportFailure } from "./button/log-event.js";
 import {
   capturePrivateLocalConfigRoot,
   type PrivateLocalConfigRoot,
@@ -86,6 +88,7 @@ import {
 } from "@fungi.computer/truffle";
 import {
   createPrivateLocalServiceManager,
+  LocalServiceUnavailable,
   runPrivateLocalWorkerServer,
   type PrivateLocalServiceSelection,
 } from "@fungi.computer/truffle/service";
@@ -714,6 +717,44 @@ export async function runFungiCli(
     ? ["resume", ...restPositionals]
     : restPositionals;
   const stdout = io.stdout ?? process.stdout;
+  // Every TUI entry, including named resume, uses the discovery owner's saved
+  // content decision and an exact identity. --last can select another Session.
+  const tuiDependencies = (
+    invocationRoot: string,
+  ): Partial<TuiCliDependencies> => ({
+    ...overrides,
+    createServiceManager,
+    onExitWithSession: async (selected) => {
+      await overrides.onExitWithSession?.(selected);
+      let discovery;
+      try {
+        discovery = savedConversations(
+          await createServiceManager().discover(invocationRoot, {
+            startIfMissing: false,
+          }),
+        );
+      } catch (cause) {
+        if (cause instanceof LocalServiceUnavailable) return;
+        reportFailure("session-exit-guidance", cause);
+        return;
+      }
+      if (
+        !discovery.sessions.some(
+          (session) =>
+            session.databasePath === selected.databasePath &&
+            session.sessionId === selected.sessionId,
+        )
+      )
+        return;
+      try {
+        stdout.write(
+          `Reopen with fungi resume ${quote([selected.sessionId])}\n`,
+        );
+      } catch (cause) {
+        if (!isClosedCliOutput(stdout, cause)) throw cause;
+      }
+    },
+  });
   const interactiveTerminal = () =>
     !arguments_.values.yes &&
     (io.interactive ??
@@ -1509,7 +1550,8 @@ export async function runFungiCli(
         ...(await projectExtensions(invocationRoot, undefined)),
         fungiMcp: savedConnection,
       },
-      overrides,
+      tuiDependencies(invocationRoot),
+      home,
     );
     return;
   }
@@ -2222,18 +2264,7 @@ export async function runFungiCli(
         connect: arguments_.values.connect,
         listen: arguments_.values.listen,
       },
-      {
-        ...overrides,
-        createServiceManager,
-        onExitWithSession: () => {
-          overrides.onExitWithSession?.();
-          try {
-            stdout.write("Reopen with fungi resume --last\n");
-          } catch (cause) {
-            if (!isClosedCliOutput(stdout, cause)) throw cause;
-          }
-        },
-      },
+      tuiDependencies(invocationRoot),
       home,
     );
   }

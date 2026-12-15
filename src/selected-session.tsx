@@ -135,7 +135,7 @@ export async function runSessionApplication(
   dependencies: SelectedSessionDependencies,
   application: SelectedSessionApplication,
   home = homedir(),
-): Promise<boolean> {
+): Promise<Pick<TuiSessionMount, "databasePath" | "sessionId"> | undefined> {
   const credentialPath = resolveDefaultCredentialPath(home);
   const { terminal, root, commands, queryClient, serviceManager, theme } =
     application;
@@ -146,6 +146,8 @@ export async function runSessionApplication(
   let current: Selection | undefined;
   const selections = new Set<Selection>();
   let selectedOnce = false;
+  let exitedSession:
+    Pick<TuiSessionMount, "databasePath" | "sessionId"> | undefined;
   const extensions = await runTuiEffect(
     dependencies
       .prepareClientExtensions({
@@ -251,6 +253,7 @@ export async function runSessionApplication(
     }, 1_000);
   };
   terminal.setExitHandler(() => {
+    exitedSession = current?.host;
     completed.resolve(undefined);
   });
   /** A newer client replaced the service with another protocol: only a restart reconnects. */
@@ -580,7 +583,7 @@ export async function runSessionApplication(
           paneId,
         );
       },
-      onRebindService: (signal) => host.rebind({ signal }),
+      onRebindService: (signal, restart) => host.rebind({ signal, restart }),
       onObservationUnavailable: async () => {
         if (!ownsView() || checkingService) return !ownsView();
         checkingService = true;
@@ -855,5 +858,5 @@ export async function runSessionApplication(
   }
   if (failure !== undefined || cleanup.length > 0)
     throw combinedCliFailure(failure, cleanup);
-  return selectedOnce;
+  return exitedSession;
 }
