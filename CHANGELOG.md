@@ -1,5 +1,17 @@
 # @fungi.computer/spore
 
+## 0.29.47
+
+### Patch Changes
+
+- Changes since 0.29.46:
+
+  - fix(tui): show resume guidance only after opening a session
+
+- Updated dependencies
+  - @fungi.computer/lantern@0.4.6
+  - @fungi.computer/truffle@0.24.31
+
 ## 0.29.46
 
 ### Patch Changes

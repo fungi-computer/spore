@@ -135,7 +135,7 @@ export async function runSessionApplication(
   dependencies: SelectedSessionDependencies,
   application: SelectedSessionApplication,
   home = homedir(),
-): Promise<void> {
+): Promise<boolean> {
   const credentialPath = resolveDefaultCredentialPath(home);
   const { terminal, root, commands, queryClient, serviceManager, theme } =
     application;
@@ -855,4 +855,5 @@ export async function runSessionApplication(
   }
   if (failure !== undefined || cleanup.length > 0)
     throw combinedCliFailure(failure, cleanup);
+  return selectedOnce;
 }

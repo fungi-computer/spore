@@ -2164,10 +2164,16 @@ export async function runFungiCli(
         connect: arguments_.values.connect,
         listen: arguments_.values.listen,
       },
-      { ...overrides, createServiceManager },
+      {
+        ...overrides,
+        createServiceManager,
+        onExitWithSession: () => {
+          overrides.onExitWithSession?.();
+          stdout.write("Reopen with fungi resume --last\n");
+        },
+      },
       home,
     );
-    stdout.write("Reopen with fungi resume --last\n");
   }
   if (endpoint !== undefined)
     await saveProjectMcpConnection(invocationRoot, endpoint);

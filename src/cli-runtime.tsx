@@ -63,6 +63,7 @@ export type { TuiCliOptions } from "./tui-cli-contract.js";
 
 export type TuiCliDependencies = Readonly<{
   resumeInstalledUpdate: typeof resumeInstalledUpdate;
+  onExitWithSession?: (() => void) | undefined;
   signals: TerminalApplicationDependencies["signals"];
   loadThemePreference: typeof loadThemePreference;
   saveThemePreference: typeof saveThemePreference;
@@ -206,6 +207,7 @@ export async function runTuiCli(
     },
     ...overrides,
   };
+  let hadSession = false;
   let failure: Error | undefined;
   let terminal: TerminalApplication | undefined;
   let installedRestart:
@@ -297,7 +299,12 @@ export async function runTuiCli(
         },
       );
       try {
-        await runSessionApplication(options, dependencies, application, home);
+        hadSession = await runSessionApplication(
+          options,
+          dependencies,
+          application,
+          home,
+        );
       } finally {
         account.dispose();
       }
@@ -316,4 +323,5 @@ export async function runTuiCli(
     throw combinedCliFailure(failure, cleanupFailures);
   if (installedRestart !== undefined)
     await dependencies.resumeInstalledUpdate(installedRestart);
+  else if (hadSession) dependencies.onExitWithSession?.();
 }
