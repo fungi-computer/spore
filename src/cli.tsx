@@ -10,7 +10,7 @@ import subagentsClient from "@fungi.computer/shiitake-extensions/subagents/clien
 import corralClient from "@fungi.computer/corral";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lstatSync, realpathSync } from "node:fs";
 import { agentsCommandHelp, runAgentsCommand } from "./agents-command.js";
@@ -2135,8 +2135,13 @@ export async function runFungiCli(
       const manager = createServiceManager();
       const { sessions } = await manager.discover(invocationRoot);
       if (sessions.length === 0) {
-        stdout.write(
-          `No saved conversations in ${invocationRoot} yet. Run fungi to start one.\n`,
+        const parent = dirname(invocationRoot);
+        const folder =
+          parent === invocationRoot
+            ? invocationRoot
+            : join("…", basename(parent), basename(invocationRoot));
+        linearCli.message(
+          `No saved conversations in ${displayText(folder)} yet.\nRun fungi to start one.`,
         );
         return;
       }

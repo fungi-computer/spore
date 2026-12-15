@@ -1571,33 +1571,48 @@ test("hidden commands still explain themselves when asked by name", async () => 
   expect(output).not.toContain("integration");
 });
 
-test("resume with no saved conversations says so instead of a connection error", async () => {
-  let output = "";
-  await runFungiCli(
-    ["resume", "-C", "/tmp/fungi-empty-project"],
-    {
-      interactive: true,
-      stdout: {
-        write: (chunk) => {
-          output += String(chunk);
-          return true;
+for (const columns of [40, 80, 120])
+  test(`resume with no saved conversations wraps a compact folder at ${String(columns)} columns`, async () => {
+    const { PassThrough } = await import("node:stream");
+    const stdout = Object.assign(new PassThrough(), { columns });
+    let output = "";
+    stdout.on("data", (chunk: Buffer) => {
+      output += chunk.toString();
+    });
+    try {
+      await runFungiCli(
+        [
+          "resume",
+          "-C",
+          "/tmp/a-very-long-ancestor-folder/release-readiness/scratchpad/fungi-empty-project",
+        ],
+        { interactive: true, stdout },
+        {
+          createServiceManager: () => ({
+            ...createPrivateLocalServiceManager(),
+            discover: () =>
+              Promise.resolve({ agents: [], sessions: [], problems: [] }),
+          }),
+          createRenderer: () =>
+            Promise.reject(
+              new Error("renderer must not open without Sessions"),
+            ),
         },
-      },
-    },
-    {
-      createServiceManager: () => ({
-        ...createPrivateLocalServiceManager(),
-        discover: () =>
-          Promise.resolve({ agents: [], sessions: [], problems: [] }),
-      }),
-      createRenderer: () =>
-        Promise.reject(new Error("renderer must not open without Sessions")),
-    },
-  );
-  expect(output).toBe(
-    "No saved conversations in /tmp/fungi-empty-project yet. Run fungi to start one.\n",
-  );
-});
+      );
+      expect(output).toContain("…/scratchpad/fungi-empty-project");
+      expect(output).not.toContain("a-very-long-ancestor-folder");
+      const lines = output.trimEnd().split("\n");
+      expect(lines.every((line) => Bun.stringWidth(line) <= columns)).toBe(
+        true,
+      );
+      expect(lines).toContain("Run fungi to start one.");
+      expect(output.replace(/\s+/gu, " ").trim()).toBe(
+        "No saved conversations in …/scratchpad/fungi-empty-project yet. Run fungi to start one.",
+      );
+    } finally {
+      stdout.destroy();
+    }
+  });
 
 test("fungi logout --provider fungi signs out through the shared Fungi account owner", async () => {
   let signedOut = false;

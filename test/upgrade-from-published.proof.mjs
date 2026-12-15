@@ -221,7 +221,10 @@ for (const fungi of baselines) {
     const prompt = `Upgrade Session from ${baseline}`;
     const created = await run(launcher, ["run", prompt]);
     assert.equal(created.code, 1, created.stderr);
-    assert.match(created.stderr, /No signed-in model provider/u);
+    assert.match(
+      created.stderr,
+      /fungi: No model connected\. Run fungi login\./u,
+    );
     const before = sessionSchema.parse(
       JSON.parse(
         (await success(launcher, ["sessions", "show", "--last", "--json"]))
@@ -374,7 +377,10 @@ for (const fungi of baselines) {
       const prompt = `Fresh Agent after ${baseline} reset`;
       const fresh = await run(launcher, ["run", prompt]);
       assert.equal(fresh.code, 1, fresh.stderr);
-      assert.match(fresh.stderr, /No signed-in model provider/u);
+      assert.match(
+        fresh.stderr,
+        /fungi: No model connected\. Run fungi login\./u,
+      );
       const recovered = sessionSchema.parse(
         JSON.parse(
           (await success(launcher, ["sessions", "show", "--last", "--json"]))

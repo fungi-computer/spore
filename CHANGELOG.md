@@ -1,5 +1,17 @@
 # @fungi.computer/spore
 
+## 0.29.48
+
+### Patch Changes
+
+- Changes since 0.29.47:
+
+  - fix(tui): keep empty resume guidance readable in narrow terminals
+
+- Updated dependencies
+  - @fungi.computer/lantern@0.4.7
+  - @fungi.computer/truffle@0.24.32
+
 ## 0.29.47
 
 ### Patch Changes
