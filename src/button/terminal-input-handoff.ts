@@ -57,8 +57,13 @@ export function createTerminalInputHandoff(keyInput: KeyHandler) {
   keyInput.on("keypress", onKey);
   keyInput.on("paste", onPaste);
   return {
-    capture: () => {
+    capture: (text?: string) => {
       capturing = true;
+      if (text !== undefined)
+        hold(Buffer.byteLength(text), {
+          type: "paste",
+          event: new PasteEvent(Buffer.from(text)),
+        });
     },
     pause: () => {
       capturing = false;

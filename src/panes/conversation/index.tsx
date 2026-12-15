@@ -107,7 +107,7 @@ export const conversationPane: PaneKindEntry = {
               else kit.setTitle(saved);
             },
             reloadSources: details?.reload,
-            initialCommandError: details?.initialError,
+            initialCommandErrors: details?.initialErrors,
             initialCommandNotice: details?.initialNotice,
             onObservationUnavailable:
               observationUnavailable === undefined

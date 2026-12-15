@@ -427,7 +427,7 @@ async function terminalOpeningRetainsHome(
             entries: Effect.succeed([]),
             attach: () => Effect.void,
           }),
-        renderLanding: () => {
+        render: () => {
           ready.resolve(undefined);
         },
         renderRecovery: (_root, error) => {

@@ -64,9 +64,9 @@ export type ToastStore = Readonly<{
   snapshot: () => ToastSnapshot;
   subscribe: (listener: () => void) => () => void;
   show: (input: ToastInput) => void;
-  /** Dismiss the toast on screen; the next queued one takes its place. */
-  dismiss: () => void;
-  /** Remove a producer's visible and queued cards without dismissing other attention. */
+  /** Handle dismissal if a toast is visible; a pending action keeps its card. */
+  dismiss: () => boolean;
+  /** Remove a producer’s visible or queued notification, leaving other owners alone. */
   dismissKey: (key: string) => void;
   /** Run once; advance on completion, or retain a warning on failure. */
   activate: () => void;
@@ -121,8 +121,9 @@ export function createToastStore(): ToastStore {
     // A new card starts unhovered, so its clock always runs.
     if (toast.duration !== "until-dismissed") startClock(toast.duration);
   };
-  function dismiss() {
-    if (disposed || current?.actionPending) return;
+  function dismiss(): boolean {
+    if (disposed || current === undefined) return false;
+    if (current.actionPending) return true;
     stopClock();
     current = undefined;
     paused = false;
@@ -143,6 +144,7 @@ export function createToastStore(): ToastStore {
       if (next !== undefined) begin(next);
     }
     publish();
+    return true;
   }
   return {
     snapshot: () => snapshot,
@@ -170,6 +172,8 @@ export function createToastStore(): ToastStore {
       if (toast.duration === "until-dismissed" && toast.key !== undefined) {
         if (current?.key === toast.key) {
           if (!current.actionPending) {
+            stopClock();
+            paused = false;
             current = { ...toast, id: current.id };
             publish();
           }
@@ -219,7 +223,6 @@ export function createToastStore(): ToastStore {
       const previous = queue.length;
       queue = queue.filter((waiting) => waiting.key !== ownedKey);
       if (current?.key === ownedKey) {
-        // Completion handlers check the card ID before touching a later card.
         if (current.actionPending)
           current = { ...current, actionPending: false };
         dismiss();

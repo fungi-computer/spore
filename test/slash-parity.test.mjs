@@ -141,7 +141,7 @@ async function withGarden(check, { garden = true } = {}) {
 function drawnLabels(frame, labels) {
   return frame
     .split("\n")
-    .map((line) => line.trim().split(/\s+/u)[0])
+    .map((line) => line.trim().replace(/^▌\s*/u, "").split(/\s+/u)[0])
     .filter((word) => labels.includes(word));
 }
 

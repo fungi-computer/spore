@@ -147,7 +147,11 @@ export async function selectTuiSession(input: {
         { signal },
       );
     };
-    if (options.entry === "new") return startNew();
+    if (
+      options.entry === "new" ||
+      (discovery.sessions.length === 0 && discovery.agents.length <= 1)
+    )
+      return startNew();
     if (destroyed()) return undefined;
     const showLanding = (
       sessions: readonly PrivateLocalSessionChoice[],

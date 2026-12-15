@@ -144,19 +144,25 @@ async function runSession() {
         process.env.TUI_DIAGNOSTICS_SHOTS,
         "preparation",
       );
-      await waitForFrame(
-        setup,
-        (frame) =>
-          frame.includes("Initial command failed") &&
-          frame.includes("Extension preparation failed") &&
-          frame.includes("Second extension preparation failed"),
-      );
+      for (const cause of [
+        "Initial command failed",
+        "Extension preparation failed",
+        "Second extension preparation failed",
+      ]) {
+        await waitForFrame(setup, (frame) =>
+          frame.replace(/\s+/gu, " ").includes(cause),
+        );
+        await act(async () => {
+          setup.mockInput.pressEscape();
+        });
+      }
       await act(async () =>
         reportExtensionFailure(new Error("Extension live callback failed")),
       );
       await waitForFrame(setup, (frame) =>
         frame.includes("Extension live callback failed"),
       );
+      assert.doesNotMatch(setup.captureCharFrame(), /Initial command failed/u);
       await captureFrame(
         setup,
         process.env.TUI_DIAGNOSTICS_SHOTS,

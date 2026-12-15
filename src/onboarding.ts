@@ -82,6 +82,7 @@ export async function runOnboarding(
     brand: "fungi",
     interactive: options.interactive,
     columns: process.stdout.columns,
+    cancelHint: "Esc to go back · Ctrl+C exits setup",
     input: options.input ?? process.stdin,
     output: new Writable({
       write(chunk: string | Uint8Array, _encoding, callback) {

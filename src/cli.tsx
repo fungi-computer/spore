@@ -117,6 +117,7 @@ import {
   projectExtensionParts,
   runExtensionCommand,
 } from "./extension-command.js";
+import { builtinPrograms } from "./builtin-programs.js";
 import { programPanes } from "./panes/terminal/index.js";
 import {
   localExtensions,
@@ -182,6 +183,8 @@ export type FungiCliIo = Readonly<{
   interactive?: boolean;
   /** Another fungi screen already showed the banner on this terminal. */
   quiet?: boolean;
+  /** Reuse the prompt owner when setup opens its sign-in flow. */
+  cli?: Cli | undefined;
 }>;
 
 export type TuiAuthCall = LocalAuthCliOptions & {
@@ -706,7 +709,27 @@ export async function runFungiCli(
     );
     return {
       extensions: [...(extensions ?? []), ...parts.clients],
-      paneKinds: programPanes(parts.programs),
+      paneKinds: programPanes([
+        ...builtinPrograms({
+          command:
+            process.env.FUNGI_LAUNCHER_NODE !== undefined &&
+            process.env.FUNGI_LAUNCHER !== undefined
+              ? [process.env.FUNGI_LAUNCHER_NODE, process.env.FUNGI_LAUNCHER]
+              : [
+                  process.execPath,
+                  "--config=/dev/null",
+                  "--no-env-file",
+                  fileURLToPath(import.meta.url),
+                ],
+          cwd: invocationRoot,
+          env: Object.fromEntries(
+            Object.entries(process.env).filter(
+              (entry): entry is [string, string] => entry[1] !== undefined,
+            ),
+          ),
+        }),
+        ...parts.programs,
+      ]),
     };
   };
   if (arguments_.values.version) {
@@ -925,21 +948,23 @@ export async function runFungiCli(
     return;
   }
   const hub = arguments_.values.hub;
-  const linearCli = new Cli({
-    brand: "fungi",
-    interactive: interactiveTerminal(),
-    columns: process.stdout.columns,
-    input: io.stdin === undefined ? process.stdin : Readable.from(io.stdin),
-    output:
-      stdout instanceof Writable
-        ? stdout
-        : new Writable({
-            write(chunk: string | Uint8Array, _encoding, callback) {
-              stdout.write(chunk);
-              callback();
-            },
-          }),
-  });
+  const linearCli =
+    io.cli ??
+    new Cli({
+      brand: "fungi",
+      interactive: interactiveTerminal(),
+      columns: process.stdout.columns,
+      input: io.stdin === undefined ? process.stdin : Readable.from(io.stdin),
+      output:
+        stdout instanceof Writable
+          ? stdout
+          : new Writable({
+              write(chunk: string | Uint8Array, _encoding, callback) {
+                stdout.write(chunk);
+                callback();
+              },
+            }),
+    });
   if (command === "login" && io.quiet !== true && linearCli.interactive)
     linearCli.info("Shiitake · Sign in");
   if (
@@ -963,7 +988,7 @@ export async function runFungiCli(
       );
     await runFungiCli(
       await signInArguments(door, linearCli, subscriptions),
-      { ...io, quiet: true },
+      { ...io, quiet: true, cli: linearCli },
       overrides,
       home,
     );
@@ -2078,7 +2103,7 @@ export async function runFungiCli(
       signIn: async (door, cli, subscriptions) =>
         runFungiCli(
           await signInArguments(door, cli, subscriptions),
-          { ...io, quiet: true },
+          { ...io, quiet: true, cli },
           overrides,
           home,
         ),
@@ -2142,6 +2167,7 @@ export async function runFungiCli(
       { ...overrides, createServiceManager },
       home,
     );
+    stdout.write("Reopen with fungi resume --last\n");
   }
   if (endpoint !== undefined)
     await saveProjectMcpConnection(invocationRoot, endpoint);

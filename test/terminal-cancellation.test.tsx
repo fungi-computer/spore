@@ -660,3 +660,57 @@ test("a waiting-row cancel that is still confirming is never timed out", async (
     });
   }
 });
+
+test("idle Ctrl-C clears a draft before exiting, and idle Esc stays quiet", async () => {
+  let controls: ReturnType<typeof useTerminalCancellation> | undefined;
+  const calls: string[] = [];
+  function Probe() {
+    const [draft, setDraft] = useState("unsent draft");
+    controls = useTerminalCancellation({
+      commandId: undefined,
+      status: "idle",
+      interaction: null,
+      queued: false,
+      waitingLabel: undefined,
+      dismissInteraction: () => false,
+      cancel: () => {
+        calls.push("cancel");
+        return Promise.resolve();
+      },
+      cancelWaiting: () => {
+        calls.push("waiting");
+        return Promise.resolve();
+      },
+      onCancelFailure: (cause) => {
+        throw cause;
+      },
+      exit: () => {
+        calls.push("exit");
+      },
+      clearDraft: () => {
+        if (!draft) return false;
+        setDraft("");
+        calls.push("clear");
+        return true;
+      },
+    });
+    return <text>{draft}</text>;
+  }
+  const setup = await testRender(<Probe />, { width: 40, height: 5 });
+  try {
+    await act(async () => {
+      await controls?.keyboard(false);
+    });
+    expect(calls).toEqual([]);
+    await act(async () => {
+      await controls?.keyboard(true);
+    });
+    expect(calls).toEqual(["clear"]);
+    await act(async () => {
+      await controls?.keyboard(true);
+    });
+    expect(calls).toEqual(["clear", "exit"]);
+  } finally {
+    setup.renderer.destroy();
+  }
+});

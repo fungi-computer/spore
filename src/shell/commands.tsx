@@ -22,6 +22,7 @@ export type PaneShellCommandOptions = Readonly<{
   colors: TuiPresentation["colors"];
   /** Choose among every pane that can open right now. */
   openPane: (direction?: PaneOpenDirection) => void | Promise<void>;
+  openApps?: (() => void | Promise<void>) | undefined;
   toast: (input: ToastInput) => void;
 }>;
 
@@ -37,7 +38,10 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
         current.current.toast({
           variant: "error",
           duration: "until-dismissed",
-          message: "Pane command failed. Try again.",
+          message:
+            cause instanceof Error
+              ? cause.message
+              : "Internal pane error, ref pane-shell-command.",
         });
         return reportFailure("pane-shell-command", cause);
       });
@@ -128,7 +132,7 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
       },
       handler,
     });
-    const shell: readonly WhistleCommand<never>[] = [
+    const shell: WhistleCommand<never>[] = [
       {
         id: "open-app",
         title: "Open pane",
@@ -293,6 +297,19 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
         },
       },
     ];
+    if (current.current.openApps !== undefined)
+      shell.push({
+        id: "apps",
+        title: "Open Apps",
+        category: "Panes",
+        description: "Choose an App pane or open its full interface",
+        projections: { slash: { aliases: ["apps"] }, palette: { order: 1 } },
+        handler: () => {
+          run(async () => {
+            await current.current.openApps?.();
+          });
+        },
+      });
     // A program's key never takes one the shell or an earlier program holds;
     // it still opens from Open pane and the palette.
     const taken = new Set(
@@ -301,17 +318,29 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
       ),
     );
     const programs = current.current.registry.launchers.flatMap((launcher) => {
-      if (launcher.binding === undefined) return [];
-      const key = normalBinding(launcher.binding);
-      const free = !taken.has(key);
+      if (launcher.binding === undefined && launcher.aliases === undefined)
+        return [];
+      const key =
+        launcher.binding === undefined
+          ? undefined
+          : normalBinding(launcher.binding);
+      const free = key !== undefined && !taken.has(key);
       if (free) taken.add(key);
-      else
+      else if (key !== undefined)
         reportFailure(
           "pane-launcher-binding-taken",
-          new Error(
-            `${launcher.target.kind} asked for ${launcher.binding}, which is taken`,
-          ),
+          new Error(`${launcher.target.kind} asked for ${key}, which is taken`),
         );
+      let projections: NonNullable<WhistleCommand<never>["projections"]> = {
+        palette: { order: 1 },
+      };
+      if (free && launcher.binding !== undefined)
+        projections = {
+          ...projections,
+          bindings: { values: [launcher.binding], order: 13 },
+        };
+      if (launcher.aliases !== undefined)
+        projections = { ...projections, slash: { aliases: launcher.aliases } };
       return [
         {
           // A program kind is `extension:<id>.<terminal>`; command ids hold no colon.
@@ -319,12 +348,7 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
           title: `Open ${launcher.name.toLowerCase()}`,
           category: "Panes",
           description: launcher.description,
-          projections: free
-            ? {
-                bindings: { values: [launcher.binding], order: 13 },
-                palette: { order: 1 },
-              }
-            : { palette: { order: 1 } },
+          projections,
           handler: () => {
             run(async () => {
               const outcome = await current.current.registry.open(

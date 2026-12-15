@@ -1,5 +1,24 @@
 # @fungi.computer/spore
 
+## 0.29.45
+
+### Patch Changes
+
+- Changes since 0.29.44:
+
+  - fix(tui): show activity times on landing
+  - fix(tui): keep local Apps guidance visible in help
+  - fix(tui): make first use and failure recovery clear
+  - fix(tui): retain landing session shortcuts
+  - fix(tui): use public toast api in transcript
+  - fix(tui): make shiitake terminal failures clear and preserve input
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/lantern@0.4.5
+  - @fungi.computer/parakeet@0.22.6
+  - @fungi.computer/truffle@0.24.29
+
 ## 0.29.44
 
 ### Patch Changes

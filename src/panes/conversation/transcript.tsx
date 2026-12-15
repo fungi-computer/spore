@@ -1,8 +1,8 @@
 import {
+  useToast,
   useToolSigils,
   terminalCellWidth as stringWidth,
   ToolIcon,
-  iconGutterWidth,
   sigilGutterText,
   sigilGutterTotalWidth,
 } from "../../button/index.js";
@@ -51,7 +51,7 @@ import {
 import type { TuiPresentation } from "../../button/index.js";
 import { toolCodeQuery } from "../../button/index.js";
 import { TerminalMarkdown } from "../../button/index.js";
-import { userFacingCause } from "./user-facing-cause.js";
+import { userFacingCause, turnFailureHint } from "./user-facing-cause.js";
 
 const transcriptInitialSize = 60;
 const transcriptRevealSize = 60;
@@ -856,7 +856,6 @@ function TimelineRowView({
   stacksOnNext: boolean;
 }>) {
   const { colors, surface } = presentation;
-  const errorSigil = useToolSigils()?.error;
   const agentSigil = useToolSigils()?.agent;
   if (item.kind === "compaction_divider")
     return (
@@ -991,6 +990,21 @@ function TimelineRowView({
       </box>
     );
   }
+  if (item.isError) {
+    const cause =
+      item.text === "This run couldn’t finish."
+        ? `Internal model error, ref ${item.id}.`
+        : item.text;
+    return (
+      <TurnFailureRow
+        id={item.id}
+        cause={cause}
+        presentation={presentation}
+        inset={inset}
+        repeatCount={item.repeatCount}
+      />
+    );
+  }
   if (!assistantMessageVisible(item)) return null;
   const text =
     item.repeatCount === undefined
@@ -1017,65 +1031,60 @@ function TimelineRowView({
       ) : null}
       {item.text ? (
         <box flexDirection="row">
-          {item.isError ? (
-            // Same net footprint as the plain-dot branch (width + the
-            // reclaimed column together still equal sigilGutterTotalWidth),
-            // so the markdown content beside it keeps the same position;
-            // only the icon's own three columns start one cell earlier,
-            // into this row's share of the pane's left inset.
-            <text
-              width={iconGutterWidth}
-              marginLeft={-1}
-              flexShrink={0}
-              selectable={false}
-              wrapMode="none"
-            >
-              <ToolIcon glyph={errorSigil} />
-            </text>
-          ) : (
-            <text
-              width={sigilGutterTotalWidth}
-              flexShrink={0}
-              fg={colors.info}
-              wrapMode="none"
-            >
-              {sigilGutterText(item.pending ? "●" : "")}
-            </text>
-          )}
-          <box flexGrow={1} flexShrink={1}>
-            {item.isError && item.providerError !== undefined ? (
-              <text fg={colors.error} wrapMode="word">
-                {terminalText(text)}
-              </text>
-            ) : (
-              <TerminalMarkdown
-                content={text}
-                presentation={presentation}
-                foreground={item.isError ? colors.error : colors.foreground}
-                streaming={item.pending}
-              />
-            )}
-          </box>
-          {item.isError && item.providerError === undefined ? (
-            <RowStatusTail tone={colors.error} presentation={presentation} />
-          ) : null}
-        </box>
-      ) : null}
-      {item.isError && item.errorDetail ? (
-        <box marginLeft={sigilGutterTotalWidth}>
-          <text fg={colors.foreground} attributes={2}>
-            {terminalText(item.errorDetail)}
+          <text
+            width={sigilGutterTotalWidth}
+            flexShrink={0}
+            fg={colors.info}
+            wrapMode="none"
+          >
+            {sigilGutterText(item.pending ? "●" : "")}
           </text>
+          <box flexGrow={1} flexShrink={1}>
+            <TerminalMarkdown
+              content={text}
+              presentation={presentation}
+              foreground={colors.foreground}
+              streaming={item.pending}
+            />
+          </box>
         </box>
       ) : null}
-      {item.isError &&
-      item.providerError !== undefined &&
-      disclosureOpen(disclosure, item.id, false) ? (
-        <box marginLeft={sigilGutterTotalWidth} flexDirection="column">
-          <text fg={colors.error}>Provider details (latest response)</text>
-          <text fg={colors.error}>{terminalText(item.providerError)}</text>
-        </box>
-      ) : null}
+    </box>
+  );
+}
+
+function TurnFailureRow({
+  id,
+  cause,
+  presentation,
+  inset,
+  repeatCount,
+  failure,
+}: Readonly<{
+  id: string;
+  cause: string;
+  presentation: TuiPresentation;
+  inset: number;
+  repeatCount?: number | undefined;
+  failure?: string | undefined;
+}>) {
+  return (
+    <box
+      id={rowRenderableId(id)}
+      flexShrink={0}
+      marginBottom={1}
+      paddingX={inset}
+    >
+      <text
+        marginLeft={sigilGutterTotalWidth}
+        fg={presentation.colors.foreground}
+        attributes={2}
+        wrapMode="word"
+      >
+        {terminalText(
+          `${repeatCount === undefined ? "" : `${String(repeatCount)} provider failures · `}${userFacingCause(cause)}\n${turnFailureHint(cause, failure)}`,
+        )}
+      </text>
     </box>
   );
 }
@@ -1153,6 +1162,57 @@ function TerminalTranscriptView({
   const timeline = useTimeline();
   const composer = useComposer();
   const sessionStatus = useStatus();
+  const toast = useToast();
+  const last = timeline.settled.at(-1);
+  const failedReply =
+    last?.kind === "assistant_message" && last.isError ? last : undefined;
+  const cause =
+    composer.failure === "admission"
+      ? undefined
+      : sessionStatus.viewState.kind === "error"
+        ? sessionStatus.viewState.cause
+        : sessionStatus.viewState.kind === "idle" && failedReply !== undefined
+          ? failedReply.text === "This run couldn’t finish."
+            ? `Internal model error, ref ${failedReply.id}.`
+            : failedReply.text
+          : undefined;
+  const failureKey =
+    failedReply?.commandId ??
+    failedReply?.id ??
+    sessionStatus.commandId ??
+    cause;
+  const failureToastKey = `turn-failure:${sessionAddress}:${failureKey ?? "none"}`;
+  useEffect(() => {
+    if (cause === undefined) return;
+    toast.show({
+      key: failureToastKey,
+      variant: "error",
+      message: "Reply failed",
+    });
+    return () => {
+      toast.dismissKey(failureToastKey);
+    };
+  }, [cause, failureToastKey, failedReply?.repeatCount, toast]);
+  const lastDetailsRequest = useRef(detailsRequest);
+  useEffect(() => {
+    if (lastDetailsRequest.current === detailsRequest) return;
+    lastDetailsRequest.current = detailsRequest;
+    if (failedReply?.providerError === undefined || cause === undefined) return;
+    const expanded = detailsRequest % 2 === 1;
+    if (!expanded) {
+      toast.dismissKey(failureToastKey);
+      return;
+    }
+    toast.show({
+      key: failureToastKey,
+      variant: "error",
+      duration: "until-dismissed",
+      title: "Provider details",
+      message: [failedReply.thinking, failedReply.providerError]
+        .filter(Boolean)
+        .join("\n"),
+    });
+  }, [detailsRequest, failedReply, cause, failureToastKey, toast]);
   const contributions = useClientContributions();
   const placed = useMemo(
     () =>
@@ -1538,13 +1598,6 @@ function TerminalTranscriptView({
           },
         }}
       >
-        {sessionStatus.observation.status === "unavailable" ? (
-          <text fg={presentation.colors.error} marginX={inset}>
-            {sigilGutterText("●")}
-            {terminalText(sessionStatus.observation.reason)} · /reconnect to
-            retry
-          </text>
-        ) : null}
         {visibleRange.start === 0
           ? placed.before.map(({ entryId, cell }) => (
               <TerminalClientRows
@@ -1561,6 +1614,9 @@ function TerminalTranscriptView({
           <box flexDirection="column" marginX={inset}>
             <text fg={presentation.colors.foreground} attributes={2}>
               Start a conversation.
+            </text>
+            <text fg={presentation.colors.foreground} attributes={2}>
+              Try local Apps: fungi oyster try
             </text>
             <text fg={presentation.colors.foreground} attributes={2}>
               {terminalText(
@@ -1581,34 +1637,16 @@ function TerminalTranscriptView({
         ) : (
           <>{rows}</>
         )}
+        {cause !== undefined && failedReply === undefined ? (
+          <TurnFailureRow
+            id={`failure:${failureKey ?? "none"}`}
+            cause={cause}
+            presentation={presentation}
+            inset={inset}
+            failure={composer.failure}
+          />
+        ) : null}
       </scrollbox>
-      {sessionStatus.viewState.kind === "error" ? (
-        <box flexDirection="column" flexShrink={0} paddingX={inset}>
-          <text
-            fg={presentation.colors.error}
-            flexShrink={0}
-            width="100%"
-            wrapMode="word"
-          >
-            {terminalText(
-              `Stopped: ${userFacingCause(sessionStatus.viewState.cause)}`,
-            )}
-          </text>
-          <text
-            fg={presentation.colors.info}
-            flexShrink={0}
-            width="100%"
-            wrapMode="word"
-          >
-            {emptyState.signInRequired &&
-            sessionStatus.viewState.cause.startsWith("model:rejected:")
-              ? "/login · sign in, then send your message again"
-              : composer.failure === "admission"
-                ? "/retry · or edit and submit the draft"
-                : "/retry · /continue · or type a new instruction"}
-          </text>
-        </box>
-      ) : null}
       {readerAway ? (
         <text
           flexShrink={0}

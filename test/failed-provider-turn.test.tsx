@@ -80,7 +80,9 @@ test("consecutive provider failures show one headline and reveal the latest raw 
   );
   try {
     await act(async () =>
-      setup.waitForFrame((frame) => frame.includes("Thinking")),
+      setup.waitForFrame((frame) =>
+        frame.includes("Anthropic usage limit reached"),
+      ),
     );
     await act(async () => {
       await setup.renderOnce();
@@ -93,7 +95,7 @@ test("consecutive provider failures show one headline and reveal the latest raw 
     );
     const summary = setup.captureCharFrame();
     expect(summary).toContain("Anthropic usage limit reached");
-    expect(summary).toContain("x7");
+    expect(summary).toContain("7 provider failures");
     expect(summary).not.toContain("req_redacted");
     expect(summary).not.toContain("rate_limit_error");
     expect(setup.captureCharFrame()).not.toContain("Details are actually open");

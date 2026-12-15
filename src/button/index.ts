@@ -180,7 +180,7 @@ export type PaneSessionContext = Readonly<{
     ((paneId: string) => boolean | Promise<boolean>) | undefined;
   /** Point the Session at the service service.json now names, after a restart. */
   rebindService?: ((signal: AbortSignal) => Promise<ServiceRebind>) | undefined;
-  initialError?: string | undefined;
+  initialErrors?: readonly string[] | undefined;
   initialNotice?: string | undefined;
 }>;
 
@@ -278,6 +278,8 @@ export type PaneLauncher<Target extends PaneTarget = PaneTarget> = Readonly<{
   name: string;
   description: string;
   target: Target;
+  /** Slash aliases for a host-admitted program. */
+  aliases?: readonly string[];
   /** A shell key binding that opens this pane beside the focused one. */
   binding?: string;
 }>;

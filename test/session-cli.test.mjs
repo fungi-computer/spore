@@ -1423,7 +1423,7 @@ test("theme preview and dialog replacement preserve the Whistle command graph", 
       void executeAlias(commands, "help", { origin: "palette" });
     });
     await act(async () => setup.renderOnce());
-    assert.match(setup.captureCharFrame(), /Commands/u);
+    assert.match(setup.captureCharFrame(), /First steps/u);
     assert.equal(
       commands.snapshot(),
       before,
@@ -1527,7 +1527,7 @@ test("account failure stays failed through command execution and the native comp
       await type("/account");
       await submit();
       assert.match(setup.captureCharFrame(), /Account service unavailable/u);
-      assert.equal(input.plainText, "/account");
+      assert.equal(input.plainText, "");
       assert.equal(input.focused, true);
       assert.equal(fixture.promptCalls(), 0);
     },
@@ -1677,6 +1677,7 @@ test("invalid theme preferences and failed saves stay visible without replacing 
     await withCli(
       async ({ setup, type, submit, input }) => {
         assert.match(setup.captureCharFrame(), /Unable to read/u);
+        await pressEscape(setup);
         await type("/theme");
         await submit();
         await act(async () => setup.mockInput.pressArrow("down"));
@@ -1688,12 +1689,9 @@ test("invalid theme preferences and failed saves stay visible without replacing 
         assert.match(setup.captureCharFrame(), /Unable to read/u);
         assert.match(setup.captureCharFrame(), /Esc cancel/u);
         assert.equal(await readFile(path, "utf8"), bytes);
-        await act(async () => {
-          const keypress = once(setup.renderer.keyInput, "keypress");
-          setup.mockInput.pressEscape();
-          await keypress;
-        });
+        await pressEscape(setup);
         await act(async () => setup.renderOnce());
+        await pressEscape(setup);
         assert.equal(input.focused, true);
       },
       {
@@ -1736,6 +1734,7 @@ test("the production CLI handles /help without submitting a model prompt", async
       assert.deepEqual(
         new Set(advertised),
         new Set([
+          "apps",
           "help",
           "keys",
           "clear",
@@ -1770,7 +1769,7 @@ test("the production CLI handles /help without submitting a model prompt", async
       );
       await type("/");
       await type("/he");
-      assert.match(setup.captureCharFrame(), /\/help\s+Show commands/u);
+      assert.match(setup.captureCharFrame(), /\/help\s+Help and first steps/u);
       assert.doesNotMatch(setup.captureCharFrame(), /\/cancel/u);
       await type("ordinary draft");
       await act(async () => {
@@ -1778,7 +1777,7 @@ test("the production CLI handles /help without submitting a model prompt", async
       });
       await act(async () => setup.renderOnce());
       assert.equal(fixture.promptCalls(), 0);
-      assert.match(setup.captureCharFrame(), /Commands/u);
+      assert.match(setup.captureCharFrame(), /First steps/u);
       assert.ok(
         renderedNodes(setup.renderer.root).some(
           (node) => node instanceof InputRenderable && node.focused,
@@ -1849,14 +1848,16 @@ test("rejected prompt keeps the native composer input", async () => {
       await type("Keep this failed prompt");
       await submit();
       await waitForFrame(setup, (frame) =>
-        frame.includes("/retry · or edit and submit the draft"),
+        frame.includes("Not sent: Submission rejected"),
       );
       assert.equal(input.plainText, "Keep this failed prompt");
-      assert.match(setup.captureCharFrame(), /● failed/u);
-      assert.match(
-        setup.captureCharFrame(),
-        /\/retry · or edit and submit the draft/u,
+      assert.equal(
+        setup.captureCharFrame().split("Submission rejected").length,
+        2,
       );
+      assert.doesNotMatch(setup.captureCharFrame(), /\+1 more/u);
+      assert.match(setup.captureCharFrame(), /● failed/u);
+      assert.match(setup.captureCharFrame(), /Not sent: Submission rejected/u);
     },
     {
       prompt: async () => {
@@ -1907,9 +1908,9 @@ test("a failed run shows choices and a new draft enters as a fresh instruction",
   await withCli(async ({ setup, requests, type, submit, pushFrame }) => {
     await pushFrame(failedRunFrame());
     await waitForFrame(setup, (frame) =>
-      frame.includes("Stopped: Tool execution failed"),
+      frame.includes("Tool execution failed"),
     );
-    assert.match(setup.captureCharFrame(), /Stopped: Tool execution failed/u);
+    assert.match(setup.captureCharFrame(), /Tool execution failed/u);
     assert.match(
       setup.captureCharFrame(),
       /\/retry · \/continue · or type a new instruction/u,
@@ -1931,7 +1932,7 @@ test("the native recovery commands keep retry and continue distinct", async () =
     await withCli(async ({ setup, requests, type, submit, pushFrame }) => {
       await pushFrame(failedRunFrame());
       await waitForFrame(setup, (frame) =>
-        frame.includes("Stopped: Tool execution failed"),
+        frame.includes("Tool execution failed"),
       );
       await type(command);
       await submit();
@@ -1964,6 +1965,7 @@ test("exact aliases are commands and unsupported slash drafts stay out of prompt
         await submit();
         await waitForFrame(setup, (frame) => error.test(frame));
         assert.match(setup.captureCharFrame(), error);
+        await pressEscape(setup);
       }
       for (const text of [" /help", "ordinary prompt"]) {
         await type(text);
@@ -2027,9 +2029,17 @@ test("/reload refreshes supported owners and reports the rest without a prompt",
   await withCli(async ({ fixture, setup, type, submit }) => {
     await type("/reload");
     await submit();
+    await waitForFrame(setup, (frame) => /Reloaded:/u.test(frame));
+    assert.doesNotMatch(
+      setup.captureCharFrame(),
+      /Not reloadable:|next turn:/u,
+    );
+    await pressEscape(setup);
+    await type("/reload details");
+    await submit();
     await waitForFrame(setup, (frame) => /Not reloadable:/u.test(frame));
     const frame = setup.captureCharFrame().replace(/\s+/gu, " ");
-    assert.match(frame, /Refreshed now: model catalog, terminal colors\./u);
+    assert.match(frame, /Reloaded: model catalog, terminal colors\./u);
     // The report is a toast: its long lines wrap inside the card.
     assert.match(frame, /Re-read at the next turn: AGENTS\.md instructions/u);
     assert.match(frame, /skills\./u);
@@ -2075,7 +2085,7 @@ for (const scenario of ["changed-away-and-back", "unchanged", "later-typing"]) {
         await startFixtureRun(fixture, setup, scenario);
         await type("/cancel");
         await submit();
-        assert.equal(input.plainText, "/cancel");
+        assert.equal(input.plainText, "");
         if (scenario === "changed-away-and-back") {
           await type("replacement draft");
           await type("/cancel");
@@ -2132,8 +2142,13 @@ for (const laterTyping of [false, true]) {
         if (laterTyping) await type("new draft");
         await act(async () => pending.reject(new Error("Cancel unavailable")));
         await act(async () => setup.renderOnce());
-        assert.match(setup.captureCharFrame(), /\/cancel: Cancel unavailable/u);
-        assert.equal(input.plainText, laterTyping ? "new draft" : "/cancel");
+        assert.match(setup.captureCharFrame(), /Cancel unavailable/u);
+        assert.equal(
+          setup.captureCharFrame().split("Cancel unavailable").length,
+          2,
+        );
+        assert.doesNotMatch(setup.captureCharFrame(), /\+1 more/u);
+        assert.equal(input.plainText, laterTyping ? "new draft" : "");
         assert.equal(input.focused, true);
         assert.equal(fixture.promptCalls(), 1);
       },
@@ -2653,7 +2668,9 @@ for (const [width, height] of [
         failed.messages[0].value.content = "Say hello.";
         failed.terminals[0].diagnostic = `model:rejected: ${cause}`;
         await pushFrame(failed);
-        await waitForFrame(setup, (frame) => frame.includes("Stopped:"));
+        await waitForFrame(setup, (frame) =>
+          frame.includes("/login · connect a model"),
+        );
         const frame = setup.captureCharFrame();
         await captureFrame(
           setup,
@@ -2662,15 +2679,11 @@ for (const [width, height] of [
         );
         assert.ok(
           frame
-            .replace(/\s+/gu, "")
-            .includes(
-              "Stopped: No signed-in model provider is available. Use /login to sign in with your ChatGPT subscription, an API key, Fungi or an extension, then send your message again.".replace(
-                /\s+/gu,
-                "",
-              ),
-            ),
+            .replace(/\s+/gu, " ")
+            .includes("No signed-in model provider is available."),
         );
-        assert.match(frame, /\/login · sign in, then send your message again/u);
+        assert.match(frame, /\/login · connect a model/u);
+        assert.doesNotMatch(frame, /Stopped:/u);
         assert.doesNotMatch(frame, /\/retry ·|\/continue/u);
       },
       {

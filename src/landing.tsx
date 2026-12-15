@@ -3,10 +3,11 @@ import type {
   PrivateLocalAgentChoice,
   PrivateLocalSessionChoice,
 } from "@fungi.computer/truffle/service";
+import type { PasteEvent } from "@opentui/core";
 import type { createRoot } from "@opentui/react";
-import { useTerminalDimensions } from "@opentui/react";
+import { useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Picker } from "./button/picker.js";
+import { Picker, isPickerShortcut } from "./button/picker.js";
 import { useHostColors } from "./button/dialog-surface.js";
 import { fitFooterCaption } from "./button/footer-layout.js";
 import { terminalText } from "./button/terminal-text.js";
@@ -16,7 +17,7 @@ import { useToast } from "./button/toast.js";
 
 /** What the person picked on the landing screen. */
 export type LandingChoice =
-  | Readonly<{ kind: "new" }>
+  | Readonly<{ kind: "new"; draft?: string }>
   | Readonly<{ kind: "resume"; index: number }>
   | Readonly<{ kind: "agent"; index: number }>
   /** Archive the highlighted Agent, by its index in the Agent list. */
@@ -60,11 +61,16 @@ export function displayFolder(folder: string) {
     : folder;
 }
 
+const activityDateTimeOptions: Intl.DateTimeFormatOptions = {
+  dateStyle: "short",
+  timeStyle: "medium",
+};
+
 function agentActivity(agent: PrivateLocalAgentChoice) {
   const count = `${String(agent.sessionCount)} conversation${agent.sessionCount === 1 ? "" : "s"}`;
   return agent.updatedAt === undefined
     ? count
-    : `${count} · ${new Date(agent.updatedAt).toLocaleDateString()}`;
+    : `${count} · ${new Date(agent.updatedAt).toLocaleString(undefined, activityDateTimeOptions)}`;
 }
 
 /** Bare `fungi`: who you are, which model, and your recent conversations. */
@@ -79,6 +85,19 @@ export function Landing({
   const colors = useHostColors();
   const toast = useToast();
   const issueKey = `landing-auth:${useId()}`;
+  const renderer = useRenderer();
+  useEffect(() => {
+    if (agents.length > 1) return;
+    const paste = (event: PasteEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      choose({ kind: "new", draft: new TextDecoder().decode(event.bytes) });
+    };
+    renderer.keyInput.on("paste", paste);
+    return () => {
+      renderer.keyInput.off("paste", paste);
+    };
+  }, [renderer, agents.length, choose]);
   const { height, width } = useTerminalDimensions();
   // A changed Agent list restarts the picker, so a highlight is only good
   // for the list it was made in.
@@ -93,9 +112,10 @@ export function Landing({
           setSummary(value);
           if (value.issue !== undefined)
             toast.show({
-              variant: "error",
               key: issueKey,
-              message: `${value.issue} Use /login in a conversation to sign in again.`,
+              variant: "error",
+              title: "Sign-in needed",
+              message: `${value.issue}\n/login · sign in again`,
             });
         }
       },
@@ -110,6 +130,7 @@ export function Landing({
     };
   }, [loadSummary, toast, issueKey]);
   const contentWidth = Math.max(1, Math.min(84, width - 4));
+  const activityWidth = Math.min(44, Math.max(0, contentWidth - 36));
   const signedIn =
     summary !== "loading" &&
     (summary.account !== undefined || summary.model !== undefined);
@@ -142,10 +163,10 @@ export function Landing({
       >
         <box flexDirection="column" flexShrink={0}>
           <text
-            fg={colors.foreground}
-            attributes={2}
+            fg={colors.primary}
+            height={1}
             marginBottom={1}
-            alignSelf="center"
+            alignSelf="flex-start"
           >
             fungi · Your ideas, growing.
           </text>
@@ -165,8 +186,8 @@ export function Landing({
             </>
           )}
           {detail("Folder", displayFolder(folder))}
-          <text fg={colors.info} attributes={2} height={1} wrapMode="none">
-            Apps to try: fungi oyster try
+          <text fg={colors.foreground} attributes={2}>
+            Try local Apps: fungi oyster try
           </text>
           {notice === undefined ? null : (
             <text fg={colors.info} marginTop={1} wrapMode="word">
@@ -175,7 +196,7 @@ export function Landing({
           )}
           {summary !== "loading" && !signedIn ? (
             <text fg={colors.info} marginTop={1}>
-              Type /login in a conversation to connect a model.
+              Sign in to start: type /login in a conversation.
             </text>
           ) : null}
         </box>
@@ -186,6 +207,7 @@ export function Landing({
               title="Agents in this folder"
               colors={colors}
               descriptionWrap={false}
+              descriptionWidth={activityWidth}
               choices={agents.map((agent) => ({
                 name: agentLabel(agent, agents),
                 description: agentActivity(agent),
@@ -228,23 +250,33 @@ export function Landing({
               }
               colors={colors}
               descriptionWrap={false}
+              descriptionWidth={activityWidth}
               choices={[
-                { name: "+ New session", description: "n" },
+                { name: "+ New session" },
                 ...sessions.map((session) => ({
                   name: session.title.trim() || "Untitled",
-                  description: new Date(session.updatedAt).toLocaleDateString(),
+                  description: new Date(session.updatedAt).toLocaleString(
+                    undefined,
+                    activityDateTimeOptions,
+                  ),
                 })),
               ]}
               hints={[
                 { keys: "Enter", label: "open", priority: 0 },
-                { keys: "n", label: "new session", priority: 0 },
+                { keys: "Type", label: "new message", priority: 0 },
                 { keys: "↑↓", label: "choose", priority: 1 },
                 { keys: "Esc", label: "quit", priority: 2 },
               ]}
               onKey={(event) => {
-                if (event.name !== "n" || event.ctrl || event.meta)
+                if (
+                  isPickerShortcut(event) ||
+                  event.ctrl ||
+                  event.meta ||
+                  Array.from(event.sequence).length !== 1 ||
+                  /\p{Cc}/u.test(event.sequence)
+                )
                   return false;
-                choose({ kind: "new" });
+                choose({ kind: "new", draft: event.sequence });
                 return true;
               }}
               onSelect={(index) => {

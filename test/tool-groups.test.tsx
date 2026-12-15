@@ -1,3 +1,4 @@
+import { waitForFrame } from "./native-readiness.js";
 import { expect, test } from "bun:test";
 import { setTimeout as settle } from "node:timers/promises";
 import { testRender } from "@opentui/react/test-utils";
@@ -684,11 +685,17 @@ for (const state of ["observation unavailable", "stopped cause"] as const) {
       state === "observation unavailable" ? new Error(payload) : undefined,
     );
     try {
-      await act(async () =>
-        setup.waitForFrame((frame) => frame.includes("safe")),
+      await waitForFrame(setup, (frame) =>
+        frame.includes(
+          state === "observation unavailable" ? "Reconnecting" : "safe",
+        ),
       );
       const screen = setup.captureCharFrame();
-      expect(screen).toContain("safe end");
+      if (state === "stopped cause") expect(screen).toContain("safe end");
+      else {
+        expect(screen).toContain("Reconnecting");
+        expect(screen).not.toContain("/reconnect to");
+      }
       expect(screen).not.toMatch(/[^\P{Cc}\n\t]|[\u202a-\u202e\u2066-\u2069]/u);
     } finally {
       await dispose();

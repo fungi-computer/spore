@@ -73,10 +73,17 @@ export function useModelControls({
           namespace: "session",
           models: settings.models,
           refreshModels: source.models,
+          effectiveModel: source.effectiveModel,
         },
       ),
     );
-  }, [commands, preference, settings?.models, source?.account]);
+  }, [
+    commands,
+    preference,
+    settings?.models,
+    source?.account,
+    source?.effectiveModel,
+  ]);
   // The footer names the selection as soon as Local reports it, not the
   // model of the last reply; a save above refreshes this observation.
   const effective = settings?.effective;

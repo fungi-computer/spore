@@ -71,6 +71,6 @@ export type TuiFrameControls = {
     TuiFrameProps["onObservationUnavailable"]
   >;
   onRebindService: TuiFrameProps["onRebindService"];
-  initialCommandError?: string | undefined;
+  initialCommandErrors?: readonly string[] | undefined;
   initialCommandNotice?: string | undefined;
 };

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { act } from "react";
 import { testRender } from "@opentui/react/test-utils";
 import { destroyTestRenderer } from "./native-renderer-cleanup.js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,10 +6,9 @@ import { idleActivity } from "@fungi.computer/parakeet-testing";
 import { createWhistle } from "@fungi.computer/whistle";
 import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
-import { loadToolSigils } from "../src/tool-sigils.js";
 import { createDesignTuiFixture } from "./design-fixture.js";
 import { captureFrame } from "./frame-capture.js";
-import { captureCells, captureSigilPlacements } from "./frame-cells.js";
+import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
 
 const zeroUsage = {
   input: 0,
@@ -96,8 +94,7 @@ const failedRunSnapshot: SessionSnapshot = {
 };
 
 for (const width of [80, 160]) {
-  test(`the run-error dot shares the tool-row dot column and the gutter shows the error sigil (${String(width)})`, async () => {
-    const sigils = await loadToolSigils(() => undefined);
+  test(`a model error without a reason keeps its reference in the thread after attention is dismissed (${String(width)})`, async () => {
     const fixture = createDesignTuiFixture({ snapshot: failedRunSnapshot });
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -108,62 +105,32 @@ for (const width of [80, 160]) {
         <TuiFrame
           session={fixture.session}
           commands={commands}
-          toolSigils={sigils}
           initialTheme="mocha"
         />
       </QueryClientProvider>,
       { width, height: 30 },
     );
     try {
-      await act(async () =>
-        setup.waitForFrame((frame) =>
-          frame.includes("This run couldn’t finish"),
-        ),
+      const frame = await waitForFrame(setup, (value) =>
+        value.includes("Internal model error, ref failed."),
       );
-      await act(async () => setup.renderOnce());
+      expect(frame.split("Internal model error, ref failed.")).toHaveLength(2);
+      expect(frame).not.toContain("This run couldn’t finish");
+      expect(frame).toContain("forage.search");
       await captureFrame(
         setup,
         process.env.TUI_ERROR_ROW_CAPTURE_DIR,
         `error-row-${String(width)}`,
       );
-      const frame = captureCells(setup);
-      const rowOf = (text: string) =>
-        setup
-          .captureCharFrame()
-          .split("\n")
-          .findIndex((line) => line.includes(text));
-      const toolY = rowOf("forage.search");
-      const errorY = rowOf("This run couldn’t finish");
-      expect(toolY).toBeGreaterThanOrEqual(0);
-      expect(errorY).toBeGreaterThan(toolY);
-      const dotX = (y: number) =>
-        frame.cells.filter((cell) => cell.y === y && cell.text === "●").at(-1)
-          ?.x;
-      expect(dotX(toolY)).toBeDefined();
-      expect(dotX(errorY)).toBe(dotX(toolY));
-      // The tool row's caret sits right after its dot; the error row keeps
-      // that cell blank rather than moving its dot.
-      const caretX = (dotX(toolY) ?? 0) + 2;
-      expect(
-        frame.cells.find((cell) => cell.y === toolY && cell.x === caretX)?.text,
-      ).toMatch(/[▸▾]/u);
-      expect(
-        frame.cells.find((cell) => cell.y === errorY && cell.x === caretX)
-          ?.text ?? " ",
-      ).toBe(" ");
-
-      // Both rows put their sigil in the same gutter cell; the error row's
-      // placement is the error image, not a tool image.
-      const placements = captureSigilPlacements(frame);
-      const toolSigil = placements.find((cell) => cell.y === toolY);
-      const errorSigil = placements.find((cell) => cell.y === errorY);
-      expect(errorSigil?.x).toBe(toolSigil?.x);
-      expect(errorSigil?.fg.slice(0, 3)).toEqual(
-        sigils.error.color.toInts().slice(0, 3),
+      await pressDecodedKey(setup, () => {
+        setup.mockInput.pressEscape();
+      });
+      const dismissed = await waitForFrame(
+        setup,
+        (value) => !value.includes("Reply failed"),
       );
-      expect(errorSigil?.fg.slice(0, 3)).not.toEqual(
-        sigils.code.color.toInts().slice(0, 3),
-      );
+      expect(dismissed).toContain("forage.search");
+      expect(dismissed).toContain("Internal model error, ref failed.");
     } finally {
       await destroyTestRenderer(setup);
       client.clear();

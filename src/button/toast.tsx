@@ -32,6 +32,7 @@ const variantColors = {
   error: RGBA.fromIndex(1),
 } satisfies Record<ToastVariant, RGBA>;
 const toastBackground = RGBA.defaultBackground();
+const toastForeground = RGBA.defaultForeground();
 const toastMaxWidth = 60;
 
 /** Show or dismiss a toast from any view under a ToastProvider. */
@@ -126,15 +127,48 @@ function ToastCard({
     if (value) store.pause();
     else store.resume();
   };
+  const affordanceWidth =
+    (toast.action === undefined
+      ? 0
+      : Bun.stringWidth(
+          toast.actionPending ? "Working…" : `› ${toast.action.label}`,
+        ) + 2) + (toast.actionPending ? 0 : 3);
+  const messageWidth = Math.max(
+    0,
+    ...toast.message.split("\n").map((line) => Bun.stringWidth(line)),
+  );
+  const titleWidth =
+    toast.title === undefined
+      ? 0
+      : Bun.stringWidth(toast.title) + affordanceWidth;
+  const overflowWidth =
+    attentionOverflow === undefined
+      ? 0
+      : Bun.stringWidth(
+          `${String(attentionOverflow)} additional attention reports not listed individually`,
+        );
+  const cardWidth = Math.min(
+    Math.max(1, Math.min(toastMaxWidth, width - 6)),
+    Math.max(
+      16,
+      3 +
+        Math.max(
+          titleWidth,
+          messageWidth + (toast.title === undefined ? affordanceWidth : 0),
+          overflowWidth,
+        ),
+    ),
+  );
   const affordance = (
     <box flexDirection="row" flexShrink={0}>
       {toast.action === undefined ? null : (
-        <text marginLeft={2} wrapMode="none">
+        <text fg={toastForeground} marginLeft={2} wrapMode="none">
           {toast.actionPending ? "Working…" : `› ${toast.action.label}`}
         </text>
       )}
       {toast.actionPending ? null : (
         <text
+          fg={toastForeground}
           flexShrink={0}
           marginLeft={2}
           wrapMode="none"
@@ -155,7 +189,7 @@ function ToastCard({
       top={1}
       right={2}
       zIndex={300}
-      maxWidth={Math.max(20, Math.min(toastMaxWidth, width - 6))}
+      width={cardWidth}
       border={["left"]}
       borderColor={variantColors[toast.variant]}
       backgroundColor={toastBackground}
@@ -174,7 +208,7 @@ function ToastCard({
     >
       {toast.title === undefined ? (
         <box flexDirection="row" width="100%">
-          <text flexGrow={1} wrapMode="word">
+          <text fg={toastForeground} flexGrow={1} wrapMode="word">
             {toast.message}
           </text>
           {affordance}
@@ -182,17 +216,26 @@ function ToastCard({
       ) : (
         <>
           <box flexDirection="row" width="100%">
-            <text attributes={TextAttributes.BOLD}>{toast.title}</text>
+            <text fg={toastForeground} attributes={TextAttributes.BOLD}>
+              {toast.title}
+            </text>
             <box flexGrow={1} />
             {affordance}
           </box>
-          <text width="100%" flexShrink={0} wrapMode="word">
+          <text
+            fg={toastForeground}
+            width="100%"
+            flexShrink={0}
+            wrapMode="word"
+          >
             {toast.message}
           </text>
         </>
       )}
       {pending === 0 ? null : (
-        <text attributes={TextAttributes.DIM}>+{pending} more</text>
+        <text fg={toastForeground} attributes={TextAttributes.DIM}>
+          +{pending} more
+        </text>
       )}
       {attentionOverflow === undefined ? null : (
         <text fg={variantColors.warning}>

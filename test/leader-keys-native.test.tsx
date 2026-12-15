@@ -48,6 +48,12 @@ test("native leader hints preserve pane input focus and close without a choice d
     // A which-key hint does not replace the pane's focused input with a picker.
     expect(setup.renderer.currentFocusedRenderable?.id).toBe(input);
     expect(hints).not.toContain("↑↓ choose");
+    expect(hints).not.toContain("<leader>");
+    expect(
+      hints
+        .split("\n")
+        .filter((line) => /All commands|Close pane|Open pane/u.test(line)),
+    ).toHaveLength(1);
     await pressDecodedKey(setup, () => {
       setup.mockInput.pressKey("x");
     });

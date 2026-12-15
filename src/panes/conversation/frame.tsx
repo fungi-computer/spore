@@ -1,3 +1,4 @@
+import { failureNeedsLogin } from "./user-facing-cause.js";
 import { withTerminalGoalHint } from "./goal-client.js";
 import { ScrollBoxRenderable } from "@opentui/core";
 import {
@@ -151,7 +152,7 @@ export type TuiFrameProps = Readonly<{
   /** Point this pane at the service service.json now names; absent for remote Sessions. */
   onRebindService?:
     ((signal: AbortSignal) => Promise<ServiceRebind>) | undefined;
-  initialCommandError?: string | undefined;
+  initialCommandErrors?: readonly string[] | undefined;
   initialCommandNotice?: string | undefined;
 }>;
 
@@ -189,11 +190,14 @@ export function TuiFrameContent({
   // A Parakeet toast's action becomes the terminal toast's own action.
   const showToast = useCallback(
     ({ action, ...rest }: ParakeetToast) => {
-      toast.show(
-        action === undefined
-          ? rest
-          : { ...rest, action: { label: action.label, run: action.onSelect } },
-      );
+      toast.show({
+        ...rest,
+        duration: rest.variant === "error" ? "until-dismissed" : undefined,
+        action:
+          action === undefined
+            ? undefined
+            : { label: action.label, run: action.onSelect },
+      });
     },
     [toast],
   );
@@ -230,12 +234,6 @@ const busyStatuses = new Set([
   "streaming",
   "thinking",
 ]);
-
-const noticeColors = {
-  info: "info",
-  success: "success",
-  error: "error",
-} as const;
 
 /** A footer notice: the dot owns a fixed column, so wrapped text never runs under it. */
 function FooterNotice({
@@ -289,7 +287,7 @@ function TuiFrameConversation({
   inputHandoff,
   onObservationUnavailable,
   onRebindService,
-  initialCommandError,
+  initialCommandErrors,
   initialCommandNotice,
 }: TuiFrameContentProps) {
   const panelInstanceId = useId();
@@ -334,6 +332,7 @@ function TuiFrameConversation({
     dismiss: kit.dialogs.dismiss,
     isOpen: dialogOpen,
   };
+  const toast = useToast();
   const composer = useComposer();
   useEffect(
     () =>
@@ -460,6 +459,8 @@ function TuiFrameConversation({
     keys: { scroll: "PgUp/PgDn", queue: "Tab" },
     busy: busyStatuses.has(sessionStatus.status),
     interactionStore,
+    hasModel: () => modelControls.selectedModel !== undefined,
+    localApps: true,
     showCommands: async () => {
       const outcome = await commands.execute(
         { namespace: "shell", id: "command-line" },
@@ -555,12 +556,18 @@ function TuiFrameConversation({
     );
     return true;
   });
+  // The host's append-only startup failures retain their separate identities.
+  const initialErrorsSeen = useRef(0);
   useEffect(() => {
-    if (initialCommandError !== undefined)
-      store.report({ tone: "error", message: initialCommandError });
-    else if (initialCommandNotice !== undefined)
-      store.report({ tone: "info", message: initialCommandNotice });
-  }, [initialCommandError, initialCommandNotice, store]);
+    const errors = initialCommandErrors ?? [];
+    for (const message of errors.slice(initialErrorsSeen.current))
+      toast.show({ variant: "error", message, duration: "until-dismissed" });
+    initialErrorsSeen.current = errors.length;
+  }, [initialCommandErrors, toast]);
+  useEffect(() => {
+    if (initialCommandNotice !== undefined)
+      toast.show({ variant: "info", message: initialCommandNotice });
+  }, [initialCommandNotice, toast]);
   // A waiting decision sits above the composer, never over it. Who has the
   // keys is decided when a card arrives (a draft being typed keeps them) and
   // again whenever the person asks to answer (Alt+Up, /answer, a row's action),
@@ -653,11 +660,34 @@ function TuiFrameConversation({
     timeline.queued.prompts.length > 0 ||
     sessionStatus.viewState.kind === "queued";
   const notice = slash.interactions.notice;
+  useEffect(() => {
+    if (notice === undefined) return;
+    toast.show({
+      variant: notice.tone,
+      message: notice.message,
+      duration: notice.tone === "error" ? "until-dismissed" : undefined,
+    });
+  }, [notice, toast]);
+  useEffect(() => {
+    if (themeControls.error)
+      toast.show({
+        variant: "error",
+        message: themeControls.error,
+        duration: "until-dismissed",
+      });
+  }, [themeControls.error, toast]);
+
+  useEffect(() => {
+    if (composer.admissionError !== undefined)
+      toast.show({
+        variant: "error",
+        message:
+          "Too many prompts are still awaiting admission. Try again shortly.",
+        duration: "until-dismissed",
+      });
+  }, [composer.admissionError, toast]);
   const cancellation = useTerminalCancellation({
-    notice: notice !== undefined,
-    dismissNotice: () => {
-      store.report(undefined);
-    },
+    dismissToast: toast.dismiss,
     commandId: sessionStatus.commandId,
     status: sessionStatus.status,
     queued: hasQueued,
@@ -694,6 +724,11 @@ function TuiFrameConversation({
       }
       await composer.cancel();
     },
+    clearDraft: () => {
+      if (composer.draft.length === 0) return false;
+      composer.setDraft("");
+      return true;
+    },
     exit: onExit,
     dismissInteraction: () =>
       dialog.dismiss() ||
@@ -703,11 +738,16 @@ function TuiFrameConversation({
         inspectedRow !== undefined) &&
         slashRef.current.dismiss()),
   });
+  const needsLogin =
+    sessionStatus.viewState.kind === "error" &&
+    failureNeedsLogin(sessionStatus.viewState.cause);
   const canRetry =
-    composer.failure === "failed" ||
-    composer.failure === "interrupted" ||
-    composer.failure === "admission";
+    !needsLogin &&
+    (composer.failure === "failed" ||
+      composer.failure === "interrupted" ||
+      composer.failure === "admission");
   const canContinue =
+    !needsLogin &&
     sessionStatus.viewState.kind === "error" &&
     composer.failure !== "admission";
   useTerminalBindings({
@@ -777,13 +817,13 @@ function TuiFrameConversation({
       : formatModelWithLevel(footerModel, modelControls.selectedReasoning);
   const footer = footerLayout({
     width: width - 2 * inset,
-    status: `● ${sessionStateLabel(displayedState, waitingOnAnswer)}`,
-    compactStatus: `● ${sessionStateLabel(displayedState, waitingOnAnswer)}`,
+    status: `● ${serviceRecovery === undefined ? sessionStateLabel(displayedState, waitingOnAnswer) : "reconnecting"}`,
+    compactStatus: `● ${serviceRecovery === undefined ? sessionStateLabel(displayedState, waitingOnAnswer) : "reconnecting"}`,
     model: footerModelIdentity,
     context:
       sessionStatus.context === undefined
         ? undefined
-        : formatContextUsage(sessionStatus.context),
+        : `${formatContextUsage(sessionStatus.context)} tokens`,
   });
   const footerModelText = footerModelIdentity;
   const signInRequired = modelControls.signInRequired;
@@ -950,11 +990,6 @@ function TuiFrameConversation({
             value={composer.draft}
           />
         </box>
-        {composer.admissionError !== undefined ? (
-          <FooterNotice color={colors.warning} inset={inset}>
-            Too many prompts are still awaiting admission. Try again shortly.
-          </FooterNotice>
-        ) : null}
         {composer.recallState.kind === "recalling" ? (
           <text fg={colors.foreground} attributes={2}>
             Recalling queued message…
@@ -1135,21 +1170,6 @@ function TuiFrameConversation({
             </scrollbox>
           </box>
         )}
-        {themeControls.error ? (
-          <FooterNotice color={colors.error} inset={inset}>
-            {terminalText(themeControls.error)}
-          </FooterNotice>
-        ) : null}
-        {notice !== undefined && !dialog.isOpen ? (
-          <FooterNotice color={colors[noticeColors[notice.tone]]} inset={inset}>
-            {terminalText(notice.message)}
-          </FooterNotice>
-        ) : null}
-        {modelControls.loginNotice !== undefined && !dialog.isOpen ? (
-          <FooterNotice color={colors.info} inset={inset}>
-            {modelControls.loginNotice}
-          </FooterNotice>
-        ) : null}
         {serviceRecovery !== undefined && recoveryCollapsed ? (
           <FooterNotice color={colors.warning} inset={inset} oneLine>
             {serviceRecovery.phase === "incompatible"

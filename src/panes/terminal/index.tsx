@@ -442,13 +442,14 @@ function MacTerminalPane({
   );
 }
 
-/** An installed program a project enabled; its command never comes from a target. */
+/** A host-admitted local program; its command never comes from a pane target. */
 export type LocalProgram = Readonly<{
   kind: string;
   name: string;
   description: string;
   /** A shell key that opens this program beside the focused pane. */
   binding?: string;
+  aliases?: readonly string[];
   command: readonly string[];
   cwd: string;
   env: Readonly<Record<string, string>>;
@@ -490,7 +491,13 @@ function localTerminalKind(
   program?: LocalProgram,
 ): PaneKindEntry {
   const targets = z.object({ kind: z.literal(kind) }).strict();
-  const launcher = { name, description, target: { kind } };
+  let launcher: NonNullable<PaneKindEntry["launcher"]> = {
+    name,
+    description,
+    target: { kind },
+  };
+  if (program?.aliases !== undefined)
+    launcher = { ...launcher, aliases: program.aliases };
   return {
     kind,
     launcher:
@@ -561,7 +568,7 @@ export const terminalPane = localTerminalKind(
   "Local shell",
 );
 
-/** One pane kind per installed program the project enabled. */
+/** One pane kind per program admitted by the host. */
 export function programPanes(
   programs: readonly LocalProgram[],
 ): readonly PaneKindEntry[] {

@@ -155,18 +155,19 @@ function PermissionsPicker({
         content={{
           title: "Permissions",
           summary: `Current mode: ${modes[current]?.name ?? status.mode}`,
-          facts: [
-            {
-              label: "Rules",
-              value: "Shared by Workspace Agents in this project.",
-            },
-          ],
         }}
         width={modalContentWidth(width)}
         compact={compact}
         colors={colors}
       />
+      {rules.length === 0 ? (
+        <text fg={colors.foreground} attributes={2}>
+          No Always-allow rules in this project.
+        </text>
+      ) : null}
       <Picker
+        descriptionWrap={false}
+        descriptionOverflow="ellipsis"
         choices={[
           ...modes.map((choice) => ({
             name: choice.name,
@@ -203,11 +204,6 @@ function PermissionsPicker({
           }
         }}
       />
-      {rules.length === 0 ? (
-        <text fg={colors.foreground} attributes={2}>
-          No Always-allow rules in this project.
-        </text>
-      ) : null}
     </box>
   );
 }

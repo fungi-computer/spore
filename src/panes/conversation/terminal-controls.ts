@@ -50,6 +50,7 @@ export function useTerminalCancellation(
   input: Readonly<{
     commandId: string | undefined;
     dismissInteraction: () => boolean;
+    dismissToast?: (() => boolean) | undefined;
     notice?: boolean;
     dismissNotice?: () => void;
     status: ParakeetStatus;
@@ -61,6 +62,7 @@ export function useTerminalCancellation(
     cancelWaiting: () => Promise<void>;
     cancelRequestTimeoutMs?: number;
     onCancelFailure: (cause: unknown) => void;
+    clearDraft?: (() => boolean) | undefined;
     exit: (() => void) | undefined;
   }>,
 ) {
@@ -161,6 +163,10 @@ export function useTerminalCancellation(
   const keyboard = useCallback(
     (exitWhenIdle: boolean): Promise<void> => {
       const view = current.current;
+      if (!exitWhenIdle && view.dismissToast?.()) {
+        previousEscape.current = undefined;
+        return Promise.resolve();
+      }
       if (view.dismissInteraction()) {
         previousEscape.current = undefined;
         return Promise.resolve();
@@ -168,7 +174,7 @@ export function useTerminalCancellation(
       if (!exitWhenIdle) {
         const now = performance.now();
         const previous = previousEscape.current;
-        previousEscape.current = now;
+        previousEscape.current = undefined;
         if (
           view.stopAll !== undefined &&
           previous !== undefined &&
@@ -200,6 +206,7 @@ export function useTerminalCancellation(
         }
         if (selected.kind === "none" || selected.kind === "interaction")
           return Promise.resolve();
+        previousEscape.current = now;
         void requestCancellation(view, selected.kind).catch(
           (cause: unknown) => {
             current.current.onCancelFailure(cause);
@@ -216,6 +223,7 @@ export function useTerminalCancellation(
         view.status === "disconnected"
       ) {
         armed.current = false;
+        if (view.clearDraft?.()) return Promise.resolve();
         view.exit?.();
         return Promise.resolve();
       }

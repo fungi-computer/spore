@@ -152,7 +152,9 @@ test("signed out, Open pane lists only choices that work", async () => {
     await view.shows((text) => text.includes("Ask anything"));
     await view.run("Open pane");
     await view.shows((text) => text.includes("Local terminal"));
-    expect(view.setup.captureCharFrame()).not.toContain("Apps");
+    expect(view.setup.captureCharFrame()).not.toMatch(
+      /^\s*\d+\s+[▶ ]\s*Apps\b/mu,
+    );
     await pressDecodedKey(view.setup, () => {
       view.setup.mockInput.pressEnter();
     });

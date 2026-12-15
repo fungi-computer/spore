@@ -51,6 +51,7 @@ export type PaneWorkspaceProps = Readonly<{
   theme: ThemeName;
   exit: () => void;
   openPane: (direction?: PaneOpenDirection) => void | Promise<void>;
+  openApps?: (() => void | Promise<void>) | undefined;
   dialog: DialogController;
   onRegistry: (registry: ReturnType<typeof createPaneRegistry>) => void;
 }>;
@@ -160,6 +161,7 @@ function PaneWorkspaceBody(props: PaneWorkspaceProps) {
     dialog,
     colors: presentation.colors,
     openPane: props.openPane,
+    openApps: props.openApps,
     toast: toast.show,
   };
   usePaneShellCommands(shellCommands);

@@ -1,3 +1,4 @@
+import { useToast } from "./toast.js";
 import type { WhistleRuntime } from "@fungi.computer/whistle";
 import { CliRenderEvents, RGBA, type TerminalColors } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
@@ -218,7 +219,7 @@ function ThemePicker({
   onClose: () => void;
 }>) {
   const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<string>();
+  const toast = useToast();
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -236,9 +237,12 @@ function ThemePicker({
     } catch (error) {
       reportFailure("terminal-theme-save", error);
       if (mounted.current)
-        setFailure(
-          error instanceof Error ? error.message : "Unable to save theme",
-        );
+        toast.show({
+          variant: "error",
+          duration: "until-dismissed",
+          message:
+            error instanceof Error ? error.message : "Unable to save theme",
+        });
     } finally {
       if (mounted.current) setSaving(false);
     }
@@ -272,7 +276,6 @@ function ThemePicker({
           Saving theme…
         </text>
       ) : null}
-      {failure ? <text fg={colors.error}>● {failure}</text> : null}
     </box>
   );
 }

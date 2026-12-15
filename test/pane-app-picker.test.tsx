@@ -71,17 +71,10 @@ test("the shell App picker hands an App without Gills to its admitted full UI", 
   );
   try {
     await waitForFrame(setup, (frame) => frame.includes("Ask anything"));
-    const open = host.active().palette.find((row) => row.title === "Open pane");
-    if (open === undefined) throw new Error("Open pane command missing");
+    const open = commands.snapshot().slash.find((row) => row.alias === "apps");
+    if (open === undefined) throw new Error("/apps command missing");
     await act(async () => {
       await host.execute(open.command, { origin: "programmatic" });
-    });
-    await waitForFrame(setup, (frame) => frame.includes("Open pane"));
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressArrow("down");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
     });
     await waitForFrame(setup, (frame) => frame.includes("Full UI App"));
     await pressDecodedKey(setup, () => {
@@ -93,13 +86,6 @@ test("the shell App picker hands an App without Gills to its admitted full UI", 
     pending = Promise.withResolvers<AppDirectory>();
     await act(async () => {
       await host.execute(open.command, { origin: "programmatic" });
-    });
-    await waitForFrame(setup, (frame) => frame.includes("Open pane"));
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressArrow("down");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
     });
     await waitForFrame(setup, () => reads === 2);
     const keys = host
@@ -159,7 +145,7 @@ test("Open pane lists the launchers registered kinds declare", async () => {
     await waitForFrame(setup, (frame) => frame.includes("Open pane"));
     const frame = setup.captureCharFrame();
     expect(frame).toContain("Local terminal");
-    expect(frame).not.toContain("Apps");
+    expect(frame).not.toMatch(/^\s*\d+\s+[▶ ]\s*Apps\b/mu);
   } finally {
     await destroyTestRenderer(setup);
     host.dispose();

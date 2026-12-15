@@ -105,19 +105,14 @@ for (const [width, height] of [
       const hints = await waitForFrame(setup, (frame) =>
         frame.includes("All commands"),
       );
-      const paneBindings = [
-        ["Open pane", "o"],
-        ["Close pane", "x"],
-        ["Zoom pane", "z"],
-        ["Focus left", "h"],
-        ["Focus right", "l"],
-        ["Move pane left", "{"],
-        ["Move pane right", "}"],
-        ["All commands", ":"],
-      ] as const;
+      expect(hints).toContain("o Open pane");
+      expect(hints).toContain("x Close pane");
+      expect(hints).toContain("Ctrl K All commands");
+      expect(hints).not.toContain("<leader>");
       expect(hints).not.toContain("↑↓ choose");
-      for (const [title, key] of paneBindings)
-        expect(hints).toContain(`${key} ${title}`);
+      expect(
+        hints.split("\n").filter((line) => line.includes("All commands")),
+      ).toHaveLength(1);
 
       await pressDecodedKey(setup, () => {
         setup.mockInput.pressEscape();
@@ -202,6 +197,10 @@ for (const [width, height] of [
         await waitForFrame(setup, (frame) => frame.includes("Ask anything"));
       }
       await act(async () => setup.mockInput.typeText("/help"));
+      await pressDecodedKey(setup, () => {
+        setup.mockInput.pressEnter();
+      });
+      await waitForFrame(setup, (frame) => frame.includes("First steps"));
       await pressDecodedKey(setup, () => {
         setup.mockInput.pressEnter();
       });

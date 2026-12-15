@@ -340,3 +340,63 @@ test("inline Picker rows (slash completion) cut wide glyphs by terminal cells", 
     });
   }
 });
+
+for (const width of [80, 120]) {
+  test(`choice details start together and wrap whole words at ${String(width)} columns`, async () => {
+    function Themed() {
+      const { colors } = useTerminalTheme("mocha");
+      return (
+        <box width={64}>
+          <Picker
+            choices={[
+              {
+                name: "Open pane",
+                description:
+                  "Ctrl K o · Choose a terminal, program, conversation or App.",
+              },
+              {
+                name: "Show service status",
+                description: "Ctrl+B · Available only during service recovery.",
+              },
+              {
+                name: "Zoom pane",
+                description:
+                  "Ctrl K z, Alt+Enter · Alt+Enter inserts a newline in the composer; Ctrl K z zooms from there.",
+              },
+            ]}
+            onSelect={() => undefined}
+            onCancel={() => undefined}
+            colors={colors}
+          />
+        </box>
+      );
+    }
+    const setup = await testRender(<Themed />, { width, height: 40 });
+    try {
+      const frame = await waitForFrame(setup, (value) =>
+        value.includes("Ctrl+B"),
+      );
+      const lines = frame.split("\n");
+      const open = lines.find((line) => line.includes("Ctrl K o"));
+      const status = lines.find((line) => line.includes("Ctrl+B"));
+      expect(open).toBeDefined();
+      expect(status).toBeDefined();
+      expect(open?.indexOf("Ctrl K o")).toBe(status?.indexOf("Ctrl+B"));
+      await pressDecodedKey(setup, () => {
+        setup.mockInput.pressArrow("down");
+      });
+      await pressDecodedKey(setup, () => {
+        setup.mockInput.pressArrow("down");
+      });
+      const zoom = await waitForFrame(setup, (value) =>
+        value.includes("composer"),
+      );
+      expect(zoom).toContain("composer");
+      expect(zoom).toContain("zooms from there.");
+    } finally {
+      act(() => {
+        setup.renderer.destroy();
+      });
+    }
+  });
+}

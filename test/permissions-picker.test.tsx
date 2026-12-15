@@ -402,3 +402,20 @@ test("a compact terminal keeps the Full access warning and safe choice; Escape w
   expect(removed).toEqual([]);
   expect((await source.read()).mode).toBe("workspace");
 });
+
+test("permission descriptions share a column and the empty rules section precedes key hints", async () => {
+  const { setup, open } = await renderPermissions("workspace", []);
+  act(() => {
+    setup.resize(80, 24);
+  });
+  const frame = await open();
+  const lines = frame.split("\n");
+  const read = lines.find((line) => line.includes("Read files;"));
+  const work = lines.find((line) => line.includes("Work in the Agent"));
+  expect(read).toBeDefined();
+  expect(work).toBeDefined();
+  expect(read?.indexOf("Read files;")).toBe(work?.indexOf("Work in the Agent"));
+  expect(
+    lines.findIndex((line) => line.includes("No Always-allow rules")),
+  ).toBeLessThan(lines.findIndex((line) => line.includes("Enter select")));
+});

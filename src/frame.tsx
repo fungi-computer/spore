@@ -145,7 +145,7 @@ function describe(props: TuiFrameProps): PaneSessionContext {
     themeName: props.initialTheme,
     saveTheme: props.onThemeConfirm,
     themeError: props.themeError,
-    initialError: props.initialCommandError,
+    initialErrors: props.initialCommandErrors,
     initialNotice: props.initialCommandNotice,
     resume: props.onResume,
     create: props.onNew,
@@ -346,7 +346,7 @@ function WorkspaceHost({
    * installed-program launchers come from the registry; conversations and
    * Apps are host flows.
    */
-  const openPane = async (direction?: PaneOpenDirection) => {
+  const openPane = async (direction?: PaneOpenDirection, onlyApps = false) => {
     const placement: PaneOpenPlacement | undefined =
       direction === undefined
         ? undefined
@@ -357,6 +357,7 @@ function WorkspaceHost({
           };
     pickerRequest.current?.abort();
     const controller = new AbortController();
+    const cancelled = () => controller.signal.aborted;
     pickerRequest.current = controller;
     const conversationOptions = [
       ...(initial.openConversation === undefined
@@ -396,11 +397,15 @@ function WorkspaceHost({
     const apps = initial.apps;
     // Only choices that can work now: signed out, Apps is not offered.
     if (apps === undefined || !(await apps.signedIn(controller.signal))) {
-      if (controller.signal.aborted) return;
+      if (cancelled()) return;
+      if (onlyApps)
+        throw new Error(
+          "Sign in to Fungi with /login to open your Team’s Apps. Try local Apps with fungi oyster try.",
+        );
       showChoices("Open pane", [...conversationOptions, ...launcherOptions]);
       return;
     }
-    if (controller.signal.aborted) return;
+    if (cancelled()) return;
     const options = [
       ...conversationOptions,
       ...launcherOptions,
@@ -409,7 +414,7 @@ function WorkspaceHost({
         description: "Open an App pane or hand off to its App",
         open: async (handle: ReturnType<DialogController["show"]>) => {
           const directory = await apps.read(controller.signal);
-          if (controller.signal.aborted || !handle.isCurrent()) return;
+          if (cancelled() || !handle.isCurrent()) return;
           const choices = directory.apps.flatMap((app) =>
             app.gills.length === 0
               ? [
@@ -477,7 +482,7 @@ function WorkspaceHost({
             const selected = choices[index];
             if (selected === undefined) return;
             void selected.open(handle).catch((cause: unknown) => {
-              if (controller.signal.aborted) return { kind: "retired", cause };
+              if (cancelled()) return { kind: "retired", cause };
               handle.dismiss();
               reportFailure("pane-picker-open", cause);
               registry?.toast({
@@ -494,7 +499,22 @@ function WorkspaceHost({
         />
       ));
     }
-    showChoices("Open pane", options);
+    if (onlyApps) {
+      const choice = options.at(-1);
+      if (choice === undefined) return;
+      const handle = dialog.show(() => (
+        <text fg={presentation.colors.foreground} attributes={2}>
+          Loading Apps…
+        </text>
+      ));
+      try {
+        await choice.open(handle);
+      } catch (cause) {
+        if (cancelled() || !handle.isCurrent()) return;
+        handle.dismiss();
+        throw cause;
+      }
+    } else showChoices("Open pane", options);
   };
   return (
     <ToolSigilContext.Provider value={initial.toolSigils}>
@@ -509,6 +529,7 @@ function WorkspaceHost({
           onRegistry={onRegistry}
           dialog={dialog}
           openPane={openPane}
+          openApps={() => openPane(undefined, true)}
         />
       </CopySurface>
     </ToolSigilContext.Provider>

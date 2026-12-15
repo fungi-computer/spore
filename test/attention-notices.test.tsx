@@ -9,13 +9,14 @@ import { localAccountOwner } from "@fungi.computer/truffle/login";
 import { TuiFrame } from "../src/frame.js";
 import {
   modelAccessQuery,
+  effectiveModelQuery,
   type TuiModelSource,
 } from "../src/button/model-query.js";
 import { createTuiFixture } from "./fixture.js";
 import { configuredModelAccess } from "./model-access-fixture.js";
 import { waitForFrame } from "./native-readiness.js";
 
-test("the sign-in attention item disappears when account access is restored", async () => {
+test("the empty conversation has one sign-in hint and clears it when credentials are restored", async () => {
   const fixture = createTuiFixture();
   const commands = createWhistle();
   const query = createQueryClient();
@@ -49,7 +50,7 @@ test("the sign-in attention item disappears when account access is restored", as
         providerName: "Fungi",
         modelId: "fixture",
         modelName: "Fixture",
-        credential: { kind: "missing", source: "Sign in to Fungi" },
+        credential: { kind: signedIn ? "api_key" : "missing", source: "Fungi" },
         label: "Shiitake · Fixture · Fungi",
       }),
     modelPreference: {
@@ -70,12 +71,18 @@ test("the sign-in attention item disappears when account access is restored", as
   );
   try {
     await waitForFrame(setup, (frame) =>
-      frame.includes("Use your own ChatGPT subscription"),
+      frame.includes("Sign in to start: type /login"),
+    );
+    expect(setup.captureCharFrame()).not.toContain(
+      "Use your own ChatGPT subscription",
     );
     signedIn = true;
     await act(async () => {
       await query.invalidateQueries({
         queryKey: modelAccessQuery(source, "fungi").queryKey,
+      });
+      await query.invalidateQueries({
+        queryKey: effectiveModelQuery(source).queryKey,
       });
     });
     // Wait for account observation, then inspect the frame without relying on a timeout to hide the item.
@@ -84,7 +91,7 @@ test("the sign-in attention item disappears when account access is restored", as
     ).not.toEqual([]);
     await waitForFrame(
       setup,
-      (frame) => !frame.includes("Use your own ChatGPT subscription"),
+      (frame) => !frame.includes("Sign in to start: type /login"),
     );
     expect(setup.captureCharFrame()).not.toContain(
       "Use your own ChatGPT subscription",

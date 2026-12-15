@@ -77,12 +77,10 @@ for (const theme of ["latte", "mocha"] as const) {
         const frame = await waitForFrame(setup, (value) =>
           value.includes("Not signed in"),
         );
-        expect(frame).toContain("fungi · Your ideas, growing.");
-        expect(frame).not.toContain(",d8888b");
         expect(frame).toContain("None yet");
         expect(frame).toContain("Conversation 01");
         expect(frame).toContain("Enter open");
-        expect(frame).toContain("n new session");
+        expect(frame).toContain("Type new message");
         expect(frame).toContain("Esc quit");
         expect(frame).not.toContain("/hidden/store");
         for (let remaining = sessions.length; remaining > 0; remaining -= 1)
@@ -101,7 +99,7 @@ for (const theme of ["latte", "mocha"] as const) {
         await pressDecodedKey(setup, () => {
           setup.mockInput.pressKey("n");
         });
-        expect(picked.pop()).toEqual({ kind: "new" });
+        expect(picked.pop()).toEqual({ kind: "new", draft: "n" });
         await pressDecodedKey(setup, () => {
           setup.mockInput.pressEscape();
         });
@@ -337,3 +335,228 @@ test("landing archives the highlighted Agent with a, and shows why a refused arc
     });
   }
 });
+
+test("landing keeps a typed first character when opening a conversation", async () => {
+  const picked: (LandingChoice | undefined)[] = [];
+  const setup = await testRender(
+    <ThemedLanding
+      theme="mocha"
+      sessions={sessions}
+      folder="/project"
+      loadSummary={() =>
+        Promise.resolve({ account: undefined, model: undefined })
+      }
+      choose={(choice) => {
+        picked.push(choice);
+      }}
+    />,
+    { width: 120, height: 40 },
+  );
+  try {
+    await waitForFrame(setup, (frame) =>
+      frame.includes("Recent conversations"),
+    );
+    expect(setup.captureCharFrame()).toContain("fungi · Your ideas, growing.");
+    await pressDecodedKey(setup, () => {
+      setup.mockInput.pressKey("h");
+    });
+    expect(picked.pop()).toEqual({ kind: "new", draft: "h" });
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
+test("pasting on the landing opens a conversation with the complete paste", async () => {
+  const picked: (LandingChoice | undefined)[] = [];
+  const setup = await testRender(
+    <ThemedLanding
+      theme="mocha"
+      sessions={sessions}
+      folder="/project"
+      loadSummary={() =>
+        Promise.resolve({ account: undefined, model: undefined })
+      }
+      choose={(choice) => {
+        picked.push(choice);
+      }}
+    />,
+    { width: 80, height: 24 },
+  );
+  try {
+    await waitForFrame(setup, (frame) =>
+      frame.includes("Recent conversations"),
+    );
+    await act(async () => {
+      await setup.mockInput.pasteBracketedText("A whole pasted message");
+    });
+    expect(picked.pop()).toEqual({
+      kind: "new",
+      draft: "A whole pasted message",
+    });
+  } finally {
+    setup.renderer.destroy();
+  }
+});
+
+test("landing keeps its numbered session shortcuts", async () => {
+  const picked: (LandingChoice | undefined)[] = [];
+  const setup = await testRender(
+    <ThemedLanding
+      theme="mocha"
+      sessions={sessions}
+      folder="/project"
+      loadSummary={() =>
+        Promise.resolve({ account: undefined, model: undefined })
+      }
+      choose={(choice) => {
+        picked.push(choice);
+      }}
+    />,
+    { width: 80, height: 24 },
+  );
+  try {
+    await waitForFrame(setup, (frame) =>
+      frame.includes("Recent conversations"),
+    );
+    await pressDecodedKey(setup, () => {
+      setup.mockInput.pressKey("2");
+    });
+    expect(picked.pop()).toEqual({ kind: "resume", index: 0 });
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("a refused saved key is one toast; dismissing it keeps the landing rows and selection", async () => {
+  const picked: (LandingChoice | undefined)[] = [];
+  const message = "OpenAI rejected this API key (HTTP 401).";
+  const setup = await testRender(
+    <ThemedLanding
+      theme="mocha"
+      sessions={[]}
+      folder="/project"
+      loadSummary={() =>
+        Promise.resolve({
+          account: undefined,
+          model: undefined,
+          issue: message,
+        })
+      }
+      choose={(choice) => picked.push(choice)}
+    />,
+    { width: 120, height: 36, exitOnCtrlC: false },
+  );
+  try {
+    const before = await waitForFrame(setup, (frame) =>
+      frame.includes("rejected this API key"),
+    );
+    expect(before).toContain("Not signed in");
+    expect(before.match(/rejected this API key/g)).toHaveLength(1);
+    const accountRow = before
+      .split("\n")
+      .findIndex((line) => line.includes("Account"));
+    await pressDecodedKey(setup, () => {
+      setup.mockInput.pressEscape();
+    });
+    const after = await waitForFrame(
+      setup,
+      (frame) => !frame.includes("rejected this API key"),
+    );
+    expect(
+      after.split("\n").findIndex((line) => line.includes("Account")),
+    ).toBe(accountRow);
+    expect(after).toContain("+ New session");
+    expect(picked).toEqual([]);
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+for (const theme of ["latte", "mocha"] as const)
+  for (const { width, height } of [
+    { width: 80, height: 24 },
+    { width: 120, height: 40 },
+  ])
+    for (const kind of ["sessions", "agents"] as const)
+      test(`landing distinguishes same-day activity for ${kind} in ${theme} at ${String(width)}x${String(height)}`, async () => {
+        const updates = [
+          new Date(2026, 11, 14, 9, 5),
+          new Date(2026, 11, 14, 10, 35),
+        ];
+        expect(updates[0]?.toLocaleDateString()).toBe(
+          updates[1]?.toLocaleDateString(),
+        );
+        const choices = updates.map((updatedAt, index) => ({
+          databasePath: "/hidden/store.sqlite",
+          sessionId: `recency-${String(index)}`,
+          title: "Untitled",
+          createdAt: 1,
+          updatedAt: updatedAt.getTime(),
+          resume: () =>
+            Promise.reject(new Error("Rendering must not open a Session")),
+        }));
+        const agents = updates.map((updatedAt, index) => ({
+          agentId: `recency-agent-${String(index)}`,
+          name: index === 0 ? "Earlier" : "Later",
+          databasePath: "/hidden/store.sqlite",
+          sessionCount: 1,
+          updatedAt: updatedAt.getTime(),
+        }));
+        const setup = await testRender(
+          <ThemedLanding
+            theme={theme}
+            sessions={kind === "sessions" ? choices : []}
+            agents={kind === "agents" ? agents : undefined}
+            folder="/project"
+            loadSummary={() =>
+              Promise.resolve({ account: undefined, model: undefined })
+            }
+            choose={() => undefined}
+          />,
+          { width, height, exitOnCtrlC: false },
+        );
+        try {
+          const frame = await waitForFrame(
+            setup,
+            (value) =>
+              value.includes("Not signed in") &&
+              value.includes(
+                kind === "sessions"
+                  ? "Recent conversations"
+                  : "Agents in this folder",
+              ),
+          );
+          await captureFrame(
+            setup,
+            process.env.TUI_FTUX_CAPTURE_DIR,
+            `landing-recency-${kind}-${theme}-${String(width)}x${String(height)}`,
+          );
+          const rows = frame
+            .split("\n")
+            .filter((row) =>
+              kind === "sessions"
+                ? row.includes("Untitled")
+                : row.includes("Earlier") || row.includes("Later"),
+            );
+          expect(rows).toHaveLength(2);
+          const descriptions = rows.map((row) => {
+            const label =
+              kind === "sessions"
+                ? "Untitled"
+                : row.includes("Earlier")
+                  ? "Earlier"
+                  : "Later";
+            return row.slice(row.indexOf(label) + label.length).trim();
+          });
+          expect(descriptions.every((value) => value.length > 0)).toBe(true);
+          expect(descriptions[0]).not.toBe(descriptions[1]);
+        } finally {
+          act(() => {
+            setup.renderer.destroy();
+          });
+        }
+      });

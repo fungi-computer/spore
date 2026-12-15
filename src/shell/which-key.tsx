@@ -7,6 +7,8 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import type { AppSurfaceCommandHost } from "@fungi.computer/nacre/command-host";
+import { useTerminalDimensions } from "@opentui/react";
+import { fitHints } from "../button/hint-row.js";
 import { useHostColors } from "../button/dialog-surface.js";
 import { displayText } from "./display-text.js";
 
@@ -17,6 +19,7 @@ export const KeyHintsContext = createContext<ReactNode>(null);
 export function WhichKeyStrip({
   host,
 }: Readonly<{ host: AppSurfaceCommandHost }>) {
+  const { width } = useTerminalDimensions();
   const pending = usePendingSequence();
   const keys = useActiveKeys();
   const snapshot = useSyncExternalStore(host.subscribe, host.active);
@@ -41,26 +44,39 @@ export function WhichKeyStrip({
       (row) => row.commandId === key.command,
     );
     return {
-      key: key.display,
+      key: key.display.replaceAll("<leader>", "Ctrl K"),
       title: command?.title ?? (key.continues ? "…" : ""),
     };
   });
+  const unique = [...new Map(rows.map((row) => [row.title, row])).values()];
+  const hints = fitHints(
+    unique.map((row, index) => ({
+      keys: row.key,
+      label: displayText(row.title),
+      priority: row.title === "All commands" ? 0 : index + 1,
+    })),
+    width - 2,
+  );
   return (
     <box
       position="absolute"
       bottom={0}
-      left={0}
-      width="100%"
-      flexDirection="row"
-      flexWrap="wrap"
+      left={1}
+      right={1}
+      height={1}
       backgroundColor={colors.background}
       zIndex={50}
     >
-      {rows.map((row) => (
-        <text key={row.key} fg={colors.foreground}>
-          {`${row.key} ${displayText(row.title)}  `}
-        </text>
-      ))}
+      <text fg={colors.foreground} wrapMode="none">
+        {hints.map((hint, index) => (
+          <span key={hint.keys}>
+            <span fg={colors.accent} attributes={1}>
+              {hint.keys}
+            </span>
+            {` ${hint.label}${index === hints.length - 1 ? "" : " · "}`}
+          </span>
+        ))}
+      </text>
     </box>
   );
 }

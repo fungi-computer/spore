@@ -232,7 +232,7 @@ for (const [width, height] of [
       expect(readableFooter).toBe(true);
       expect(recoveryText).toContain("The service stopped");
       expect(recoveryText).toContain(
-        "Run `fungi resume` in another terminal. This conversation keeps trying and keeps your draft.",
+        "Trying to reconnect. Your draft stays here.",
       );
     } finally {
       await act(async () => {

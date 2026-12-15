@@ -118,7 +118,6 @@ test("landing creates one Session in the newest existing store", async () => {
 });
 test("landing in an empty project connects once without creating a second Session", async () => {
   assert.deepEqual(await launch({ choice: { kind: "new" }, empty: true }), [
-    "landing",
     "connect",
     "destroy",
   ]);

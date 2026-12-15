@@ -173,8 +173,8 @@ exports[`skills-list at 80 columns 1`] = `
         Skills (2)
         2 skills were not loaded. Details shows why.
 
-        1 ▶ botanical-retention                    Retain Botanical code
-        2   herdr                                       Coordinate teams
+        1 ▶ botanical-retention  Retain Botanical code
+        2   herdr  Coordinate teams
 
         ↑↓ choose · Enter select · d details · Esc close · 1–9 pick"
 `;
@@ -192,8 +192,8 @@ exports[`Archive and Remove extension, as the real commands ask, at 80 columns 1
         Archive which Agent?
         Its conversations and files stay.
 
-        1 ▶ broody-seeker                               12 conversations
-        2   fixer                                         1 conversation
+        1 ▶ broody-seeker  12 conversations
+        2   fixer  1 conversation
 
         ↑↓ choose · Enter select · Esc close · 1–9 pick"
 `;
@@ -232,7 +232,7 @@ exports[`Archive and Remove extension, as the real commands ask, at 80 columns 3
 
         1 ▶ List installed extensions
         2   Add an extension
-                      Install trusted code from Git, npm or a local path
+            Install trusted code from Git, npm or a local path
         3   Remove an extension
         4   Enable an extension or its skills
         5   Disable an extension or its skills
@@ -388,8 +388,7 @@ exports[`Service recovery overlay at 80 columns 2`] = `
 
 
         The service stopped
-        Run \`fungi resume\` in another terminal. This conversation keeps
-        trying and keeps your draft.
+        Trying to reconnect. Your draft stays here.
 
         Error  connect ECONNREFUSED 127.0.0.1:4317"
 `;
@@ -655,8 +654,8 @@ exports[`skills-list at 120 columns 1`] = `
                             Skills (2)
                             2 skills were not loaded. Details shows why.
 
-                            1 ▶ botanical-retention                    Retain Botanical code
-                            2   herdr                                       Coordinate teams
+                            1 ▶ botanical-retention  Retain Botanical code
+                            2   herdr  Coordinate teams
 
                             ↑↓ choose · Enter select · d details · Esc close · 1–9 pick"
 `;
@@ -682,8 +681,8 @@ exports[`Archive and Remove extension, as the real commands ask, at 120 columns 
                             Archive which Agent?
                             Its conversations and files stay.
 
-                            1 ▶ broody-seeker                               12 conversations
-                            2   fixer                                         1 conversation
+                            1 ▶ broody-seeker  12 conversations
+                            2   fixer  1 conversation
 
                             ↑↓ choose · Enter select · Esc close · 1–9 pick"
 `;
@@ -738,7 +737,7 @@ exports[`Archive and Remove extension, as the real commands ask, at 120 columns 
 
                             1 ▶ List installed extensions
                             2   Add an extension
-                                          Install trusted code from Git, npm or a local path
+                                Install trusted code from Git, npm or a local path
                             3   Remove an extension
                             4   Enable an extension or its skills
                             5   Disable an extension or its skills
@@ -958,8 +957,7 @@ exports[`Service recovery overlay at 120 columns 2`] = `
 
 
                             The service stopped
-                            Run \`fungi resume\` in another terminal. This conversation keeps
-                            trying and keeps your draft.
+                            Trying to reconnect. Your draft stays here.
 
                             Error  connect ECONNREFUSED 127.0.0.1:4317"
 `;

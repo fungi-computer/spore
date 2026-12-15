@@ -76,6 +76,7 @@ test("slash native hint fitting rejects hostile terminal text", async () => {
   try {
     await act(async () => setup.renderOnce());
     expect(setup.captureCharFrame()).toContain("safe end");
+    expect(setup.captureCharFrame()).toContain("▌ value");
     expect(setup.captureCharFrame()).not.toMatch(
       /[^\P{Cc}\n\t]|[\u202a-\u202e\u2066-\u2069]/u,
     );

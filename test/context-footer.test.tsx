@@ -67,11 +67,15 @@ for (const width of [80, 160]) {
           await new Promise((resolve) => setTimeout(resolve, 10));
           await setup.renderOnce();
         });
-        if (footerRow(setup.captureCharFrame(), "idle")?.includes(`· ${text}`))
+        if (
+          footerRow(setup.captureCharFrame(), "idle")?.includes(
+            `· ${text} tokens`,
+          )
+        )
           break;
       }
       expect(footerRow(setup.captureCharFrame(), "idle")).toContain(
-        `· ${text}`,
+        `· ${text} tokens`,
       );
       await captureFrame(
         setup,

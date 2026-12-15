@@ -365,6 +365,28 @@ test("attention overflow is visibly distinguished from the individually retained
   }
 });
 
+test("opening persistent details cancels the attention toast's old timer", () => {
+  const store = createToastStore();
+  try {
+    store.show({
+      key: "reply",
+      variant: "error",
+      message: "Reply failed",
+      duration: 100,
+    });
+    store.show({
+      key: "reply",
+      variant: "error",
+      message: "Details",
+      duration: "until-dismissed",
+    });
+    jest.advanceTimersByTime(10_000);
+    expect(store.snapshot().current?.message).toBe("Details");
+  } finally {
+    store.dispose();
+  }
+});
+
 test("releasing queued view attention preserves the current toast", () => {
   const store = createToastStore();
   try {

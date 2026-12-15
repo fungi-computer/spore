@@ -125,6 +125,8 @@ test("the footer stops saying a child is working once the service is lost, and s
     const lostFrame = setup.captureCharFrame();
     expect(lostFrame).not.toContain("working");
     expect(lostFrame).not.toContain("sub-agent");
+    expect(lostFrame).not.toContain("Session stream is unavailable");
+    expect(lostFrame).not.toContain("● failed");
 
     // A restarted service answers; the fresh snapshot restores the row.
     serviceBack = true;

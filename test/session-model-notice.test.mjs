@@ -16,7 +16,7 @@ import { noOpClientExtensions } from "./client-extension-fixture.mjs";
 import { waitForFrame } from "./native-readiness.js";
 import { captureFrame } from "./frame-capture.ts";
 
-const noticeText = "Use your own ChatGPT subscription: /login in a Session";
+const noticeText = "Sign in to start: type /login";
 assert.ok(!fungiModelLoginNotice.includes("--provider anthropic"));
 assert.ok(
   fungiModelLoginNotice.includes(

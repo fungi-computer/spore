@@ -90,9 +90,10 @@ test("a retried /new after a transport failure admits one Session", async () => 
     });
     await waitForFrame(setup, (frame) => frame.includes("Pane mount failed"));
     expect(setup.captureCharFrame()).toContain("Previous conversation");
-    // The failed command stays in the composer; Enter retries the same intent.
-    expect(setup.captureCharFrame()).toContain("› /new");
-    act(() => {
+    // Handled slash input is consumed; re-entering the same request retries its retained intent.
+    expect(setup.captureCharFrame()).not.toContain("› /new");
+    await act(async () => {
+      await setup.mockInput.typeText("/new");
       setup.mockInput.pressEnter();
     });
     await waitForFrame(

@@ -275,7 +275,7 @@ test("a loss that outlasts the delay shows the overlay, and a successful rebind 
   }
 });
 
-test("a service that stays away is named plainly with the command to run", async () => {
+test("a service that stays away gives plain recovery guidance", async () => {
   const { setup, settle, lose } = await mount(
     () => Promise.resolve({ kind: "unavailable", alive: false }),
     () => Promise.resolve({ kind: "reconnected" }),
@@ -287,7 +287,8 @@ test("a service that stays away is named plainly with the command to run", async
     await settle(1);
     const frame = setup.captureCharFrame();
     expect(frame).toContain("The service stopped");
-    expect(frame).toContain("fungi resume");
+    expect(frame).toContain("Trying to reconnect. Your draft stays here.");
+    expect(frame).not.toContain("`");
     expect(frame).not.toContain("Reconnecting to the service");
     await record("4-service-down-30s.txt", frame);
   } finally {
@@ -308,7 +309,7 @@ test("a stalled watch with a living service reports busy, not stopped", async ()
     const frame = setup.captureCharFrame();
     expect(frame).toContain("The service is busy (no reply for 40s)");
     expect(frame).toContain("Your conversation will resume");
-    expect(frame).not.toContain("fungi resume");
+    expect(frame).not.toContain("Your draft stays here");
   } finally {
     act(() => {
       setup.renderer.destroy();
@@ -362,7 +363,7 @@ for (const name of ["LocalServiceUpdated", "LocalServiceIncompatible"]) {
         expect(attempts).toBe(1);
         const frame = setup.captureCharFrame();
         expect(frame).toContain(message);
-        expect(frame).not.toContain("fungi resume");
+        expect(frame).not.toContain("Your draft stays here");
         expect(frame).not.toContain("Reconnecting to the service");
         expect(frame).not.toContain("not answering");
         await record(`5-${name}.txt`, frame);
@@ -521,7 +522,7 @@ test("real controller opening retains outage recovery until a fresh snapshot", a
     await timer.advance(30_000);
     await flush();
     expect(signals).toHaveLength(0);
-    expect(setup.captureCharFrame()).not.toContain("fungi resume");
+    expect(setup.captureCharFrame()).not.toContain("Your draft stays here");
     const first = watch();
     opens[0]?.resolve(first.value);
     await observe("live");
@@ -559,7 +560,9 @@ test("real controller opening retains outage recovery until a fresh snapshot", a
     expect(setup.captureCharFrame()).toContain("The service is busy");
     const isLive = () => {
       const frame = setup.captureCharFrame();
-      return frame.startsWith("live") && !frame.includes("fungi resume");
+      return (
+        frame.startsWith("live") && !frame.includes("Your draft stays here")
+      );
     };
     for (let turn = 0; turn < 100 && !isLive(); turn += 1) {
       if (answered < opens.length) {
@@ -573,7 +576,7 @@ test("real controller opening retains outage recovery until a fresh snapshot", a
     }
     await waitForFrame(setup, (frame) => frame.startsWith("live"));
     expect(setup.captureCharFrame()).toContain("live");
-    expect(setup.captureCharFrame()).not.toContain("fungi resume");
+    expect(setup.captureCharFrame()).not.toContain("Your draft stays here");
     expect(signals.every((signal) => signal.aborted)).toBe(true);
     const attempts = signals.length;
     await timer.advance(60_000);
@@ -588,3 +591,37 @@ test("real controller opening retains outage recovery until a fresh snapshot", a
   // Every watch the test answered was closed, whichever way the reopens raced.
   expect(closes).toBe(answered);
 }, 20_000);
+
+test("a service returning after 35 seconds is retried within the existing maximum backoff", async () => {
+  let serviceBack = false;
+  let reconnects = 0;
+  const { setup, settle, lose, heal } = await mount(
+    () =>
+      Promise.resolve(
+        serviceBack
+          ? { kind: "rebound" }
+          : { kind: "unavailable", alive: false },
+      ),
+    () => {
+      reconnects++;
+      return Promise.resolve({ kind: "reconnected" });
+    },
+  );
+  try {
+    await lose();
+    await settle(35_000);
+    expect(setup.captureCharFrame()).toContain("The service stopped");
+    expect(reconnects).toBe(0);
+    serviceBack = true;
+    await settle(30_000);
+    expect(reconnects).toBe(1);
+    await heal();
+    await waitForFrame(setup, (frame) => frame.includes("connected"));
+    expect(setup.captureCharFrame()).toContain("connected");
+    expect(setup.captureCharFrame()).not.toContain("The service stopped");
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});

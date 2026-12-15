@@ -252,7 +252,7 @@ export function ServiceRecoveryOverlay({
                 : `The service is busy (no reply for ${String(view.seconds)}s)`,
             summary:
               view.alive === false
-                ? "Run `fungi resume` in another terminal. This conversation keeps trying and keeps your draft."
+                ? "Trying to reconnect. Your draft stays here."
                 : "Your conversation will resume; your draft is kept.",
             facts:
               view.lastError === undefined

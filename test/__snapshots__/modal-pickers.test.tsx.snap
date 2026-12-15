@@ -71,11 +71,11 @@ exports[`login-provider picker at 80 columns 1`] = `
         Use a subscription or an API key. You can add more later.
 
         SIGNED IN
-        1 ▶ OpenAI                                          Subscription
+        1 ▶ OpenAI  Subscription
 
         POPULAR
-        2   Anthropic                            Subscription or API key
-        3   Google                                               API key
+        2   Anthropic  Subscription or API key
+        3   Google  API key
 
         ↑↓ choose · Enter select · Esc close · 1–9 pick"
 `;
@@ -130,8 +130,8 @@ exports[`fork picker at 80 columns 1`] = `
         Fork from which message?
         Start a new conversation from your message.
 
-        1 ▶ Add a picker for the model and keep it marked          14:02
-        2   Why does the resume list drop today's sessions?    Yesterday
+        1 ▶ Add a picker for the model and keep it marked  14:02
+        2   Why does the resume list drop today's sessions?  Yesterday
         3   Fix the long label that wraps in the fork picker  2026-10-24
 
         ↑↓ choose · Enter select · Esc close · 1–9 pick"
@@ -278,11 +278,11 @@ exports[`login-provider picker at 120 columns 1`] = `
                             Use a subscription or an API key. You can add more later.
 
                             SIGNED IN
-                            1 ▶ OpenAI                                          Subscription
+                            1 ▶ OpenAI  Subscription
 
                             POPULAR
-                            2   Anthropic                            Subscription or API key
-                            3   Google                                               API key
+                            2   Anthropic  Subscription or API key
+                            3   Google  API key
 
                             ↑↓ choose · Enter select · Esc close · 1–9 pick"
 `;
@@ -361,8 +361,8 @@ exports[`fork picker at 120 columns 1`] = `
                             Fork from which message?
                             Start a new conversation from your message.
 
-                            1 ▶ Add a picker for the model and keep it marked          14:02
-                            2   Why does the resume list drop today's sessions?    Yesterday
+                            1 ▶ Add a picker for the model and keep it marked  14:02
+                            2   Why does the resume list drop today's sessions?  Yesterday
                             3   Fix the long label that wraps in the fork picker  2026-10-24
 
                             ↑↓ choose · Enter select · Esc close · 1–9 pick"

@@ -17,6 +17,13 @@ import {
 } from "./picker-rows.js";
 export type { TerminalChoice } from "./picker-rows.js";
 
+/** Numbered choice bindings, so a host can leave them to the picker. */
+export function isPickerShortcut(event: KeyEvent): boolean {
+  return (
+    !event.ctrl && !event.meta && !event.option && /^[1-9]$/u.test(event.name)
+  );
+}
+
 export type PickerProps = Readonly<{
   title?: string | undefined;
   choices: readonly TerminalChoice[];
@@ -32,6 +39,8 @@ export type PickerProps = Readonly<{
   visibleLimit?: number | undefined;
   rowLimit?: number | undefined;
   descriptionWrap?: boolean;
+  /** Fit long single-line descriptions with an ellipsis instead of hiding them. */
+  descriptionOverflow?: "hide" | "ellipsis";
   /** Reserve a fixed right-aligned description column for single-line rows. */
   descriptionWidth?: number;
   /** Live preview: the highlighted choice changed (not on mount). */
@@ -95,6 +104,7 @@ export function Picker({
   visibleLimit,
   rowLimit,
   descriptionWrap = true,
+  descriptionOverflow = "hide",
   descriptionWidth,
   searchable = false,
   showDescription = true,
@@ -223,12 +233,7 @@ export function Picker({
       if (!disabled) onCancel();
     } else if (disabled) {
       event.preventDefault();
-    } else if (
-      !event.ctrl &&
-      !event.meta &&
-      !event.option &&
-      /^[1-9]$/.test(event.name)
-    ) {
+    } else if (isPickerShortcut(event)) {
       event.preventDefault();
       activate(options[Number(event.name) - 1]);
     } else if (event.name === "up" || event.name === "down") {
@@ -438,10 +443,15 @@ export function Picker({
           const description =
             fixedDescription || descriptionWrap || fullDescription === undefined
               ? fullDescription
-              : Bun.stringWidth(fullDescription) <=
-                  contentWidth - descriptionColumn - 4
-                ? fullDescription
-                : undefined;
+              : descriptionOverflow === "ellipsis"
+                ? fitFooterCaption(
+                    fullDescription,
+                    Math.max(0, contentWidth - descriptionColumn - 6),
+                  )
+                : Bun.stringWidth(fullDescription) <=
+                    contentWidth - descriptionColumn - 4
+                  ? fullDescription
+                  : undefined;
           const beside =
             description !== undefined &&
             (!descriptionWrap ||
@@ -512,20 +522,16 @@ export function Picker({
                   <box
                     flexGrow={fixedDescription ? 0 : 1}
                     flexShrink={0}
-                    marginLeft={fixedDescription ? 2 : 0}
+                    marginLeft={fixedDescription || beside ? 2 : 0}
                     width={fixedDescription ? descriptionWidth : "auto"}
-                    alignItems={
-                      fixedDescription || descriptionWrap
-                        ? "flex-end"
-                        : "flex-start"
-                    }
+                    alignItems={fixedDescription ? "flex-end" : "flex-start"}
                   >
                     <text
                       fg={
                         active ? colors.selectionForeground : colors.foreground
                       }
                       attributes={active ? 0 : 2}
-                      wrapMode={descriptionWrap ? "char" : "none"}
+                      wrapMode={descriptionWrap ? "word" : "none"}
                     >
                       {row.kind === "choice" ? (
                         <MatchedText
@@ -616,6 +622,9 @@ export function PickerInline({
               onChoose(index);
             }}
           >
+            <text width={2} flexShrink={0} fg={colors.accent} wrapMode="none">
+              {active ? "▌ " : "  "}
+            </text>
             <text
               fg={active ? colors.selectionForeground : colors.accent}
               width={labelWidth}
@@ -630,7 +639,7 @@ export function PickerInline({
             >
               {fitFooterCaption(
                 terminalText(row.detail),
-                width - labelWidth - 2,
+                width - labelWidth - 4,
               )}
             </text>
           </box>

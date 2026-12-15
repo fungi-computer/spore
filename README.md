@@ -75,14 +75,21 @@ Use `-C <project>` to select another folder. Resume accepts a list number, full
 Session ID or unique ID prefix. `sessions show --last` reads bounded history.
 `sessions watch --last` follows live state through the Local service.
 
-Type `/` to discover commands. `/help` and `/keys` show available actions and
-bindings. Escape dismisses a visible toast first, then a dialog or suggestions.
-Otherwise, it withdraws a waiting prompt or cancels active work. `/cancel`
-requests that withdrawal or cancellation directly. Ctrl+C dismisses an open
-dialog first. With a waiting prompt, it exits the client and leaves the prompt
-queued. During active work, the first Ctrl+C requests cancellation. A second
-Ctrl+C exits even while cancellation is pending. Ctrl+C also exits an idle
-client. `/exit` closes the terminal client. `/reconnect` repairs history
+During first-run setup, Esc returns to the previous question. Ctrl+C exits with
+a retry instruction and saves no setup choice. Cancelled prompts never record
+the highlighted, unchosen answer.
+
+Type `/` to discover commands. `/help` explains first steps and keys; `/keys`
+shows bindings. `/doctor`, `/status` and `/board` open their CLI commands in
+terminal panes; `/apps` opens the App chooser. To try Apps locally, run
+`fungi oyster try` from your shell. Escape dismisses a visible toast first, then
+a dialog or suggestions. Otherwise, it withdraws a waiting prompt or cancels
+active work. `/cancel` requests that withdrawal or cancellation directly. Ctrl+C
+dismisses an open dialog first. With a waiting prompt, it exits the client and
+leaves the prompt queued. During active work, the first Ctrl+C requests
+cancellation. A second Ctrl+C exits even while cancellation is pending. In an
+idle client, the first Ctrl+C clears an unsent draft; with an empty composer it
+exits. `/exit` closes the terminal client. `/reconnect` repairs history
 observation, not execution. `/retry` resends the failed instruction. `/continue`
 asks for new continuation work. Check partial changes before either action.
 
@@ -98,8 +105,9 @@ resume" and retries with a bounded backoff. Each retry re-reads
 is found; it never starts a service itself. The Session reopens where it was:
 the draft stays and history is not duplicated. A loss that heals within a second
 shows nothing. After thirty seconds the overlay says the service is not
-answering and to run `fungi resume` in another terminal; the pane keeps retrying
-and resumes by itself once the service is back.
+answering and confirms that the pane keeps trying and retains the draft. It
+resumes by itself once the service is back; after a long outage, the next retry
+can take up to thirty seconds.
 
 Tool rows show the same sigils as Parakeet. The default `"sigils": "auto"`
 enables images only in kitty (`TERM=xterm-kitty` or `TERM_PROGRAM=kitty`),
@@ -117,10 +125,12 @@ with the rows and are omitted from copied text; duration and disclosure carets
 keep a fixed column.
 
 Terminal diagnostics go to `~/.fungi/logs/tui.jsonl`, never directly to the
-terminal frame. Client extension failures also appear as a notice in the frame.
-The log records timestamp, process ID, operation and error class with redacted
-causes, retaining at most 1 MiB plus one rotation (`tui.jsonl.1`). Failed
-display-code formatting keeps the original code readable.
+terminal frame. Command errors appear as dismissible toasts. A failed turn keeps
+one quiet cause and recovery hint in the thread, with a short toast to draw
+attention; dismissing the toast retains the cause. The log records timestamp,
+process ID, operation and error class with redacted causes, retaining at most 1
+MiB plus one rotation (`tui.jsonl.1`). Failed display-code formatting keeps the
+original code readable.
 
 ## ACP editors
 

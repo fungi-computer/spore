@@ -112,6 +112,16 @@ test("slash model saves update one mounted frame without duplicate commands", as
       await Promise.race([ready.promise, running]);
     });
     await act(async () => setup.renderOnce());
+    // The footer already has a model even when the Session inherits its default.
+    const { thinking } = await act(async () => ({
+      thinking: executeAlias(observedCommands, "thinking", { origin: "slash" }),
+    }));
+    await waitForFrame(setup, (frame) =>
+      frame.includes("Thinking level for Fixture model"),
+    );
+    await act(async () => setup.mockInput.pressEscape());
+    await act(async () => thinking);
+    assert.equal(preference, null);
     for (let attempt = 0; attempt < 2; attempt++) {
       await act(async () => setup.mockInput.pressKey("u", { ctrl: true }));
       await act(async () => setup.mockInput.typeText("/model"));
@@ -159,11 +169,16 @@ test("slash model saves update one mounted frame without duplicate commands", as
           origin: "slash",
         }),
       }));
-      await waitForFrame(setup, (frame) => frame.includes("Commands"));
+      await waitForFrame(setup, (frame) =>
+        frame.includes("Type a message to start."),
+      );
       await act(async () => setup.mockInput.pressKey("c", { ctrl: true }));
       await act(async () => help);
       await act(async () => setup.renderOnce());
-      assert.doesNotMatch(setup.captureCharFrame(), /Commands/u);
+      assert.doesNotMatch(
+        setup.captureCharFrame(),
+        /Type a message to start\./u,
+      );
       assert.equal(setup.renderer.isDestroyed, false);
       assert.equal(renders, 1);
     }

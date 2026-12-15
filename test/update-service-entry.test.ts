@@ -14,7 +14,7 @@ for (const refuse of [false, true]) {
           process.execPath,
           "--preload",
           join(import.meta.dir, "fixtures/update-service-manager.ts"),
-          join(import.meta.dir, "../src/cli.tsx"),
+          join(import.meta.dir, "../dist/cli.js"),
           "--internal-service-restart",
         ],
         {

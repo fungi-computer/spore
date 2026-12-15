@@ -274,7 +274,29 @@ export async function runSessionApplication(
       },
       renderLanding: (...args) => {
         terminal.inputHandoff?.pause();
-        dependencies.renderLanding(...args);
+        const [
+          landingRoot,
+          sessions,
+          folder,
+          choose,
+          landingTheme,
+          agents,
+          landingNotice,
+        ] = args;
+        dependencies.renderLanding(
+          landingRoot,
+          sessions,
+          folder,
+          (choice) => {
+            if (choice?.kind === "new") {
+              terminal.inputHandoff?.capture(choice.draft);
+            }
+            choose(choice);
+          },
+          landingTheme,
+          agents,
+          landingNotice,
+        );
       },
       root,
       theme: theme(),
@@ -471,10 +493,10 @@ export async function runSessionApplication(
       interactionStore: selection.interactionStore,
       clients,
       inputHandoff: terminal.inputHandoff,
-      initialCommandError:
-        [options.initialCommandError, ...extensionFailures]
-          .filter((message) => message !== undefined)
-          .join("\n") || undefined,
+      initialCommandErrors: [
+        options.initialCommandError,
+        ...extensionFailures,
+      ].filter((message) => message !== undefined),
       initialCommandNotice: notice,
       sessionTitle: async (signal) =>
         (
@@ -604,7 +626,7 @@ export async function runSessionApplication(
       themeName: settings.initialTheme,
       saveTheme: settings.onThemeConfirm,
       themeError: settings.themeError,
-      initialError: controls.initialCommandError,
+      initialErrors: controls.initialCommandErrors,
       initialNotice: controls.initialCommandNotice,
       resume: controls.onResume,
       create: controls.onNew,
