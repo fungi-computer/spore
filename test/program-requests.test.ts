@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import {
   mkdtemp,
   readdir,
+  rename,
   rm,
   stat,
   symlink,
@@ -62,8 +63,11 @@ test("a request that names anything else, or is not one, is dropped", async () =
     opened.push(target);
     return Promise.resolve();
   });
-  const send = (name: string, text: string) =>
-    writeFile(join(requests.directory, name), text);
+  const send = async (name: string, text: string) => {
+    const partial = join(requests.directory, `${name}.partial`);
+    await writeFile(partial, text);
+    await rename(partial, join(requests.directory, name));
+  };
   await send("a.json", "{not json");
   await send("b.json", JSON.stringify({ open: "terminal", command: "rm -rf" }));
   await send(
@@ -80,13 +84,9 @@ test("a request that names anything else, or is not one, is dropped", async () =
     "e.json",
     JSON.stringify({ open: "conversation", agentId: "", sessionId: "s" }),
   );
-  await send(
-    "f.json",
-    JSON.stringify({
-      open: "conversation",
-      agentId: "agent",
-      sessionId: "session",
-    }),
+  await requestConversation(
+    { FUNGI_PANE_REQUESTS: requests.directory },
+    { agentId: "agent", sessionId: "session" },
   );
   // Passes take files in directory order, not write order: the valid request
   // can open before a dropped one is removed. Every file is consumed, so wait
@@ -108,9 +108,9 @@ test("a link or a pipe in the folder is dropped without stalling later requests"
   });
   execFileSync("mkfifo", [join(requests.directory, "pipe.json")]);
   await symlink("/dev/zero", join(requests.directory, "link.json"));
-  await writeFile(
-    join(requests.directory, "real.json"),
-    JSON.stringify({ open: "conversation", agentId: "a", sessionId: "s" }),
+  await requestConversation(
+    { FUNGI_PANE_REQUESTS: requests.directory },
+    { agentId: "a", sessionId: "s" },
   );
   await until(() => opened.length === 1);
   expect(opened).toEqual([{ agentId: "a", sessionId: "s" }]);

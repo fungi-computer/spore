@@ -21,6 +21,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import assert from "node:assert/strict";
 import { setTimeout, clearTimeout } from "node:timers";
 import {
   session,
@@ -53,6 +54,8 @@ const repository = resolve(packageRoot, "../..");
 const pickerFooter = "↑↓ choose · Enter select";
 const composerPlaceholder = "Ask anything";
 const terminalPrompt = "smoke-terminal> ";
+// Compare words across renderer wrapping; screenshots retain physical rows.
+const normalizedText = (value) => value.replace(/\s+/gu, " ").trim();
 const keys = {
   leader: "\x0b",
   enter: "\r",
@@ -337,7 +340,8 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
   const erase = async (count) => {
     for (let index = 0; index < count; index += 1) await type(keys.backspace);
   };
-  const slashMenuShown = (text) => /\/help\s+Show commands/u.test(text);
+  const slashMenuShown = (text) =>
+    /\/help\s+Help and first steps/u.test(normalizedText(text));
   const assertSlashMenu = async () => {
     await type("/");
     const shown = await waitFor(slashMenuShown, 3_000);
@@ -403,6 +407,9 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
     "Local terminal",
     "New conversation",
     "Resume conversation",
+    "Doctor",
+    "Status",
+    "Board",
     ...(variant === "signed-in" ? ["Apps"] : []),
   ];
   const pickerOpen = (_text, lines) => {
@@ -422,14 +429,6 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
 
   try {
     const bootDeadline = Date.now() + 60_000;
-    await expect(
-      (text) =>
-        text.includes("No conversations in this folder yet") &&
-        text.includes("+ New session"),
-      "The new-project landing never rendered",
-      Math.max(0, bootDeadline - Date.now()),
-    );
-    await type("n");
     await expect(
       (text) => text.includes(composerPlaceholder),
       "The conversation composer never rendered",
@@ -586,6 +585,46 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
             );
           },
         );
+      } else if (["Doctor", "Status", "Board"].includes(name)) {
+        await step(
+          `(c) ${name}: runs the installed CLI in an owned pane`,
+          async () => {
+            await openChoice(name);
+            if (name === "Board") {
+              await expect(
+                (text) => text.includes("Nothing needs you"),
+                "Board did not render the project's work",
+                30000,
+              );
+              await leader("x");
+              await expect(
+                (text) =>
+                  text.includes(closeQuestion) ||
+                  !text.includes("Nothing needs you"),
+                "Closing Board neither closed its pane nor asked about running jobs",
+              );
+              if (screen.text().includes(closeQuestion))
+                await choose("Terminate and close");
+              await expect(
+                (text) => !text.includes("Nothing needs you"),
+                "Board remained open after accepting close",
+              );
+            } else {
+              await expect(
+                (text) => text.includes(`${name} exited (`),
+                `${name} never finished its CLI command`,
+                30000,
+              );
+              await leader("x");
+            }
+            await expect(
+              (text) =>
+                !text.includes(`${name} exited (`) &&
+                text.includes(composerPlaceholder),
+              `${name} pane did not close back to the conversation`,
+            );
+          },
+        );
       } else {
         await step(
           `(c) ${name}: opens something, not a silent no-op`,
@@ -728,8 +767,14 @@ const stepSchema = z.union([
     z.number().int().positive().optional(),
   ]),
   z.tuple([z.literal("waitFor"), z.string(), z.number().optional()]),
+  z.tuple([
+    z.literal("count"),
+    z.string().min(1),
+    z.number().int().nonnegative(),
+  ]),
   z.tuple([z.literal("choose"), z.string()]),
-  z.tuple([z.literal("restart")]),
+  z.tuple([z.literal("restart"), z.array(z.string())]),
+  z.tuple([z.literal("waitForAbsent"), z.string(), z.number().optional()]),
   z.tuple([z.literal("exists"), z.string()]),
   z.tuple([z.literal("stop")]),
   z.tuple([z.literal("hangup")]),
@@ -743,7 +788,7 @@ const stepSchema = z.union([
   z.tuple([
     z.literal("expectExit"),
     z.number().optional(),
-    z.enum(["SIGHUP", "login-cancelled", "startup-refused"]).optional(),
+    z.enum(["SIGHUP", "setup-cancelled", "empty-history"]).optional(),
   ]),
 ]);
 const scenariosSchema = z
@@ -786,7 +831,6 @@ async function runGauntlet() {
           "npm",
           "install",
           "--global",
-          "--ignore-scripts",
           "--prefix",
           prefix,
           "--cache",
@@ -798,7 +842,17 @@ async function runGauntlet() {
         join(out, "install.txt"),
         180_000,
       );
-      results.push({ name: "npm install", ok: true, ms: Date.now() - started });
+      const installLog = await readFile(join(out, "install.txt"), "utf8");
+      assert.equal(
+        installLog.includes("npm warn install-scripts"),
+        false,
+        installLog,
+      );
+      results.push({
+        name: "npm install without blocked-script warnings",
+        ok: true,
+        ms: Date.now() - started,
+      });
       const workerdStarted = Date.now();
       const workerd = await run(
         [
@@ -1094,7 +1148,7 @@ async function runGauntlet() {
               let png;
               if (op === "restart") {
                 await terminal.kill();
-                terminal = openTerminal([]);
+                terminal = openTerminal(args[0]);
               } else if (op === "hangup") {
                 terminal.term.close();
               } else if (op === "signal") {
@@ -1128,15 +1182,36 @@ async function runGauntlet() {
               } else if (op === "resize")
                 await terminal.resize(args[0], args[1]);
               else if (op === "exists") await access(join(project, args[0]));
-              else if (op === "waitFor") {
+              else if (op === "waitForAbsent") {
                 if (
                   !(await terminal.waitFor(
-                    (text) => text.includes(args[0]),
+                    (text) =>
+                      !normalizedText(text).includes(normalizedText(args[0])),
+                    args[1] ?? 15000,
+                  ))
+                )
+                  throw new Error(
+                    `Timed out waiting for ${JSON.stringify(args[0])} to clear`,
+                  );
+              } else if (op === "waitFor") {
+                if (
+                  !(await terminal.waitFor(
+                    (text) =>
+                      normalizedText(text).includes(normalizedText(args[0])),
                     args[1] ?? 15000,
                   ))
                 )
                   throw new Error(
                     `Timed out waiting for ${JSON.stringify(args[0])}`,
+                  );
+              } else if (op === "count") {
+                const actual = occurrences(
+                  normalizedText(terminal.text()),
+                  normalizedText(args[0]),
+                );
+                if (actual !== args[1])
+                  throw new Error(
+                    `Expected ${String(args[1])} visible occurrences of ${JSON.stringify(args[0])}; got ${String(actual)}`,
                   );
               } else if (op === "expectExit") {
                 await Promise.race([
@@ -1145,25 +1220,29 @@ async function runGauntlet() {
                 ]);
                 await terminal.flush();
                 const expectedCause =
-                  args[1] === "login-cancelled"
-                    ? "Login cancelled. Run fungi login to try again."
-                    : args[1] === "startup-refused"
-                      ? "XDG_RUNTIME_DIR must be a private directory"
+                  args[1] === "setup-cancelled"
+                    ? "Setup not finished. Run fungi to continue."
+                    : args[1] === "empty-history"
+                      ? "No saved conversations in"
                       : undefined;
                 const statusMatches =
                   expectedCause === undefined
                     ? terminal.child.exitCode === 0 ||
                       (args[1] === "SIGHUP" &&
                         terminal.child.signalCode === "SIGHUP")
-                    : terminal.child.exitCode === 1 &&
-                      terminal.text().split(expectedCause).length === 2;
+                    : terminal.child.exitCode === 0 &&
+                      normalizedText(terminal.text()).split(
+                        normalizedText(expectedCause),
+                      ).length === 2;
                 if (!terminal.exited() || !statusMatches)
                   throw new Error(
                     `Expected the declared exit; got ${terminal.child.exitCode}/${terminal.child.signalCode}`,
                   );
                 if (
                   scenario.name === "terminal-hangup" ||
-                  scenario.name === "launcher-term"
+                  scenario.name === "launcher-term" ||
+                  scenario.name === "empty-history" ||
+                  scenario.name === "draft-history"
                 ) {
                   const deadline = Date.now() + 1500;
                   while (terminal.groupAlive() && Date.now() < deadline)

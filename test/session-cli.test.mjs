@@ -70,6 +70,8 @@ async function pressEscape(setup) {
 const source = fileURLToPath(new URL("../src/cli.tsx", import.meta.url));
 
 const choice = (resume) => ({
+  hasContent: true,
+  sessionId: "session-fixture",
   databasePath: "/private/hidden.sqlite",
   title: "Saved conversation",
   createdAt: 1,
@@ -87,6 +89,12 @@ const host = {
   databasePath: "/private/hidden.sqlite",
   session: {},
   close: async () => undefined,
+};
+const discoveredAgent = {
+  agentId: host.agentId,
+  databasePath: host.databasePath,
+  sessionCount: 1,
+  updatedAt: 2,
 };
 function dependencies(discovery, overrides = {}) {
   return {
@@ -382,7 +390,7 @@ test("empty resume is distinct from corrupt, unreadable, and in-use stores", asy
       runTuiCli(
         { invocationRoot: "/tmp", resume: true },
         dependencies(
-          { sessions: [], problems },
+          { agents: [], sessions: [], problems },
           {
             createServiceManager: () => ({
               connect: async () => {
@@ -418,7 +426,11 @@ test("mixed resume reports skipped stores while opening the healthy latest store
     runTuiCli(
       { invocationRoot: "/tmp", resume: true, last: true },
       dependencies(
-        { sessions: [healthy], problems: [{ kind: "corrupt" }] },
+        {
+          agents: [discoveredAgent],
+          sessions: [healthy],
+          problems: [{ kind: "corrupt" }],
+        },
         {
           renderPicker: () => {
             pickerRendered = true;
@@ -685,7 +697,7 @@ test("rejects launch-time model selection before fresh, latest, or picked Sessio
     runTuiCli(
       { invocationRoot: "/tmp", ...expected },
       dependencies(
-        { sessions: [], problems: [] },
+        { agents: [], sessions: [], problems: [] },
         { createServiceManager: () => manager },
       ),
     ),
@@ -704,7 +716,7 @@ test("rejects launch-time model selection before fresh, latest, or picked Sessio
       runTuiCli(
         { invocationRoot: "/tmp", resume: true, last, ...expected },
         dependencies(
-          { sessions: [saved], problems: [] },
+          { agents: [discoveredAgent], sessions: [saved], problems: [] },
           {
             createServiceManager: () => manager,
             renderPicker: () => {
@@ -813,7 +825,7 @@ test("a vanished selected store fails visibly without falling through", async ()
   await runTuiCli(
     { invocationRoot: "/tmp", resume: true },
     dependencies(
-      { sessions: [vanished], problems: [] },
+      { agents: [discoveredAgent], sessions: [vanished], problems: [] },
       {
         renderPicker: (_root, _sessions, onSelect) => onSelect(0),
         createServiceManager: () => ({
@@ -850,7 +862,7 @@ test("runTuiCli does not open a Session after its renderer dies during startup",
   const running = runTuiCli(
     { invocationRoot: "/tmp" },
     dependencies(
-      { sessions: [], problems: [] },
+      { agents: [], sessions: [], problems: [] },
       {
         loadThemePreference: async () => ({ theme: "terminal" }),
         createServiceManager: () => ({
@@ -936,7 +948,7 @@ test("runTuiCli suppresses a picker after its renderer dies before opening settl
   const running = runTuiCli(
     { invocationRoot: "/tmp", resume: true },
     dependencies(
-      { sessions: [saved], problems: [] },
+      { agents: [discoveredAgent], sessions: [saved], problems: [] },
       {
         loadThemePreference: async () => ({ theme: "terminal" }),
         openHost: async () => {

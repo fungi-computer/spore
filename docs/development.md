@@ -405,13 +405,13 @@ screen inventory. It uses private homes, projects, npm prefixes and Local
 services under `.botanical/`, then stops its children before returning:
 
 ```sh
-HEAVY_CLASS=other ~/bin/agent-heavy pnpm --dir apps/tui exec bun --config=/dev/null --no-env-file test/interactive-smoke.proof.mjs --gauntlet --out ../../.botanical/ftux
+PROOF_TIME_BOUND_BASE_MIN=45 pnpm --dir apps/tui proof:interactive -- --gauntlet --out ../../.botanical/ftux
 ```
 
 To test the published CLI instead, append `--from-npm latest` (or an exact npm
-version). Installation uses a fresh HOME, prefix and npm cache, with scripts
-disabled; the proof then runs the installed workerd executable and serves a
-local Worker to verify that its postinstall is unnecessary. The test still
+version). Installation uses a fresh HOME, prefix and npm cache with npm's
+default script policy; a blocked install-script warning fails the proof. It then
+runs the installed workerd executable and serves a local Worker. The test still
 builds this checkout's runtime fixture; a published client with a different
 service protocol will fail rather than claim model coverage. No real model
 credentials or hosted accounts are used. The existing ACP proof's embedded Local
@@ -428,10 +428,9 @@ rendering in a physical terminal.
 
 For a focused rerun, use `--scenario approval --theme dark --size 80x24`.
 Without `--gauntlet` or `--from-npm`, `proof:interactive` retains its pane and
-keyboard smoke. On a login host,
-`PROOF_TIME_BOUND_BASE_MIN=20 pnpm --dir apps/tui proof:interactive -- --gauntlet`
-also supplies the existing bounded systemd wrapper; use the direct Bun command
-above inside the factory’s pinned heavy slot. Both modes accept a packaged
+keyboard smoke. The repository's proof runner bounds execution and adjusts the
+bound for host contention. The full inventory uses a 45-minute base bound;
+focused cases can use the runner's default. Both modes accept a packaged
 launcher as a positional argument.
 
 Provider rejection and offline scenarios exercise the real OpenAI adapter with
@@ -440,6 +439,12 @@ use Pi's faux provider; no hosted model is called. The non-private runtime case
 requires the service's real startup refusal: a generic handshake error fails the
 scenario. Login cancellation requires its current exit status and one retry
 sentence.
+
+The history cases abandon an untouched Session, reopen the landing and require
+it to be absent, then send a real prompt and require that conversation to stay.
+A separate case closes and resumes an unsent draft and checks its restored text.
+Both require the old client process group to have exited before reopening. Run
+just these with `--scenario empty-history --scenario draft-history`.
 
 The Oyster notice capture calls its real credential-custody owner with the
 supported no-keychain adapter, in the case's private HOME. It records the actual

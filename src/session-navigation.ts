@@ -10,6 +10,7 @@ import { defineIdFamily } from "@fungi.computer/cairn/id";
 import type { LandingChoice, LandingRenderer } from "./landing.js";
 
 import type { ThemeFrameProps, TuiCliOptions } from "./tui-cli-contract.js";
+import { savedConversations } from "./saved-conversations.js";
 
 export type TuiSessionMount = Pick<
   PrivateLocalServiceConnection,
@@ -104,10 +105,12 @@ export async function selectTuiSession(input: {
     (options.entry === "landing" || options.entry === "new") &&
     !options.resume
   ) {
-    const discover = () =>
-      (input.discoverSessions ?? serviceManager.discover)(
-        options.invocationRoot,
-        { signal },
+    const discover = async () =>
+      savedConversations(
+        await (input.discoverSessions ?? serviceManager.discover)(
+          options.invocationRoot,
+          { signal },
+        ),
       );
     let discovery = await discover();
     if (discovery.problems.length > 0)
@@ -246,9 +249,11 @@ export async function selectTuiSession(input: {
     options.databasePath === undefined &&
     options.connect === undefined &&
     (options.resume || options.sessionId === undefined)
-      ? await (input.discoverSessions ?? serviceManager.discover)(
-          options.invocationRoot,
-          { signal },
+      ? savedConversations(
+          await (input.discoverSessions ?? serviceManager.discover)(
+            options.invocationRoot,
+            { signal },
+          ),
         )
       : undefined;
   if (

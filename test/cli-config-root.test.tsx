@@ -477,6 +477,7 @@ test("a rejected terminal stop restores HOME before the next CLI subprocess", as
   const previousHome = process.env.HOME;
   const cwd = await realpath(await mkdtemp(join(tmpdir(), "fungi-next-cli-")));
   const nextHome = isolated.home;
+  const nextManager = createPrivateLocalServiceManager({ home: nextHome });
   const stopError = new Error("synthetic service stop rejection");
   try {
     process.env.HOME = nextHome;
@@ -484,6 +485,10 @@ test("a rejected terminal stop restores HOME before the next CLI subprocess", as
       terminalOpeningRetainsHome(fixture_, stopError),
       (cause: unknown) => cause === stopError,
     );
+    expect(process.env.HOME).toBe(nextHome);
+    // This guards HOME restoration, not cold service startup. Wait for the
+    // real fixture service before starting the CLI child's existing watchdog.
+    await nextManager.start();
     // Match cli-grammar's real executable caller: no explicit HOME override.
     const child = Bun.spawn(
       [
@@ -523,7 +528,7 @@ test("a rejected terminal stop restores HOME before the next CLI subprocess", as
     try {
       await Promise.all([
         createPrivateLocalServiceManager({ home: fixture_.b }).stop(),
-        createPrivateLocalServiceManager({ home: nextHome }).stop(),
+        nextManager.stop(),
       ]);
     } finally {
       await Promise.all([

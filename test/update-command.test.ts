@@ -12,7 +12,7 @@ test("update help explains the npm release channel without starting it", async (
       },
     },
   });
-  expect(output).toContain("Usage: fungi update\n");
+  expect(output).toContain("Usage: fungi update [--allow-downgrade]\n");
   expect(output).toContain("@fungi.computer/spore on npm");
   expect(output).toContain("restores");
   expect(output).not.toContain("integration");

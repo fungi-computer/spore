@@ -103,13 +103,23 @@ for (const [providerId, status, preferenceProviderId, expected] of [
               discover: async () => ({
                 agents: [
                   {
-                    agentId: "one",
-                    databasePath: "/project/one/agent.sqlite",
+                    agentId: host.agentId,
+                    databasePath: host.databasePath,
                     sessionCount: 1,
                   },
                 ],
                 problems: [],
-                sessions: [{ ...host, resume: async () => host }],
+                sessions: [
+                  {
+                    databasePath: host.databasePath,
+                    sessionId: host.sessionId,
+                    title: "",
+                    hasContent: true,
+                    createdAt: 1,
+                    updatedAt: 2,
+                    resume: async () => host,
+                  },
+                ],
               }),
               models: async () => [],
               auth: async () => {

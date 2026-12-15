@@ -195,11 +195,13 @@ Run a foreground worker server for programmatic clients.
       --workers <file>           Worker definitions
       --listen <url>             Listen address
 `,
-    update: `Usage: fungi update
+    update: `Usage: fungi update [--allow-downgrade]
 
-Update fungi to the latest release of @fungi.computer/spore on npm. npm checks
-the package integrity. fungi stops its background service first and restores
-the previous version if the new one does not start. Saved conversations stay.
+Update fungi to the latest release of @fungi.computer/spore on npm. Newer
+installed builds stay installed unless --allow-downgrade explicitly requests
+the older latest release. npm checks package integrity; fungi verifies the
+new launcher before restarting its service and restores the previous version
+if the new one does not start. Saved conversations stay.
 Installed with install.sh? Run the install command again instead.
 `,
     "git-credential": `Usage: fungi git-credential remote|get|store|erase\n       --hub <origin> --team <id>

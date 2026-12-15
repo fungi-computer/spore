@@ -116,7 +116,7 @@ await runFungiCli(
         agents: [
           {
             agentId: "one",
-            databasePath: "/project/one/agent.sqlite",
+            databasePath: "/tmp/packed-fixture.sqlite",
             sessionCount: 1,
           },
         ],
@@ -125,8 +125,11 @@ await runFungiCli(
             sessionId: inspectionSessionId,
             databasePath: "/tmp/packed-fixture.sqlite",
             title: "Packed fixture",
+            hasContent: true,
             createdAt: 1,
             updatedAt: 2,
+            resume: () =>
+              Promise.reject(new Error("Inspection must not resume a Session")),
           },
         ],
         problems: [],

@@ -103,7 +103,12 @@ const child = spawn(
   },
 );
 // The wrapper owns the runtime it launched, including terminal-window hangup.
-const signals = ["SIGTERM", "SIGHUP", "SIGINT"];
+// Terminal Ctrl-C already reaches the entire foreground process group.
+const signals = ["SIGTERM", "SIGHUP"];
+// The runtime owns keyboard interruption and may keep running after cancelling
+// a turn. Keep waiting for it instead of exiting the wrapper on Ctrl-C.
+const foregroundInterrupt = () => undefined;
+process.on("SIGINT", foregroundInterrupt);
 const forwarders = new Map();
 for (const signal of signals) {
   const forward = () => child.kill(signal);
@@ -111,12 +116,15 @@ for (const signal of signals) {
   process.on(signal, forward);
 }
 child.once("error", (error) => {
+  process.off("SIGINT", foregroundInterrupt);
+  for (const [name, forward] of forwarders) process.off(name, forward);
   console.error(
     `fungi: Could not start the terminal runtime: ${error.message}`,
   );
   process.exitCode = 1;
 });
 child.once("exit", (code, signal) => {
+  process.off("SIGINT", foregroundInterrupt);
   for (const [name, forward] of forwarders) process.off(name, forward);
   if (signal) process.kill(process.pid, signal);
   else process.exitCode = code ?? 1;

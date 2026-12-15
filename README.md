@@ -9,11 +9,8 @@ Shiitake by Fungi is a coding agent that works in your project folder, on your
 own ChatGPT subscription. Spore installs it as the `fungi` command, for your
 terminal or an ACP editor such as Zed.
 
-On npm 11, installation may report that `workerd`'s postinstall script was not
-run. Spore includes the platform runtime as an optional dependency, and workerd
-resolves that executable without its postinstall script. This warning alone does
-not mean installation failed. If `fungi doctor` reports a missing native
-runtime, reinstall with `npm i -g @fungi.computer/spore --include=optional`.
+Spore includes workerd's maintained library loader and installs the platform
+runtime as an optional dependency. No workerd install script is needed.
 
 ## Install and start
 
@@ -351,9 +348,11 @@ Git admission; settings and tracker consent remain owner-only.
 Run `fungi update` through the installed launcher. Fungi matches its real
 installation against npm and pnpm's global roots or Bun's global bin directory,
 as reported by those managers. It installs the registry's latest release with
-the matching manager, verifies the installed CLI, then runs the new launcher's
-public service stop/start functions. Unknown or ambiguous installations get a
-manual reinstall command instead of a guessed manager.
+the matching manager, verifies the installed CLI, then restarts its service with
+the new launcher. A build newer than the registry's latest stays installed;
+`fungi update --allow-downgrade` explicitly returns to that older release.
+Unknown or ambiguous installations get a manual reinstall command instead of a
+guessed manager.
 
 An exclusive SQLite file lease covers installation, verification and restart. A
 concurrent update is refused; process death releases the lease without PID

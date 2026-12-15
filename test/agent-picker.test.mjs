@@ -29,6 +29,7 @@ function discovery(resume, bothHaveSessions, archived = []) {
     agents: agents.filter((agent) => !archived.includes(agent.agentId)),
     sessions: [
       {
+        hasContent: true,
         databasePath: agents[0].databasePath,
         sessionId: "first-talk",
         title: "first talk",
@@ -39,6 +40,7 @@ function discovery(resume, bothHaveSessions, archived = []) {
       ...(bothHaveSessions
         ? [
             {
+              hasContent: true,
               databasePath: agents[1].databasePath,
               sessionId: "second-talk",
               title: "second talk",

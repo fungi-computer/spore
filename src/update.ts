@@ -14,6 +14,7 @@ import process from "node:process";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
+import semver from "semver";
 import { acquireNodeStoreLease } from "@fungi.computer/shiitake/node";
 import { buildIntegrationCandidate } from "./update-build.js";
 import {
@@ -91,9 +92,18 @@ const runCommand: CommandRunner = async (command, env) => {
   }
 };
 
+function readInstalledVersion(value: unknown): string {
+  const parsed = releaseVersion.safeParse(value);
+  if (!parsed.success)
+    throw new Error(
+      "The installed Spore version is invalid. Reinstall Spore with your package manager, then run fungi update again.",
+    );
+  return parsed.data;
+}
+
 const installedPackage = z.looseObject({
   name: z.literal(releasePackage),
-  version: z.string().min(1),
+  version: z.unknown().transform(readInstalledVersion),
 });
 
 export type ReleaseInstall = Readonly<
@@ -195,6 +205,7 @@ export async function runFungiReleaseUpdate(
     install?: ReleaseInstall;
     updates?: string;
     registry?: () => Promise<string>;
+    allowDowngrade?: boolean;
   }>,
 ): Promise<void> {
   const run = options.run ?? runCommand;
@@ -210,6 +221,7 @@ export async function runFungiReleaseUpdate(
       options.install ?? (await findReleaseInstall(process.env, run)),
       updates,
       options.registry ?? latestFungiVersion,
+      options.allowDowngrade === true,
     );
   } finally {
     lease.release();
@@ -222,7 +234,9 @@ async function updateRelease(
   install: ReleaseInstall,
   updates: string,
   registry: () => Promise<string>,
+  allowDowngrade: boolean,
 ): Promise<void> {
+  const current = readInstalledVersion(install.version);
   const env = managerEnvironment(install.node);
   const manager = async (args: readonly string[], failure: string) => {
     const result = await run([install.method, ...args], env);
@@ -232,9 +246,16 @@ async function updateRelease(
   };
   notify("Checking the latest Spore release…");
   const latest = releaseVersion.parse(await registry());
-  if (latest === install.version) {
+  const precedence = semver.compare(latest, current);
+  if (precedence === 0) {
     notify(`Spore ${install.version} is the latest release.`);
     await pruneFungiUpdates(updates);
+    return;
+  }
+  if (precedence < 0 && !allowDowngrade) {
+    notify(
+      `Spore ${install.version} is newer than the latest release (${latest}).`,
+    );
     return;
   }
   const fungi = async (args: readonly string[]) =>

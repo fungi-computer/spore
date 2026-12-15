@@ -79,6 +79,7 @@ try {
               ],
               sessions: [
                 {
+                  hasContent: true,
                   databasePath,
                   sessionId: "session-fixture",
                   title: "Terminal sanitizer fixture",

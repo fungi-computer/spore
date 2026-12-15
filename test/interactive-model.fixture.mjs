@@ -20,7 +20,12 @@ if (transportFailure) {
     const request = new globalThis.Request(input, init);
     if (request.url !== "https://api.openai.com/v1/responses")
       throw new Error("Unexpected request in the offline OpenAI fixture");
-    if (mode === "provider-offline") throw new TypeError("fetch failed");
+    if (mode === "provider-offline")
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("Fixture connection refused"), {
+          code: "ECONNREFUSED",
+        }),
+      });
     return globalThis.Response.json(
       { error: { code: "invalid_api_key", message: "FTUX_PROVIDER_REJECTED" } },
       { status: 401 },

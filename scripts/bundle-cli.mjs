@@ -1,19 +1,14 @@
 import { spawnSync } from "node:child_process";
-import {
-  copyFile,
-  mkdir,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import console from "node:console";
 import process from "node:process";
 import { createHash } from "node:crypto";
 import { transform } from "esbuild";
+import { z } from "zod";
 import { writeCliNotices } from "./package-notices.mjs";
+import { bundleWorkerdLibrary } from "./workerd-library.mjs";
 import { assertWhatsNewArtifact } from "../../../tooling/release/whats-new.mjs";
 
 async function transformFile(source, destination) {
@@ -187,7 +182,13 @@ await assertWhatsNewArtifact(
   whatsNew,
 );
 await copyFile(whatsNew, resolve(output, "dist/whats-new.json"));
-await writeCliNotices({ repository, output, metafile });
+const workerd = await bundleWorkerdLibrary({ repository, output });
+await writeCliNotices({
+  repository,
+  output,
+  metafile,
+  extraInputs: [workerd.sourceEntry],
+});
 await writeFile(
   resolve(output, "package.json"),
   JSON.stringify(
@@ -222,6 +223,7 @@ await writeFile(
         registry: "https://registry.npmjs.org",
       },
       dependencies: {
+        workerd: workerd.version,
         miniflare: "5.20260828.0-alpha",
         "@opentui/core": "0.5.10",
         "@napi-rs/keyring": "2.1.2",
@@ -241,6 +243,7 @@ await writeFile(
         "@cloudflare/workerd-linux-64": "1.20260828.1",
         "@cloudflare/workerd-linux-arm64": "1.20260828.1",
       },
+      bundledDependencies: ["workerd"],
     },
     null,
     2,
@@ -287,17 +290,30 @@ async function writeSizeReport(packageRoot, metafilePath) {
         : path.split("/").slice(0, 2).join("/");
     owners.set(owner, (owners.get(owner) ?? 0) + input.bytes);
   }
-  const files = {};
-  for (const file of [
-    "dist/cli.js",
-    "dist/private-local-service-worker.mjs",
-    "dist/fungi.cjs",
-    "dist/tool-sigil-images.json",
-    "dist/internal/private-workerd-sandbox-worker.mjs",
-    "dist/internal/local-image-fit-worker.mjs",
-    "dist/internal/computerd.cjs",
-  ])
-    files[file] = (await stat(resolve(packageRoot, file))).size;
+  const inventory = spawnSync(
+    "npm",
+    ["pack", "--dry-run", "--ignore-scripts", "--json"],
+    {
+      cwd: packageRoot,
+      encoding: "utf8",
+      maxBuffer: 8 * 1024 * 1024,
+    },
+  );
+  if (inventory.status !== 0)
+    throw new Error(`Cannot inventory CLI package: ${inventory.stderr}`, {
+      cause: inventory.error,
+    });
+  const [packed] = z
+    .array(
+      z.object({
+        files: z.array(z.object({ path: z.string(), size: z.number() })),
+      }),
+    )
+    .length(1)
+    .parse(JSON.parse(inventory.stdout));
+  const files = Object.fromEntries(
+    packed.files.map(({ path, size }) => [path, size]),
+  );
   const report = {
     files,
     total: Object.values(files).reduce((sum, size) => sum + size, 0),

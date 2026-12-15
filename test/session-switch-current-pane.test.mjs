@@ -149,6 +149,7 @@ for (const command of ["resume", "fork"]) {
               problems: [],
               sessions: [
                 {
+                  hasContent: true,
                   sessionId: "resumed",
                   title: "Saved conversation",
                   createdAt: 1,

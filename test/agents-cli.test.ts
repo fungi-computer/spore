@@ -40,7 +40,17 @@ function run(args: readonly string[], archive?: Manager["archive"]) {
                 sessionCount: 2,
               },
             ],
-            sessions: [],
+            sessions: ["first", "second"].map((sessionId) => ({
+              databasePath:
+                "/project/.fungi/agents/local_store_fixer/agent.sqlite",
+              sessionId,
+              title: sessionId,
+              hasContent: true,
+              createdAt: 1,
+              updatedAt: 1,
+              resume: () =>
+                Promise.reject(new Error("Listing must not resume a Session")),
+            })),
             problems: [],
           });
         },

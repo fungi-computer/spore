@@ -6,7 +6,13 @@ import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 import { createTuiFixture } from "./fixture.js";
 import { noOpClientExtensions } from "./client-extension-fixture.mjs";
 
-for (const mode of ["startup-close", "picker-cancel", "saved-session"])
+for (const mode of [
+  "startup-close",
+  "picker-cancel",
+  "saved-session",
+  "closed-terminal",
+  "failed-output",
+])
   test(`exit guidance follows actual Session selection: ${mode}`, async () => {
     const isolated = await createIsolatedCliEnvironment();
     const fixture = createTuiFixture();
@@ -26,13 +32,18 @@ for (const mode of ["startup-close", "picker-cancel", "saved-session"])
       return host;
     };
     try {
-      await runFungiCli(
+      const completion = runFungiCli(
         mode === "picker-cancel" ? ["resume"] : ["new"],
         {
           cwd: isolated.home,
           interactive: true,
           stdout: {
+            isTTY: mode === "closed-terminal",
             write: (chunk) => {
+              if (mode === "closed-terminal" || mode === "failed-output")
+                throw Object.assign(new Error("synthetic output failure"), {
+                  code: "EIO",
+                });
               output += String(chunk);
               return true;
             },
@@ -53,6 +64,7 @@ for (const mode of ["startup-close", "picker-cancel", "saved-session"])
                 databasePath: host.databasePath,
                 sessionId,
                 title: sessionId,
+                hasContent: true,
                 createdAt: 1,
                 updatedAt: 2,
                 resume: open,
@@ -95,11 +107,17 @@ for (const mode of ["startup-close", "picker-cancel", "saved-session"])
         },
         isolated.home,
       );
+      if (mode === "failed-output") {
+        await assert.rejects(completion, { code: "EIO" });
+        assert.equal(opened, 1);
+        return;
+      }
+      await completion;
       if (mode === "saved-session") {
         assert.equal(opened, 1);
         assert.equal(output.split("Reopen with fungi resume --last").length, 2);
       } else {
-        assert.equal(opened, 0);
+        assert.equal(opened, mode === "closed-terminal" ? 1 : 0);
         if (mode === "picker-cancel") assert.equal(picker, true);
         assert.doesNotMatch(output, /Reopen with fungi resume --last/u);
       }

@@ -1,6 +1,7 @@
 import type { PrivateLocalServiceManager } from "@fungi.computer/truffle/service";
 import { agentLabel } from "./agent-label.js";
 import { displayText } from "./shell/display-text.js";
+import { savedConversations } from "./saved-conversations.js";
 
 export const agentsCommandHelp = `Usage: fungi agents list [--archived] [-C dir]
        fungi agents archive <agent-id> [-C dir]
@@ -27,7 +28,9 @@ export type AgentsCommandInput = Readonly<{
 export async function runAgentsCommand(input: AgentsCommandInput) {
   const { action, agentId, archived, invocationRoot, manager, stdout } = input;
   if (action === "list") {
-    const { agents } = await manager.discover(invocationRoot, { archived });
+    const { agents } = savedConversations(
+      await manager.discover(invocationRoot, { archived }),
+    );
     if (agents.length === 0) {
       stdout.write(
         `No ${archived ? "archived " : ""}Agents in ${invocationRoot}.\n`,

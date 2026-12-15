@@ -2,6 +2,8 @@
 import almanacClient from "@fungi.computer/shiitake-extensions/almanac/client";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
 import { displayText } from "./shell/display-text.js";
+import { savedConversations } from "./saved-conversations.js";
+import { sessionChoiceDisplay } from "./session-choice-display.js";
 import questionClient from "@fungi.computer/shiitake-extensions/question/client";
 import goalClient from "@fungi.computer/shiitake-extensions/goal/client";
 import loopClient from "@fungi.computer/shiitake-extensions/loop/client";
@@ -223,6 +225,19 @@ function isInteractiveStream(
   stream: NonNullable<FungiCliIo["stdin"] | FungiCliIo["stdout"]>,
 ): boolean {
   return "isTTY" in stream && stream.isTTY;
+}
+
+/** Closed readers and hung-up terminals cannot receive exit guidance. */
+function isClosedCliOutput(
+  output: NonNullable<FungiCliIo["stdout"]>,
+  cause: unknown,
+): boolean {
+  return (
+    cause instanceof Error &&
+    "code" in cause &&
+    (cause.code === "EPIPE" ||
+      (cause.code === "EIO" && isInteractiveStream(output)))
+  );
 }
 
 // Node's parseArgs owns argv decoding. These schemas describe only the existing
@@ -587,6 +602,7 @@ export async function runFungiCli(
     doorRunner?: DoorRunner;
     readFungiStatus?: typeof readFungiAccountStatus;
     runAcp?: (options: LocalAcpStdioOptions) => Promise<void>;
+    runReleaseUpdate?: typeof import("./update.js").runFungiReleaseUpdate;
     runAuth?: (
       action: "status" | "login" | "logout",
       options?: TuiAuthCall,
@@ -677,6 +693,7 @@ export async function runFungiCli(
       port: { type: "string", multiple: true },
       // Hidden developer option: build fungi from a Botanical checkout.
       "from-source": { type: "string" },
+      "allow-downgrade": { type: "boolean" },
     },
     strict: true,
   });
@@ -744,6 +761,11 @@ export async function runFungiCli(
     stdout.write(helpFor(command));
     return;
   }
+  if (
+    arguments_.values["allow-downgrade"] !== undefined &&
+    command !== "update"
+  )
+    throw new Error("--allow-downgrade is only valid with fungi update");
   for (const flag of ["env", "secret-env", "file", "setup-file"] as const)
     if (
       arguments_.values[flag] !== undefined &&
@@ -1105,10 +1127,13 @@ export async function runFungiCli(
   if (command === "update") {
     if (
       Object.keys(arguments_.values).some(
-        (key) => key !== "cd" && key !== "from-source",
+        (key) =>
+          key !== "cd" && key !== "from-source" && key !== "allow-downgrade",
       )
     )
-      throw new Error("fungi update accepts no options");
+      throw new Error(
+        "fungi update accepts only --allow-downgrade or --from-source",
+      );
     const notify = (message: string) => {
       linearCli.info(message);
     };
@@ -1116,10 +1141,19 @@ export async function runFungiCli(
     if (source === undefined) {
       if (arguments_.values.cd !== undefined)
         throw new Error("-C is only valid with fungi update --from-source");
-      const { runFungiReleaseUpdate } = await import("./update.js");
-      await runFungiReleaseUpdate({ notify });
+      const update =
+        overrides.runReleaseUpdate ??
+        (await import("./update.js")).runFungiReleaseUpdate;
+      await update({
+        notify,
+        allowDowngrade: arguments_.values["allow-downgrade"] === true,
+      });
       return;
     }
+    if (arguments_.values["allow-downgrade"] === true)
+      throw new Error(
+        "--allow-downgrade cannot be combined with --from-source",
+      );
     const { runFungiSourceUpdate } = await import("./update.js");
     await runFungiSourceUpdate({
       source: resolve(io.cwd ?? process.cwd(), source),
@@ -1328,7 +1362,8 @@ export async function runFungiCli(
       arguments_.values.cd ?? ".",
     );
     const manager = createServiceManager();
-    const discovery = await manager.discover(invocationRoot);
+    const allSessions = await manager.discover(invocationRoot);
+    const discovery = savedConversations(allSessions);
     if (
       discovery.problems.length > 0 &&
       !(action === "status" && arguments_.values.json === true)
@@ -1340,16 +1375,18 @@ export async function runFungiCli(
       if (discovery.sessions.length === 0) {
         stdout.write(`No saved conversations in ${invocationRoot}.\n`);
       } else {
-        for (const [index, session] of discovery.sessions.entries())
+        for (const [index, session] of discovery.sessions.entries()) {
+          const label = sessionChoiceDisplay(session);
           stdout.write(
-            `${String(index + 1)}. ${displayText(session.title.trim() || "Untitled")}  ${session.sessionId}  ${new Date(session.updatedAt).toLocaleString()}\n`,
+            `${String(index + 1)}. ${displayText(label.title)}  ${session.sessionId}  ${label.when}\n`,
           );
+        }
       }
       return;
     }
     if (action === "status") {
       const selector = positionals[1];
-      const exact = discovery.sessions.find(
+      const exact = allSessions.sessions.find(
         (session) => session.sessionId === selector,
       );
       const matches =
@@ -1396,9 +1433,9 @@ export async function runFungiCli(
         : positionals[1];
       if (sessionId === undefined)
         throw new Error(`No saved conversations in ${invocationRoot}`);
-      const selected = discovery.sessions.find(
-        (session) => session.sessionId === sessionId,
-      );
+      const selected = (
+        arguments_.values.last ? discovery : allSessions
+      ).sessions.find((session) => session.sessionId === sessionId);
       if (selected === undefined)
         throw new Error(
           `Unknown Session ${sessionId}; run fungi sessions list -C ${invocationRoot}`,
@@ -1427,7 +1464,7 @@ export async function runFungiCli(
       : selector !== undefined && /^[0-9]+$/u.test(selector)
         ? Number(selector) - 1
         : undefined;
-    const exact = discovery.sessions.find(
+    const exact = allSessions.sessions.find(
       (session) => session.sessionId === selector,
     );
     const matches =
@@ -2133,7 +2170,9 @@ export async function runFungiCli(
   } else {
     if (command === "resume" && arguments_.values.connect === undefined) {
       const manager = createServiceManager();
-      const { sessions } = await manager.discover(invocationRoot);
+      const { sessions } = savedConversations(
+        await manager.discover(invocationRoot),
+      );
       if (sessions.length === 0) {
         const parent = dirname(invocationRoot);
         const folder =
@@ -2174,7 +2213,11 @@ export async function runFungiCli(
         createServiceManager,
         onExitWithSession: () => {
           overrides.onExitWithSession?.();
-          stdout.write("Reopen with fungi resume --last\n");
+          try {
+            stdout.write("Reopen with fungi resume --last\n");
+          } catch (cause) {
+            if (!isClosedCliOutput(stdout, cause)) throw cause;
+          }
         },
       },
       home,
@@ -2267,9 +2310,14 @@ export function fungiCliFailureLine(cause: unknown): string {
 }
 
 if (import.meta.main) {
-  // A downstream reader closing its pipe is a successful end of CLI output.
+  // Let this command turn settle before honoring a closed reader: a real
+  // failure still sets its exit status, and a long-lived writer still stops.
+  // Hung-up terminals report EIO; regular output errors still fail.
   process.stdout.on("error", (cause: NodeJS.ErrnoException) => {
-    if (cause.code === "EPIPE") process.exit(0);
+    if (isClosedCliOutput(process.stdout, cause)) {
+      setImmediate(() => process.exit(process.exitCode ?? 0));
+      return;
+    }
     throw cause;
   });
   // Source launches and internal-service starts have the same release source

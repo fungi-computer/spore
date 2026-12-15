@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
   chmod,
+  appendFile,
   copyFile,
   mkdir,
   mkdtemp,
@@ -25,6 +26,7 @@ async function launch(
   cpuModel: string | null = "Intel(R) Core(TM)",
   nodeVersion = process.versions.node,
   signal?: NodeJS.Signals,
+  processGroup = false,
 ) {
   const root = await mkdtemp(join(tmpdir(), "fungi-launcher-"));
   try {
@@ -52,6 +54,23 @@ process.report.getReport = () => (${JSON.stringify({ header: { glibcVersionRunti
 require("node:os").release = () => ${JSON.stringify(darwinRelease)};
 require("node:os").cpus = () => ${JSON.stringify(cpuModel === null ? [] : [{ model: cpuModel }])};`,
     );
+    if (processGroup)
+      await appendFile(
+        preload,
+        `
+const childProcess = require("node:child_process");
+const spawnRuntime = childProcess.spawn;
+childProcess.spawn = (...args) => {
+  const runtime = spawnRuntime(...args);
+  const killRuntime = runtime.kill.bind(runtime);
+  runtime.kill = (signal) => {
+    if (signal === "SIGINT") console.error("LAUNCHER_FORWARDED_SIGINT");
+    return killRuntime(signal);
+  };
+  return runtime;
+};
+`,
+      );
     if (native) {
       const nativeBin = join(
         root,
@@ -72,7 +91,7 @@ require("node:os").cpus = () => ${JSON.stringify(cpuModel === null ? [] : [{ mod
         bun,
         signal === undefined
           ? '#!/usr/bin/env node\nconsole.log(process.argv.includes("--test-spore-version") ? process.env.FUNGI_SPORE_VERSION : "RUNTIME_STARTED");\n'
-          : '#!/usr/bin/env node\nprocess.on("SIGTERM", () => { console.log("FORWARDED"); process.exit(0); }); process.on("SIGHUP", () => { console.log("FORWARDED"); process.exit(0); }); process.on("SIGINT", () => { console.log("FORWARDED"); process.exit(0); }); console.log("READY"); setInterval(() => {}, 1000);\n',
+          : '#!/usr/bin/env node\nprocess.on("SIGTERM", () => { console.log("FORWARDED"); process.exit(0); }); process.on("SIGHUP", () => { console.log("FORWARDED"); process.exit(0); }); process.on("SIGINT", () => { console.log("FORWARDED"); setTimeout(() => process.exit(0), 150); }); console.log("READY"); setInterval(() => {}, 1000);\n',
       );
       await chmod(bun, 0o755);
     }
@@ -115,7 +134,11 @@ require("node:os").cpus = () => ${JSON.stringify(cpuModel === null ? [] : [{ mod
         }, 5000);
         wrapper.stdout.on("data", (chunk: Buffer) => {
           stdout += chunk.toString();
-          if (stdout === "READY\n") wrapper.kill(signal);
+          if (stdout === "READY\n") {
+            if (processGroup && wrapper.pid !== undefined)
+              process.kill(-wrapper.pid, signal);
+            else wrapper.kill(signal);
+          }
         });
         wrapper.stderr.on("data", (chunk: Buffer) => {
           stderr += chunk.toString();
@@ -124,7 +147,7 @@ require("node:os").cpus = () => ${JSON.stringify(cpuModel === null ? [] : [{ mod
           clearTimeout(deadline);
           reject(error);
         });
-        wrapper.once("exit", (status, received) => {
+        wrapper.once("close", (status, received) => {
           clearTimeout(deadline);
           if (status === null && wrapper.pid !== undefined) {
             try {
@@ -353,7 +376,7 @@ for (const version of ["20.20.0", "22.12.0"]) {
   });
 }
 
-for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const)
+for (const signal of ["SIGTERM", "SIGHUP"] as const)
   test(`launcher forwards ${signal} and waits for its runtime`, async () => {
     const child = await launch(
       "linux",
@@ -370,3 +393,22 @@ for (const signal of ["SIGTERM", "SIGHUP", "SIGINT"] as const)
     expect(child.stdout).toBe("READY\nFORWARDED\n");
     expect(child.stderr).toBe("");
   });
+
+test("terminal Ctrl-C reaches the runtime once while the launcher waits for it", async () => {
+  const child = await launch(
+    "linux",
+    "x64",
+    "2.39",
+    [],
+    true,
+    undefined,
+    undefined,
+    undefined,
+    "SIGINT",
+    true,
+  );
+  expect(child.status).toBe(0);
+  expect(child.signal).toBeNull();
+  expect(child.stderr).toBe("");
+  expect(child.stdout).toBe("READY\nFORWARDED\n");
+});

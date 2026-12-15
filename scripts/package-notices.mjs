@@ -31,6 +31,7 @@ export async function writeCliNotices({
   output,
   metafile,
   nativeBuilds = [],
+  extraInputs = [],
 }) {
   const owners = new Map();
   const noticeRoot = resolve(repository, "apps/tui/npm/licenses");
@@ -72,21 +73,24 @@ export async function writeCliNotices({
           ],
           ["packages/cordyceps/dist/metafile.json", "packages/cordyceps"],
         ];
+  const inputs = [...extraInputs];
   for (const [file, cwd] of graphs) {
     const graph = JSON.parse(await readFile(resolve(repository, file), "utf8"));
     for (const input of Object.keys(graph.inputs)) {
-      const path = resolve(repository, cwd, input);
-      if (!(await exists(path))) continue;
-      const owner = await packageOwner(path, repository);
-      if (owner) {
-        const upstream = resolve(repository, "packages/cordyceps/upstream");
-        owners.set(owner.directory, {
-          ...owner,
-          noticeRoot: owner.directory.startsWith(upstream + "/")
-            ? upstream
-            : owner.directory,
-        });
-      }
+      inputs.push(resolve(repository, cwd, input));
+    }
+  }
+  for (const path of inputs) {
+    if (!(await exists(path))) continue;
+    const owner = await packageOwner(path, repository);
+    if (owner) {
+      const upstream = resolve(repository, "packages/cordyceps/upstream");
+      owners.set(owner.directory, {
+        ...owner,
+        noticeRoot: owner.directory.startsWith(upstream + "/")
+          ? upstream
+          : owner.directory,
+      });
     }
   }
 

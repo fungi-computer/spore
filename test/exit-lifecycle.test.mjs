@@ -363,7 +363,7 @@ test("an unavailable stream on the same protocol keeps ordinary reconnect availa
   let reconnectHandled;
   // Decode eagerly so reconnect's error boundary cannot swallow a stale shape.
   const serviceStatus = liveServiceStatusSchema.parse({
-    protocol: 5,
+    protocol: 6,
     version: "b".repeat(64),
     serviceId: localServiceIds.service.generate(),
     pid: 1,
@@ -550,6 +550,7 @@ test("workspace resume carries placement through selection to admission", async 
         problems: [],
         sessions: [
           {
+            hasContent: true,
             title: "saved",
             updatedAt: 0,
             resume: async () => selectedClient(closed, "resumed"),
@@ -650,6 +651,7 @@ test("cancelled resume and rejected replacement retain the current client", asyn
       problems: [],
       sessions: [
         {
+          hasContent: true,
           title: "other",
           updatedAt: 0,
           resume: async () => {

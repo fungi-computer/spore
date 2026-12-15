@@ -39,6 +39,7 @@ function viewport(node: Renderable): ScrollBoxRenderable | undefined {
 }
 
 const sessions = Array.from({ length: 40 }, (_, index) => ({
+  hasContent: true,
   databasePath: "/hidden/store.sqlite",
   sessionId: `session-${String(index)}`,
   title: `Conversation ${String(index + 1).padStart(2, "0")}`,
@@ -78,6 +79,7 @@ for (const theme of ["latte", "mocha"] as const) {
           value.includes("Not signed in"),
         );
         expect(frame).toContain("None yet");
+        expect(frame).toContain("fungi oyster try");
         expect(frame).toContain("Conversation 01");
         expect(frame).toContain("Enter open");
         expect(frame).toContain("Type new message");
@@ -222,6 +224,7 @@ test("after picking an Agent the conversations list starts on + New session", as
     },
   ];
   const conversation = {
+    hasContent: true,
     databasePath: "/hidden/second/agent.sqlite",
     sessionId: "talk",
     title: "Second talk",
@@ -494,6 +497,7 @@ for (const theme of ["latte", "mocha"] as const)
           databasePath: "/hidden/store.sqlite",
           sessionId: `recency-${String(index)}`,
           title: "Untitled",
+          hasContent: true,
           createdAt: 1,
           updatedAt: updatedAt.getTime(),
           resume: () =>

@@ -1,5 +1,6 @@
 import { useTerminalDimensions } from "@opentui/react";
-import { formatWhen } from "@fungi.computer/parakeet/headless";
+import { fitFooterCaption } from "./button/footer-layout.js";
+import { sessionChoiceDisplay } from "./session-choice-display.js";
 import { ModalHeader, modalContentWidth } from "./button/modal.js";
 import { Picker } from "./button/picker.js";
 import { DialogSurface, useHostColors } from "./button/dialog-surface.js";
@@ -35,8 +36,15 @@ export function SessionPickerContent({
   const dimensions = useTerminalDimensions();
   const compact = dimensions.height < 14;
   const width = modalContentWidth(dimensions.width);
-  const now = Date.now();
-  const whens = sessions.map((session) => formatWhen(session.updatedAt, now));
+  const labels = sessions.map((session) => sessionChoiceDisplay(session));
+  // Reserve title space when the dialog is narrower than its activity column.
+  const activityWidth = Math.max(
+    1,
+    Math.min(
+      width - 28,
+      Math.max(...labels.map((label) => Bun.stringWidth(label.when)), 1),
+    ),
+  );
   return (
     <box flexDirection="column" rowGap={compact ? 0 : 1}>
       <ModalHeader
@@ -51,14 +59,11 @@ export function SessionPickerContent({
       <Picker
         searchable
         descriptionWrap={false}
-        descriptionWidth={Math.max(
-          ...whens.map((when) => Bun.stringWidth(when)),
-          1,
-        )}
+        descriptionWidth={activityWidth}
         colors={colors}
-        choices={sessions.map((session, index) => ({
-          name: session.title.trim() || "Untitled",
-          description: whens[index],
+        choices={labels.map((label) => ({
+          name: label.title,
+          description: fitFooterCaption(label.when, activityWidth),
         }))}
         onCancel={onCancel}
         onSelect={onSelect}

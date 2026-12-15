@@ -19,6 +19,9 @@ const serviceManager = {
 
 const sessions = [
   {
+    hasContent: true,
+    databasePath: "/private/not-rendered.sqlite",
+    sessionId: "session-fixture",
     title: "Repair the local host",
     createdAt: 1,
     updatedAt: 2,
@@ -148,6 +151,8 @@ test("--last opens the newest discovered store without a picker", async () => {
   const lastSessions = [
     {
       ...sessions[0],
+      databasePath: resumedHost.databasePath,
+      sessionId: resumedHost.sessionId,
       resume: async () => {
         resumed = true;
         return resumedHost;
@@ -159,7 +164,17 @@ test("--last opens the newest discovered store without a picker", async () => {
     {
       createServiceManager: () => serviceManager,
       prepareClientExtensions: noOpClientExtensions,
-      discoverSessions: async () => ({ sessions: lastSessions, problems: [] }),
+      discoverSessions: async () => ({
+        agents: [
+          {
+            agentId: resumedHost.agentId,
+            databasePath: resumedHost.databasePath,
+            sessionCount: 1,
+          },
+        ],
+        sessions: lastSessions,
+        problems: [],
+      }),
       createWhistle,
       createQueryClient: () => ({ clear: () => undefined }),
       createRenderer: async () => ({ destroy: () => undefined }),
@@ -188,6 +203,8 @@ test("picker selection reopens its hidden existing database target", async () =>
   const pickerSessions = [
     {
       ...sessions[0],
+      databasePath: host.databasePath,
+      sessionId: host.sessionId,
       resume: async () => {
         resumed = true;
         return host;
@@ -200,6 +217,13 @@ test("picker selection reopens its hidden existing database target", async () =>
       createServiceManager: () => serviceManager,
       prepareClientExtensions: noOpClientExtensions,
       discoverSessions: async () => ({
+        agents: [
+          {
+            agentId: host.agentId,
+            databasePath: host.databasePath,
+            sessionCount: 1,
+          },
+        ],
         sessions: pickerSessions,
         problems: [],
       }),
@@ -254,7 +278,7 @@ test("ordinary startup shows the conversation chooser for multiple Agent stores"
       createRoot: () => ({ render: () => undefined, unmount: () => undefined }),
       renderPicker: (_root, choices, _select, cancel) => {
         chooser = true;
-        assert.equal(choices, sessions);
+        assert.deepEqual(choices, sessions);
         cancel();
       },
     },

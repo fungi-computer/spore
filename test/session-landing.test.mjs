@@ -25,6 +25,7 @@ async function launch({
   const calls = [];
   let renderedFolder;
   const sessions = ["newest", "older"].map((name, index) => ({
+    hasContent: true,
     databasePath: "/project/one/agent.sqlite",
     sessionId: name,
     title: name,

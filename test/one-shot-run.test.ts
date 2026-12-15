@@ -337,7 +337,7 @@ function serviceManager(
     databasePath: "/tmp/one-shot.sqlite",
     sessionId: "main",
     service: {
-      protocol: 5,
+      protocol: 6,
       diagnostics: { state: "active" },
       version: "source",
       serviceId: "fixture",

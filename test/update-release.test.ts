@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PrivateLocalServiceStatus } from "@fungi.computer/truffle";
+import { runFungiCli } from "../src/cli.js";
 import {
   findReleaseInstall,
   pruneFungiUpdates,
@@ -33,9 +34,13 @@ const install: ReleaseInstall = {
 };
 
 /** npm and the installed launcher, answering from a table of releases. */
-function fakeRelease(latest: string, broken: ReadonlySet<string> = new Set()) {
+function fakeRelease(
+  latest: string,
+  broken: ReadonlySet<string> = new Set(),
+  current = install.version,
+) {
   const calls: string[] = [];
-  let installed = install.version;
+  let installed = current;
   const run: CommandRunner = (command) => {
     calls.push(command.join(" "));
     const [program, ...args] = command;
@@ -53,7 +58,7 @@ function fakeRelease(latest: string, broken: ReadonlySet<string> = new Set()) {
               // The installed 0.5.0 can say Spore when verifying a rollback;
               // the newly installed CLI must satisfy older updaters' fungi line.
               stdout:
-                installed === install.version
+                installed === current
                   ? `Spore ${installed}\n`
                   : `fungi ${installed}\n`,
               stderr: "",
@@ -123,7 +128,7 @@ test("the new installed CLI delegates replacement to its public version-checked 
         serviceId: "fixture",
         baseUrl: "http://localhost",
         pid: 123,
-        protocol: 5,
+        protocol: 6,
         version: "fixture-new-launcher",
         diagnostics: { state: "active" },
       });
@@ -255,6 +260,70 @@ test("a missing installed launcher receives manual reinstall guidance", async ()
   expect(String(failure)).toContain("install.sh");
 });
 
+for (const version of ["not-a-version", "", "0.29"]) {
+  test(`invalid installed version ${JSON.stringify(version)} gives plain guidance before registry access`, async () => {
+    const updates = await mkdtemp(join(tmpdir(), "fungi-update-invalid-"));
+    const release = fakeRelease("0.29.43");
+    let registryCalls = 0;
+    try {
+      await assert.rejects(
+        runFungiReleaseUpdate({
+          install: { ...install, version },
+          updates,
+          run: release.run,
+          registry: () => {
+            registryCalls++;
+            return release.registry();
+          },
+          notify: () => undefined,
+        }),
+        {
+          name: "Error",
+          message:
+            "The installed Spore version is invalid. Reinstall Spore with your package manager, then run fungi update again.",
+        },
+      );
+      expect(registryCalls).toBe(0);
+      expect(release.calls).toEqual([]);
+    } finally {
+      await rm(updates, { recursive: true, force: true });
+    }
+  });
+
+  test(`installed manifest version ${JSON.stringify(version)} is rejected before manager probes`, async () => {
+    const state = join(process.cwd(), ".botanical");
+    await mkdir(state, { recursive: true });
+    const root = await mkdtemp(join(state, "invalid-installed-version-"));
+    const launcher = join(root, "dist/fungi.cjs");
+    let managerCalls = 0;
+    try {
+      await mkdir(join(root, "dist"));
+      await writeFile(launcher, "// Installed launcher fixture.\n");
+      await writeFile(
+        join(root, "package.json"),
+        JSON.stringify({ name: "@fungi.computer/spore", version }),
+      );
+      await assert.rejects(
+        findReleaseInstall(
+          { FUNGI_LAUNCHER: launcher, FUNGI_LAUNCHER_NODE: install.node },
+          () => {
+            managerCalls++;
+            return Promise.resolve({ code: 1, stdout: "", stderr: "" });
+          },
+        ),
+        {
+          name: "Error",
+          message:
+            "The installed Spore version is invalid. Reinstall Spore with your package manager, then run fungi update again.",
+        },
+      );
+      expect(managerCalls).toBe(0);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
+
 test("a restart failure reports the installed release without claiming success or rolling it back", async () => {
   const updates = await mkdtemp(join(tmpdir(), "fungi-update-restart-"));
   const release = fakeRelease("0.0.2");
@@ -377,5 +446,138 @@ test("rollback never claims restoration when the previous version cannot start",
     );
   } finally {
     await rm(updates, { recursive: true, force: true });
+  }
+});
+
+for (const [current, latest] of [
+  ["0.29.42-ftux.2", "0.29.41"],
+  ["0.29.42", "0.29.42-ftux.9"],
+  ["0.29.42-ftux.10", "0.29.42-ftux.2"],
+] as const) {
+  test(`update keeps newer ${current} instead of latest ${latest}`, async () => {
+    const updates = await mkdtemp(join(tmpdir(), "fungi-update-newer-"));
+    const release = fakeRelease(latest, new Set(), current);
+    const messages: string[] = [];
+    try {
+      await runFungiReleaseUpdate({
+        notify: (message) => messages.push(message),
+        registry: release.registry,
+        run: release.run,
+        install: { ...install, version: current },
+        updates,
+      });
+      expect(release.installed()).toBe(current);
+      expect(release.calls).toEqual([]);
+      expect(messages.at(-1)).toBe(
+        `Spore ${current} is newer than the latest release (${latest}).`,
+      );
+    } finally {
+      await rm(updates, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const [current, latest] of [
+  ["0.29.42-ftux.2", "0.29.42"],
+  ["0.29.42-ftux.2", "0.29.42-ftux.10"],
+] as const) {
+  test(`update advances ${current} to ${latest} by SemVer precedence`, async () => {
+    const updates = await mkdtemp(join(tmpdir(), "fungi-update-semver-"));
+    const release = fakeRelease(latest, new Set(), current);
+    try {
+      await runFungiReleaseUpdate({
+        notify: () => undefined,
+        registry: release.registry,
+        run: release.run,
+        install: { ...install, version: current },
+        updates,
+      });
+      expect(release.installed()).toBe(latest);
+      expect(release.calls[0]).toContain(`@fungi.computer/spore@${latest}`);
+    } finally {
+      await rm(updates, { recursive: true, force: true });
+    }
+  });
+}
+
+test("update ignores build metadata when release precedence is equal", async () => {
+  const current = "0.29.42+local.1";
+  const updates = await mkdtemp(join(tmpdir(), "fungi-update-metadata-"));
+  const release = fakeRelease("0.29.42+registry.9", new Set(), current);
+  try {
+    await runFungiReleaseUpdate({
+      notify: () => undefined,
+      registry: release.registry,
+      run: release.run,
+      install: { ...install, version: current },
+      updates,
+    });
+    expect(release.installed()).toBe(current);
+    expect(release.calls).toEqual([]);
+  } finally {
+    await rm(updates, { recursive: true, force: true });
+  }
+});
+
+test("update installs an older latest only with an explicit downgrade request", async () => {
+  const current = "0.29.42-ftux.2";
+  const latest = "0.29.41";
+  const updates = await mkdtemp(join(tmpdir(), "fungi-update-downgrade-"));
+  const release = fakeRelease(latest, new Set(), current);
+  try {
+    await runFungiReleaseUpdate({
+      notify: () => undefined,
+      registry: release.registry,
+      run: release.run,
+      install: { ...install, version: current },
+      updates,
+      allowDowngrade: true,
+    });
+    expect(release.installed()).toBe(latest);
+    expect(release.calls[0]).toContain(`@fungi.computer/spore@${latest}`);
+  } finally {
+    await rm(updates, { recursive: true, force: true });
+  }
+});
+
+test("the CLI requires an explicit --allow-downgrade and forwards its choice", async () => {
+  const home = await mkdtemp(join(tmpdir(), "fungi-update-cli-"));
+  const choices: boolean[] = [];
+  const overrides = {
+    runReleaseUpdate: (
+      options: Parameters<typeof runFungiReleaseUpdate>[0],
+    ) => {
+      choices.push(options.allowDowngrade === true);
+      return Promise.resolve();
+    },
+  };
+  try {
+    await runFungiCli(["update"], {}, overrides, home);
+    await runFungiCli(["update", "--allow-downgrade"], {}, overrides, home);
+    expect(choices).toEqual([false, true]);
+    await assert.rejects(
+      runFungiCli(
+        ["sessions", "list", "--allow-downgrade"],
+        {},
+        overrides,
+        home,
+      ),
+      /only valid with fungi update/,
+    );
+    await assert.rejects(
+      runFungiCli(["doctor", "--allow-downgrade"], {}, overrides, home),
+      /only valid with fungi update/,
+    );
+    await assert.rejects(
+      runFungiCli(
+        ["update", "--from-source", "/unused", "--allow-downgrade"],
+        {},
+        overrides,
+        home,
+      ),
+      /cannot be combined/,
+    );
+  } finally {
+    await rm(home, { recursive: true, force: true });
   }
 });

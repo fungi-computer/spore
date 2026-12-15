@@ -1,5 +1,29 @@
 # @fungi.computer/spore
 
+## 0.29.49
+
+### Patch Changes
+
+- Changes since 0.29.48:
+
+  - fix(tui): close hung-up terminal output without losing failure status
+  - fix(tui): fit conversation activity to its text
+  - fix(tui): reserve resume titles in narrow dialogs
+  - fix(tui): preserve distinct conversation activity times
+  - fix(tui): remove duplicate new-session shortcut
+  - fix(spore): explain malformed installed versions
+  - fix(spore): install workerd native packages outside the bundle
+  - fix(spore): preserve saved work and newer builds
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/parakeet@0.22.8
+  - @fungi.computer/shiitake@0.25.39
+  - @fungi.computer/truffle@0.24.33
+  - @fungi.computer/corral@0.2.39
+  - @fungi.computer/shiitake-extensions@0.17.39
+
 ## 0.29.48
 
 ### Patch Changes

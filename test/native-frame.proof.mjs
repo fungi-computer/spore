@@ -915,6 +915,7 @@ async function runSessionPickerProof() {
   let pickerHostOpened = false;
   let pickerResumed = false;
   const pickerChoice = {
+    hasContent: true,
     title:
       "Saved native conversation with a very long title that must never overlap the date column",
     createdAt: 1,

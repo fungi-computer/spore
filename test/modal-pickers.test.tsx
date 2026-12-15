@@ -322,6 +322,7 @@ test("no raw IDs reach the main view of the pickers", async () => {
 });
 
 const session = (title: string, updatedAt: number) => ({
+  hasContent: true,
   databasePath: "/not-rendered.sqlite",
   sessionId: title,
   title,
@@ -356,8 +357,13 @@ for (const size of sizes) {
         .join("\n")
         .trimEnd();
       expect(frame).toContain("Resume a conversation");
-      expect(frame).toContain("Yesterday");
-      expect(frame).toContain("2026-10-01");
+      for (const saved of sessions)
+        expect(frame).toContain(
+          new Date(saved.updatedAt).toLocaleString(undefined, {
+            dateStyle: "short",
+            timeStyle: "medium",
+          }),
+        );
       expect(frame).toContain("Untitled");
       expect(frame).toContain("Your saved theme could not be read");
       if (renderOut !== undefined) {

@@ -82,6 +82,12 @@ test("bundled notices are independent of equal-name version discovery order", as
 
 for (const { name, version, nextVersion, license } of [
   {
+    name: "workerd",
+    version: "1.20260828.1",
+    nextVersion: "1.20260829.1",
+    license: "LICENSE.workerd",
+  },
+  {
     name: "@nodable/entities",
     version: "3.1.0",
     nextVersion: "3.1.1",

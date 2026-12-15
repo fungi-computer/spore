@@ -13,6 +13,10 @@ import { fitFooterCaption } from "./button/footer-layout.js";
 import { terminalText } from "./button/terminal-text.js";
 import { agentLabel } from "./agent-label.js";
 import type { ThemeFrameProps } from "./tui-cli-contract.js";
+import {
+  formatConversationActivity,
+  sessionChoiceDisplay,
+} from "./session-choice-display.js";
 import { useToast } from "./button/toast.js";
 
 /** What the person picked on the landing screen. */
@@ -61,16 +65,11 @@ export function displayFolder(folder: string) {
     : folder;
 }
 
-const activityDateTimeOptions: Intl.DateTimeFormatOptions = {
-  dateStyle: "short",
-  timeStyle: "medium",
-};
-
 function agentActivity(agent: PrivateLocalAgentChoice) {
   const count = `${String(agent.sessionCount)} conversation${agent.sessionCount === 1 ? "" : "s"}`;
   return agent.updatedAt === undefined
     ? count
-    : `${count} · ${new Date(agent.updatedAt).toLocaleString(undefined, activityDateTimeOptions)}`;
+    : `${count} · ${formatConversationActivity(agent.updatedAt)}`;
 }
 
 /** Bare `fungi`: who you are, which model, and your recent conversations. */
@@ -131,6 +130,11 @@ export function Landing({
   }, [loadSummary, toast, issueKey]);
   const contentWidth = Math.max(1, Math.min(84, width - 4));
   const activityWidth = Math.min(44, Math.max(0, contentWidth - 36));
+  const sessionLabels = sessions.map(sessionChoiceDisplay);
+  const sessionActivityWidth = Math.min(
+    activityWidth,
+    Math.max(0, ...sessionLabels.map((label) => Bun.stringWidth(label.when))),
+  );
   const signedIn =
     summary !== "loading" &&
     (summary.account !== undefined || summary.model !== undefined);
@@ -186,8 +190,13 @@ export function Landing({
             </>
           )}
           {detail("Folder", displayFolder(folder))}
-          <text fg={colors.foreground} attributes={2}>
-            Try local Apps: fungi oyster try
+          <text
+            fg={colors.foreground}
+            attributes={2}
+            height={1}
+            wrapMode="none"
+          >
+            {fitFooterCaption("Try local Apps: fungi oyster try", contentWidth)}
           </text>
           {notice === undefined ? null : (
             <text fg={colors.info} marginTop={1} wrapMode="word">
@@ -250,15 +259,12 @@ export function Landing({
               }
               colors={colors}
               descriptionWrap={false}
-              descriptionWidth={activityWidth}
+              descriptionWidth={sessionActivityWidth}
               choices={[
                 { name: "+ New session" },
-                ...sessions.map((session) => ({
-                  name: session.title.trim() || "Untitled",
-                  description: new Date(session.updatedAt).toLocaleString(
-                    undefined,
-                    activityDateTimeOptions,
-                  ),
+                ...sessionLabels.map((label) => ({
+                  name: label.title,
+                  description: label.when,
                 })),
               ]}
               hints={[
