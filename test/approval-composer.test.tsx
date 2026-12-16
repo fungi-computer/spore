@@ -485,7 +485,7 @@ test("an offered Git commit rule previews coverage, with the full host grammar i
   expect(review.prefix).toEqual(["git", "commit"]);
   const view = await card(review, 120);
   try {
-    expect(view.frame()).toContain("Direct argv git commit");
+    expect(view.frame()).toContain("Agents in this project can run git commit");
     expect(view.frame()).toContain(
       "Always allow “git commit” in this project…",
     );
@@ -497,14 +497,14 @@ test("an offered Git commit rule previews coverage, with the full host grammar i
       ),
     );
     expect(details).toContain("-m VALUE");
-    expect(details).toContain("Workspace Agents");
+    expect(details).toContain("Agents in this project");
     await view.press("d");
     await view.press("2");
     await view.press("Enter");
     const confirm = await waitForFrame(view.setup, (frame) =>
       frame.includes("Back"),
     );
-    expect(confirm).toContain("Direct argv git commit");
+    expect(confirm).toContain("Agents in this project can run git commit");
     expect(confirm).toContain("Back");
     expect(view.producer.answers).toEqual([]);
   } finally {
@@ -583,7 +583,7 @@ test("a Git escape presents command and reason but no internal identifiers on it
   const view = await card(exec());
   try {
     const main = view.frame();
-    expect(main).toContain("Allow `git add hello.js`?");
+    expect(main).toContain("Allow git add hello.js?");
     expect(main).toContain("Folder");
     expect(main).toContain("Git metadata is read-only");
     for (const hidden of [
@@ -733,7 +733,7 @@ for (const [width, height] of [
         "It can push, force-push or delete any branch.",
       );
       expect(visible).toContain("Remotes can use your SSH keys.");
-      expect(visible).toContain("Direct argv git push");
+      expect(visible).toContain("Agents in this project can run git push");
       expect(
         frame.match(/Git hooks in this project can run code as you/gu),
       ).toHaveLength(1);

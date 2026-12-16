@@ -5,6 +5,7 @@ import {
 } from "@fungi.computer/truffle/auth";
 import { Cli } from "@fungi.computer/lantern";
 import { Writable } from "node:stream";
+import { isatty } from "node:tty";
 import process from "node:process";
 import { z } from "zod";
 import { reportFailure } from "./button/log-event.js";
@@ -28,31 +29,47 @@ export async function runDoctor(options: {
   /** Probe/start without replacing a running service of any build. */
   localServiceStart: PrivateLocalServiceManager["start"];
   interactive?: boolean;
+  /** Instructions name TUI commands when this runs in an admitted pane. */
+  inPane?: boolean;
   write: (message: string) => void;
   connect?: (url: string) => Promise<boolean>;
 }): Promise<boolean> {
   let passed = true;
   const cli = new Cli({
     brand: "fungi",
-    output: new Writable({
-      write(chunk: string | Uint8Array, _encoding, callback) {
-        options.write(chunk.toString());
-        callback();
-      },
-    }),
-    interactive: options.interactive ?? false,
+    output: Object.assign(
+      new Writable({
+        write(chunk: string | Uint8Array, _encoding, callback) {
+          options.write(chunk.toString());
+          callback();
+        },
+      }),
+      { columns: isatty(process.stdout.fd) ? process.stdout.columns : 80 },
+    ),
+    interactive:
+      options.inPane === true ? false : (options.interactive ?? false),
   });
-  const check = cli.checklist();
+  const checklist = cli.checklist();
+  const message = (text: string) => {
+    if (options.inPane === true) cli.message(text);
+    else cli.info(text);
+  };
   const report = (label: string, ok: boolean, detail: string) => {
     if (!ok) passed = false;
-    check(label, ok, detail);
+    if (options.inPane === true)
+      cli.message(`${ok ? "PASS" : "FAIL"} ${label}: ${detail}`);
+    else checklist(label, ok, detail);
   };
   // Setup the person has not done yet is not a failure: it is listed as SETUP
   // and does not fail the run.
   const setup = (label: string, detail: string) => {
-    options.write(`SETUP ${label}: ${detail}\n`);
+    message(`SETUP ${label}: ${detail}`);
   };
-  options.write("fungi doctor\n");
+  const login = options.inPane === true ? "/login" : "fungi login";
+  const fungiLogin =
+    options.inPane === true ? "/login" : "fungi login --provider fungi";
+  const doctor = options.inPane === true ? "/doctor" : "fungi doctor";
+  message("Installation checks");
   try {
     const service = await options.localServiceStart({ replaceRunning: false });
     const diagnostics = service.diagnostics;
@@ -78,9 +95,9 @@ export async function runDoctor(options: {
       header: z.object({ glibcVersionRuntime: z.string().optional() }),
     })
     .parse(process.report.getReport());
-  options.write(`Platform: ${process.platform} ${process.arch}\n`);
-  options.write(
-    `glibc: ${process.platform === "linux" ? (header.glibcVersionRuntime ?? "not detected") : "not applicable"}\n`,
+  message(`Platform: ${process.platform} ${process.arch}`);
+  message(
+    `glibc: ${process.platform === "linux" ? (header.glibcVersionRuntime ?? "not detected") : "not applicable"}`,
   );
   try {
     const account = await options.fungiAccount();
@@ -92,7 +109,7 @@ export async function runDoctor(options: {
         true,
         account.team !== undefined
           ? `Saved Fungi login · ${account.team.name}`
-          : "Saved Fungi login; select a Team with fungi login --provider fungi",
+          : `Saved Fungi login; choose a Team with ${fungiLogin}`,
       );
   } catch (cause) {
     reportFailure("doctor-team-auth-check", cause);
@@ -109,12 +126,7 @@ export async function runDoctor(options: {
       report("Fungi models", true, "selected Team ready");
     } else if (account === undefined)
       setup("Fungi models", "Not set up. Optional.");
-    else
-      report(
-        "Fungi models",
-        false,
-        "Sign in to Fungi with fungi login --provider fungi",
-      );
+    else report("Fungi models", false, `Sign in to Fungi with ${fungiLogin}`);
   } catch (cause) {
     reportFailure("doctor-model-check", cause);
     report("Fungi models", false, "Could not check provider configuration");
@@ -184,21 +196,23 @@ export async function runDoctor(options: {
       reachable,
       reachable
         ? "HTTP endpoint reachable"
-        : "Endpoint unavailable. Check your network connection, then run fungi doctor.",
+        : `Endpoint unavailable. Check your network connection, then run ${doctor}.`,
     );
   } catch (cause) {
     reportFailure("doctor-connectivity-check", cause);
     report(
       "connectivity",
       false,
-      "Check your network connection, then run fungi doctor.",
+      `Check your network connection, then run ${doctor}.`,
     );
   }
   report("version", true, options.version + " (installed)");
-  options.write(
+  message(
     modelProviderReady
-      ? "Next: run fungi.\n"
-      : "Next: run fungi login to use a subscription, an API key or Fungi models, then run fungi.\n",
+      ? options.inPane === true
+        ? "Ready. Send a message in chat."
+        : "Next: run fungi."
+      : `Next: ${login} to connect a model.`,
   );
   return passed;
 }

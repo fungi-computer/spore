@@ -897,8 +897,17 @@ function TuiFrameConversation({
     footerModel === undefined
       ? undefined
       : formatModelWithLevel(footerModel, modelControls.selectedReasoning);
+  const sandboxLabel =
+    sandboxStatus === undefined
+      ? ""
+      : sandboxStatus.mode === "full-access"
+        ? "full access"
+        : sandboxStatus.mode === "workspace"
+          ? "workspace · sandboxed"
+          : "read-only · sandboxed";
   const footer = footerLayout({
     width: width - 2 * inset,
+    chips: sandboxLabel,
     status: `● ${serviceRecovery === undefined ? sessionStateLabel(displayedState, waitingOnAnswer) : "reconnecting"}`,
     compactStatus: `● ${serviceRecovery === undefined ? sessionStateLabel(displayedState, waitingOnAnswer) : "reconnecting"}`,
     model: footerModelIdentity,
@@ -922,23 +931,24 @@ function TuiFrameConversation({
     () => [
       { slot: "state", order: 0, text: footer.statusText, tone: statusTone },
       { slot: "model", order: 1, text: footer.modelText, tone: "muted" },
-      ...(sandboxStatus === undefined
+      ...(sandboxStatus === undefined || footer.chipsText === ""
         ? []
         : [
             {
               slot: "chips",
               order: 0,
-              text:
-                sandboxStatus.mode === "full-access"
-                  ? "full access"
-                  : sandboxStatus.mode === "workspace"
-                    ? "workspace · sandboxed"
-                    : "read-only · sandboxed",
+              text: footer.chipsText,
               tone: sandboxStatus.available ? "muted" : "warning",
             } satisfies PaneStatusItem,
           ]),
     ],
-    [footer.statusText, footer.modelText, statusTone, sandboxStatus],
+    [
+      footer.statusText,
+      footer.modelText,
+      footer.chipsText,
+      statusTone,
+      sandboxStatus,
+    ],
   );
   usePaneStatus(footerItems);
   return (

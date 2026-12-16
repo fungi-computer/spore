@@ -72,6 +72,7 @@ function confirmTerminalTermination(
   kit: PaneKit,
   colors: ReturnType<PaneKit["theme"]["read"]>["colors"],
   quitting: boolean,
+  programName: string | undefined,
   accept: () => Promise<boolean>,
 ) {
   return new Promise<boolean>((resolve) => {
@@ -80,13 +81,26 @@ function confirmTerminalTermination(
       (handle) => (
         <TerminationPrompt
           quitting={quitting}
+          programName={programName}
           colors={colors}
           choices={[
             {
-              name: quitting ? "Keep shells running" : "Keep local shell open",
+              name:
+                programName === undefined
+                  ? quitting
+                    ? "Keep shells running"
+                    : "Keep local shell open"
+                  : `Keep ${programName} open`,
             },
             {
-              name: quitting ? "Quit and terminate" : "Terminate and close",
+              name:
+                programName === undefined
+                  ? quitting
+                    ? "Quit and terminate"
+                    : "Terminate and close"
+                  : quitting
+                    ? "Quit and stop"
+                    : `Close ${programName}`,
               tone: "destructive",
             },
           ]}
@@ -125,9 +139,11 @@ function confirmTerminalTermination(
 function TerminalPane({
   terminal,
   label,
+  programName,
 }: Readonly<{
   terminal: Awaited<ReturnType<typeof openLocalTerminal>>;
   label: string;
+  programName?: string | undefined;
 }>) {
   const kit = usePaneKit();
   const [frame, setFrame] = useState<LocalTerminalFrame>(() => terminal.read());
@@ -198,21 +214,27 @@ function TerminalPane({
       terminal.paste(new TextDecoder().decode(event.bytes));
     });
     const confirm = (quitting: boolean) =>
-      confirmTerminalTermination(kit, colors, quitting, async () => {
-        if (quitting) return true;
-        try {
-          await terminal.close();
-          return true;
-        } catch (cause) {
-          kit.toast({
-            variant: "error",
-            duration: "until-dismissed",
-            message: "The local shell could not be closed cleanly",
-          });
-          reportFailure("local-terminal-confirm-close", cause);
-          return false;
-        }
-      });
+      confirmTerminalTermination(
+        kit,
+        colors,
+        quitting,
+        programName,
+        async () => {
+          if (quitting) return true;
+          try {
+            await terminal.close();
+            return true;
+          } catch (cause) {
+            kit.toast({
+              variant: "error",
+              duration: "until-dismissed",
+              message: "The local shell could not be closed cleanly",
+            });
+            reportFailure("local-terminal-confirm-close", cause);
+            return false;
+          }
+        },
+      );
     // An idle shell closes at once; only running jobs ask first.
     const guard = kit.guardClose(() =>
       admitTerminalTermination(
@@ -235,7 +257,7 @@ function TerminalPane({
       guard();
       quit();
     };
-  }, [kit, terminal, colors]);
+  }, [kit, terminal, colors, programName]);
   return (
     <box flexDirection="column" width="100%" height="100%" position="relative">
       <box flexGrow={1} overflow="hidden">
@@ -312,9 +334,11 @@ function TerminalExit({
 function MacTerminalPane({
   terminal,
   label,
+  programName,
 }: Readonly<{
   terminal: Awaited<ReturnType<typeof openMacTerminal>>;
   label: string;
+  programName?: string | undefined;
 }>) {
   const kit = usePaneKit();
   const controls = useMemo(
@@ -374,7 +398,7 @@ function MacTerminalPane({
       controls.input(new TextEncoder().encode(text));
     });
     const confirm = (quitting: boolean) =>
-      confirmTerminalTermination(kit, colors, quitting, () =>
+      confirmTerminalTermination(kit, colors, quitting, programName, () =>
         Promise.resolve(true),
       );
     const guardedClose = async () => {
@@ -414,7 +438,7 @@ function MacTerminalPane({
       guard();
       quit();
     };
-  }, [kit, terminal, colors, controls]);
+  }, [kit, terminal, colors, controls, programName]);
   // PaneKit, not the renderer's global focused renderable, exclusively routes
   // keyboard/paste. Focusing the native cell would install a competing listener.
   return (
@@ -450,6 +474,8 @@ export type LocalProgram = Readonly<{
   /** A shell key that opens this program beside the focused pane. */
   binding?: string;
   aliases?: readonly string[];
+  /** Whether opening this program transfers keyboard focus. */
+  focus?: boolean;
   command: readonly string[];
   cwd: string;
   env: Readonly<Record<string, string>>;
@@ -495,6 +521,7 @@ function localTerminalKind(
     name,
     description,
     target: { kind },
+    focus: program?.focus ?? true,
   };
   if (program?.aliases !== undefined)
     launcher = { ...launcher, aliases: program.aliases };
@@ -530,7 +557,11 @@ function localTerminalKind(
             return createElement(
               PaneProvider,
               { kit },
-              createElement(MacTerminalPane, { terminal, label }),
+              createElement(MacTerminalPane, {
+                terminal,
+                label,
+                programName: program?.name,
+              }),
             );
           }
           const terminal = await openLocalTerminal({
@@ -553,7 +584,11 @@ function localTerminalKind(
           return createElement(
             PaneProvider,
             { kit },
-            createElement(TerminalPane, { terminal, label }),
+            createElement(TerminalPane, {
+              terminal,
+              label,
+              programName: program?.name,
+            }),
           );
         },
       };

@@ -1,5 +1,19 @@
 # @fungi.computer/spore
 
+## 0.29.59
+
+### Patch Changes
+
+- Changes since 0.29.58:
+
+  - fix(spore): preserve status when narrow panes omit the model
+  - fix(tui): keep chat focus and clarify pane and approval copy
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/parakeet@0.22.14
+  - @fungi.computer/truffle@0.24.39
+
 ## 0.29.58
 
 ### Patch Changes

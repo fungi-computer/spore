@@ -1180,6 +1180,7 @@ export async function runFungiCli(
       endpoint: selected?.endpoint,
       version: fungiVersion,
       interactive: interactiveTerminal(),
+      inPane: process.env.FUNGI_TUI_PANE === "1",
       write: (message) => stdout.write(message),
     });
     if (!passed)
@@ -2083,6 +2084,7 @@ export async function runFungiCli(
         await runLocalAuthCli(args, authOptions);
       });
     const authCall = authOptionsFromIo(io, credentialPath, configRoot);
+    authCall.inPane = process.env.FUNGI_TUI_PANE === "1";
     if (command === "login")
       authCall.interaction = linearAuthInteraction(
         interactiveTerminal(),
@@ -2119,10 +2121,13 @@ export async function runFungiCli(
       (authCall.providerId === undefined || authCall.providerId === "fungi")
     ) {
       const login = await readFungiStatus();
+      const loginCommand = authCall.inPane ? "/login" : "fungi login";
       stdout.write(
         login === undefined
-          ? "Fungi account: not signed in. Run fungi login.\n"
-          : `Fungi account: ${parseFungiMcpEndpoint(login.issuer).host} · ${login.team === undefined ? "no Team chosen; run fungi login --provider fungi" : `${login.team.name} (${login.team.handle})`}\n`,
+          ? authCall.inPane
+            ? "Fungi: not signed in. Use /login.\n"
+            : "Fungi account: not signed in. Run fungi login.\n"
+          : `Fungi account: ${parseFungiMcpEndpoint(login.issuer).host} · ${login.team === undefined ? `no Team chosen; use ${loginCommand}${authCall.inPane ? "" : " --provider fungi"}` : `${login.team.name} (${login.team.handle})`}\n`,
       );
     }
     try {

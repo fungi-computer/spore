@@ -271,6 +271,8 @@ export type PaneLauncher<Target extends PaneTarget = PaneTarget> = Readonly<{
   target: Target;
   /** Slash aliases for a host-admitted program. */
   aliases?: readonly string[];
+  /** Keep typing in the current pane when opening a reference view. */
+  focus?: boolean;
   /** A shell key binding that opens this pane beside the focused one. */
   binding?: string;
 }>;

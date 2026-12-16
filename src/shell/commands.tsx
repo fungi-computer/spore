@@ -353,7 +353,7 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
             run(async () => {
               const outcome = await current.current.registry.open(
                 launcher.target,
-                true,
+                launcher.focus,
                 { direction: "beside", afterPaneId: focused() ?? null },
               );
               if (outcome.kind === "refused")

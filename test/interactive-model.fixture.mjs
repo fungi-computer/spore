@@ -34,6 +34,10 @@ if (transportFailure) {
 }
 const faux = fauxProvider({
   provider: "openai",
+  models:
+    mode === "builtin-panes"
+      ? [{ id: "ftux-model-with-a-long-name" }]
+      : undefined,
   tokensPerSecond: 100,
   tokenSize: { min: 1, max: 1 },
 });

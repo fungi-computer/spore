@@ -31,6 +31,7 @@ export function builtinPrograms(
     aliases: [alias],
     command: [...host.command, alias],
     cwd: host.cwd,
-    env: host.env,
+    env: { ...host.env, FUNGI_TUI_PANE: "1" },
+    focus: false,
   }));
 }

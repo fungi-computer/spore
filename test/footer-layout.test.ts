@@ -46,11 +46,11 @@ for (const width of [60, 80, 100, 140]) {
   }
 }
 
-test("keeps the complete provider/model identity or omits it when space runs out", () => {
+test("keeps complete model names when provider names no longer fit", () => {
   const input = { status: "● idle", compactStatus: "● idle", model };
   expect(footerLayout({ ...input, width: 48 }).modelText).toBe(model);
   expect(footerLayout({ ...input, width: 25 }).modelText).toBe(model);
-  expect(footerLayout({ ...input, width: 19 }).modelText).toBe("");
+  expect(footerLayout({ ...input, width: 19 }).modelText).toBe("gpt-6-sol");
   expect(
     footerLayout({
       ...input,
@@ -70,7 +70,7 @@ test("all widths from 30–160 retain whole state without clipping provider/mode
         compactStatus: `● ${sessionStateLabel(state)}`,
         model,
       });
-      expect([model, ""]).toContain(result.modelText);
+      expect([model, "gpt-6-sol", ""]).toContain(result.modelText);
       if (width >= 40) expect(result.modelText).toBe(model);
       expect([
         `● ${sessionStateLabel(state)}`,
@@ -127,6 +127,61 @@ test("context use follows the model only when both fit whole", () => {
   // Too narrow for both: the model identity keeps its place.
   expect(footerLayout({ ...input, width: 25 }).modelText).toBe(model);
   expect(footerLayout({ ...input, width: 48, model: "" })).toMatchObject({
+    modelText: "",
+  });
+});
+
+test("permission chips share the model's cell budget at 60 columns", () => {
+  const model = "openai/gpt-5.6-terra (medium)";
+  const result = footerLayout({
+    width: 58,
+    status: "● idle",
+    compactStatus: "● idle",
+    model,
+    chips: "workspace · sandboxed",
+    context: "0 tokens",
+  });
+  expect(result.modelText).toBe(model);
+  expect(result.chipsText).toBe("workspace · sandboxed");
+  expect(
+    stringWidth(
+      [result.statusText, result.chipsText, result.modelText]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  ).toBeLessThanOrEqual(58);
+});
+
+test("footer fields fit together as whole fields across narrow pane widths", () => {
+  for (let width = 0; width <= 160; width++) {
+    const result = footerLayout({
+      width,
+      status: "● idle",
+      compactStatus: "● idle",
+      chips: "workspace · sandboxed",
+      model: "openai/gpt-5.6-terra (medium)",
+      context: "100 tokens",
+    });
+    const line = [result.statusText, result.chipsText, result.modelText]
+      .filter(Boolean)
+      .join(" ");
+    expect(stringWidth(line)).toBeLessThanOrEqual(width);
+    expect(["", "workspace · sandboxed"]).toContain(result.chipsText);
+  }
+});
+
+test("keeps the status dot when the model cannot fit in a split pane", () => {
+  expect(
+    footerLayout({
+      width: 36,
+      status: "● idle",
+      compactStatus: "● idle",
+      chips: "workspace · sandboxed",
+      model: "openai/gpt-6.1-sol",
+    }),
+  ).toMatchObject({
+    statusText: "● idle",
+    chipsText: "workspace · sandboxed",
     modelText: "",
   });
 });

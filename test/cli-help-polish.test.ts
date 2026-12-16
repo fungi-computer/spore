@@ -94,7 +94,7 @@ test("doctor prints its title once", async () => {
     },
   });
   expect(
-    text.split("\n").filter((line) => line === "fungi doctor"),
+    text.split("\n").filter((line) => line === "Installation checks"),
   ).toHaveLength(1);
 });
 

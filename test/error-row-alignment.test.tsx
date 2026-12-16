@@ -116,7 +116,7 @@ for (const width of [80, 160]) {
       );
       expect(frame.split("Internal model error, ref failed.")).toHaveLength(2);
       expect(frame).not.toContain("This run couldn’t finish");
-      expect(frame).toContain("forage.search");
+      expect(frame).toContain("Ran script");
       await captureFrame(
         setup,
         process.env.TUI_ERROR_ROW_CAPTURE_DIR,
@@ -129,7 +129,7 @@ for (const width of [80, 160]) {
         setup,
         (value) => !value.includes("Reply failed"),
       );
-      expect(dismissed).toContain("forage.search");
+      expect(dismissed).toContain("Ran script");
       expect(dismissed).toContain("Internal model error, ref failed.");
     } finally {
       await destroyTestRenderer(setup);

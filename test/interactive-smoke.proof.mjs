@@ -800,7 +800,7 @@ const scenariosSchema = z
       model: z.boolean().optional(),
       setup: z.boolean().optional(),
       runtime: z.literal("public").optional(),
-      program: z.literal("oyster-notice").optional(),
+      program: z.enum(["oyster-notice", "oauth-cancel"]).optional(),
       steps: z.array(stepSchema).min(1),
     }),
   )
@@ -1050,7 +1050,7 @@ async function runGauntlet() {
           let activeStep;
           const started = Date.now();
           try {
-            if (scenario.name === "approval")
+            if (["approval", "builtin-panes"].includes(scenario.name))
               await run(["git", "init", "--quiet"], project, env);
             if (scenario.model) {
               await mkdir(join(home, ".fungi/service"), {
@@ -1119,14 +1119,16 @@ async function runGauntlet() {
                 );
             }
             const caseCommand =
-              scenario.program === "oyster-notice"
+              scenario.program !== undefined
                 ? [
                     process.execPath,
                     "--config=/dev/null",
                     "--no-env-file",
                     fileURLToPath(
                       new URL(
-                        "../../../packages/oyster/test/standalone/terminal-notice.fixture.mjs",
+                        scenario.program === "oyster-notice"
+                          ? "../../../packages/oyster/test/standalone/terminal-notice.fixture.mjs"
+                          : "./oauth-cancel.fixture.mjs",
                         import.meta.url,
                       ),
                     ),

@@ -208,7 +208,7 @@ test("doctor reports actual failed checks without exposing credentials or blocki
   expect(output).toContain("PASS Local diagnostics: ACTIVE");
   expect(output).toContain("SETUP Fungi sign-in: Not signed in to Fungi.");
   expect(output).toContain("SETUP Fungi models: Not set up.");
-  expect(output).toContain("Next: run fungi login to use a subscription");
+  expect(output).toContain("Next: fungi login to connect a model.");
   expect(output).not.toContain("FAIL sign-in");
   expect(output).toContain(`Platform: ${process.platform} ${process.arch}`);
   expect(output).toContain("glibc:");
@@ -238,7 +238,7 @@ test("doctor treats an untouched install as unfinished setup, not failure", asyn
   });
   expect(passed).toBe(true);
   expect(output).not.toContain("FAIL");
-  expect(output).toContain("Next: run fungi login");
+  expect(output).toContain("Next: fungi login to connect a model.");
 });
 
 test("doctor reports Fungi readiness separately from a working subscription", async () => {

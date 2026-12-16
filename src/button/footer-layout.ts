@@ -26,27 +26,33 @@ export function footerLayout({
   compactStatus,
   model = "",
   context,
+  chips = "",
 }: Readonly<{
   width: number;
   status: string;
   compactStatus: string;
   model?: string | undefined;
+  /** Permission/status chips consume the same row budget as the model. */
+  chips?: string | undefined;
   /** Formatted context use, e.g. `12K/200K`. */
   context?: string | undefined;
 }>) {
   const budget = Math.max(0, width);
+  let chipsText = stringWidth(chips) <= budget ? chips : "";
   const used = (state: string, identity: string) =>
-    stringWidth([state, identity].filter(Boolean).join(" "));
+    stringWidth([state, chipsText, identity].filter(Boolean).join(" "));
   // The owner label is agent · model (reasoning) · credential. Keep the
   // model's prefix, removing complete fields before shortening its words.
   const parts = model.split(" · ");
   const identity = parts.length > 1 ? (parts[1] ?? "") : model;
   const name = identity.replace(/ \([^)]*\)$/u, "");
+  const shortName = name.slice(name.indexOf("/") + 1);
   const models = [
     model,
     ...(parts.length > 1 ? [parts.slice(1).join(" · ")] : []),
     identity,
     name,
+    shortName,
   ];
   let statusText = status;
   let modelText = models.find((candidate) => used(status, candidate) <= budget);
@@ -60,13 +66,16 @@ export function footerLayout({
     // The complete status word still fits without clipping.
     if (statusText.startsWith("● ") && used(statusText, prefix) > budget)
       statusText = statusText.slice(2);
+    if (used(statusText, modelText) > budget) modelText = shortName;
     while (modelText && used(statusText, modelText) > budget) {
       const boundary = modelText.lastIndexOf(" ");
       modelText = boundary < 0 ? "" : modelText.slice(0, boundary);
     }
+    if (modelText === "") statusText = compactStatus;
   }
   // Below the supported terminal widths, omit whole fields, never clip words.
   if (stringWidth(statusText) > budget) statusText = "";
+  if (used(statusText, "") > budget) chipsText = "";
   if (context !== undefined && modelText !== "") {
     const withContext = `${modelText} · ${context}`;
     if (used(statusText, withContext) <= budget) modelText = withContext;
@@ -74,6 +83,7 @@ export function footerLayout({
   return {
     statusText,
     modelText,
+    chipsText,
     statusWidth: stringWidth(statusText),
     modelWidth: stringWidth(modelText),
   };

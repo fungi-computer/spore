@@ -10,6 +10,8 @@ import { useDialog, type PaneKindEntry } from "../src/button/index.js";
 import { conversationPane } from "../src/panes/conversation/index.js";
 import { PaneWorkspace } from "../src/shell/workspace.js";
 import type { createPaneRegistry } from "../src/shell/registry.js";
+import { builtinPrograms } from "../src/builtin-programs.js";
+import { programPanes } from "../src/panes/terminal/index.js";
 import { createTuiFixture } from "./fixture.js";
 import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
 import { captureFrame } from "./frame-capture.js";
@@ -71,6 +73,7 @@ async function frameFor(
 function frame(
   apps?: Parameters<typeof TuiFrame>[0]["apps"],
   chooseConversation?: () => void,
+  paneKinds?: readonly PaneKindEntry[],
 ) {
   const fixture = createTuiFixture();
   const commands = createWhistle();
@@ -83,6 +86,7 @@ function frame(
         commands={commands}
         commandHost={host}
         apps={apps}
+        paneKinds={paneKinds}
         chooseConversation={chooseConversation}
       />
     ),
@@ -289,3 +293,28 @@ test("an unfocused conversation does not take keys typed into another pane", asy
     await view.close();
   }
 }, 30_000);
+
+test("typing /apps after opening Board stays in chat, not the real program PTY", async () => {
+  const programs = builtinPrograms({
+    command: [
+      process.execPath,
+      "-e",
+      "process.stdout.write('Board ready\\n'); process.stdin.on('data', data => process.stdout.write('BOARD INPUT:' + data));",
+      "--",
+    ],
+    cwd: process.cwd(),
+    env: { PATH: process.env.PATH ?? "" },
+  });
+  const { host, node } = frame(undefined, undefined, programPanes(programs));
+  const view = await frameFor(node, host);
+  try {
+    await view.shows((text) => text.includes("Ask anything"));
+    await view.run("Open board");
+    await view.shows((text) => text.includes("Board ready"));
+    await view.type("/apps");
+    await view.shows((text) => text.includes("Sign in to Fungi"));
+    expect(view.setup.captureCharFrame()).not.toContain("BOARD INPUT:/apps");
+  } finally {
+    await view.close();
+  }
+}, 20000);

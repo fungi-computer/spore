@@ -390,7 +390,11 @@ function WorkspaceHost({
       description: launcher.description,
       open: async (handle: ReturnType<DialogController["show"]>) => {
         handle.dismiss();
-        const outcome = await registry?.open(launcher.target, true, placement);
+        const outcome = await registry?.open(
+          launcher.target,
+          launcher.focus,
+          placement,
+        );
         if (outcome?.kind === "refused") throw new Error(outcome.reason);
       },
     }));

@@ -19,6 +19,8 @@ test("doctor prints the current FAILED code/since after the startup probe", asyn
   let reads = 0;
   let output = "";
   await runDoctor({
+    interactive: true,
+    inPane: true,
     localServiceStart: () => {
       reads++;
       return Promise.resolve(status);
@@ -39,6 +41,7 @@ test("doctor prints the current FAILED code/since after the startup probe", asyn
   });
   expect(output).toContain(`FAILED sink-write-failed since ${since}`);
   expect(reads).toBe(1);
+  expect(output).not.toMatch(/[│◇◆]/u);
 });
 
 test("doctor gives a retry command when the network request fails", async () => {

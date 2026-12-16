@@ -56,6 +56,7 @@ test("the Board ships as an installed program extension with its own key", async
       description: "What needs you, what is stuck, what shipped today",
       target: { kind: "extension:board.board" },
       binding: "<leader>b",
+      focus: true,
     });
   } finally {
     await cleanup();

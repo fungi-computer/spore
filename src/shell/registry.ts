@@ -458,9 +458,12 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
       // A replacement is prepared offscreen; the working pane retains its
       // commands and focus until acquisition has completed successfully.
       if (previous === undefined) {
+        // Registration raises the new window; honor a background opening.
+        const currentFocus = layout.order.at(-1);
         mounts.set(paneId, pane);
         layout.register(paneId, { x: 0, y: 0, ...bounds }, options.minima);
         if (launch.focus) layout.focus(paneId);
+        else if (currentFocus !== undefined) layout.focus(currentFocus);
       }
       pane.node = await launch.instance.render(kit);
       if (!signal.aborted) {
