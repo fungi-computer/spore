@@ -1773,6 +1773,8 @@ test("the production CLI handles /help without submitting a model prompt", async
           "loop",
           "plan",
           "compact",
+          "context",
+          "usage",
           "name",
           "reload",
           "archive",

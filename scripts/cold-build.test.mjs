@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
+import { createRequire, findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
 import {
   existsSync,
   mkdirSync,
@@ -11,7 +12,7 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
@@ -95,6 +96,7 @@ test("TUI builds and checks in a clean checkout after Parakeet cache restoration
       join(checkout, "apps/tui/node_modules/@fungi.computer/parakeet"),
     );
     const owner = join(checkout, "packages/parakeet");
+    const parakeet = createRequire(join(injected, "package.json"));
     assert.notEqual(
       injected,
       owner,
@@ -107,6 +109,18 @@ test("TUI builds and checks in a clean checkout after Parakeet cache restoration
     // empty, so every prerequisite, native ones included, also builds cold.
     turbo("cold-parakeet", ["build"], "@fungi.computer/parakeet", "local:w");
     assert.ok(existsSync(join(injected, "dist/headless.d.ts")));
+    const capsManifest = findPackageJSON(
+      "@fungi.computer/caps/lib/format-money",
+      pathToFileURL(join(injected, "package.json")),
+    );
+    assert.ok(capsManifest);
+    const injectedCaps = realpathSync(dirname(capsManifest));
+    const capsOwner = join(checkout, "packages/caps");
+    assert.notEqual(injectedCaps, realpathSync(capsOwner));
+    // Caps is injected into Parakeet's React19 closure as well. A cache hit
+    // restores only the owner's dist; both runtime copies must be synchronized.
+    rmSync(join(capsOwner, "dist"), { recursive: true });
+    rmSync(join(injectedCaps, "dist"), { recursive: true });
     rmSync(join(owner, "dist"), { recursive: true });
     rmSync(join(injected, "dist"), { recursive: true });
     assert.equal(existsSync(join(checkout, "apps/tui/dist")), false);
@@ -125,8 +139,11 @@ test("TUI builds and checks in a clean checkout after Parakeet cache restoration
       readFileSync(join(owner, "dist/headless.d.ts"), "utf8"),
     );
     assert.ok(existsSync(join(checkout, "apps/tui/dist/cli.js")));
+    assert.equal(
+      readFileSync(join(injectedCaps, "dist/lib/format-money.js"), "utf8"),
+      readFileSync(join(capsOwner, "dist/lib/format-money.js"), "utf8"),
+    );
     const consumer = createRequire(join(checkout, "apps/tui/package.json"));
-    const parakeet = createRequire(join(injected, "package.json"));
     assert.equal(parakeet.resolve("react"), consumer.resolve("react"));
     assert.notEqual(
       parakeet.resolve("react"),
@@ -136,6 +153,7 @@ test("TUI builds and checks in a clean checkout after Parakeet cache restoration
     // Cached consumers still need the installed runtime files. This catches a
     // sync task that was accidentally made cacheable or moved into TUI's script.
     rmSync(join(injected, "dist"), { recursive: true });
+    rmSync(join(injectedCaps, "dist"), { recursive: true });
     turbo("cached-tui", ["build", "lint", "typecheck"], tuiPackage);
     assert.ok(
       readFileSync(join(work, "cached-tui.log"), "utf8").includes(

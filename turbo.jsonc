@@ -74,6 +74,7 @@
         "tsconfig*.json",
         "scripts/cold-build.test.mjs",
         "$TURBO_ROOT$/packages/parakeet/{package.json,turbo.jsonc,tsconfig*.json}",
+        "$TURBO_ROOT$/packages/caps/{package.json,turbo.jsonc,tsconfig*.json}",
         "$TURBO_ROOT$/{package.json,turbo.jsonc,pnpm-workspace.yaml,pnpm-lock.yaml}",
         "$TURBO_ROOT$/tooling/repository/scripts/turbo.mjs",
         "$TURBO_ROOT$/*/*/turbo.{json,jsonc}",

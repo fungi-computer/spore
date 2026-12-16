@@ -263,6 +263,7 @@ export async function commandRuns(): Promise<readonly CommandRun[]> {
           {
             account: account(true),
             sourceId: "modal-model",
+            effectiveModel: () => Promise.resolve(null),
             namespace: "session",
             models: ["Alpha", "Beta"].map((name) => ({
               providerId: "alpha",

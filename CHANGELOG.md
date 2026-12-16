@@ -1,5 +1,24 @@
 # @fungi.computer/spore
 
+## 0.29.62
+
+### Patch Changes
+
+- Changes since 0.29.61:
+
+  - fix(caps): synchronize injected runtime files after cache restore
+  - fix(parakeet): share effective selection and settings row controls
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/parakeet@0.22.17
+  - @fungi.computer/session-wire@0.0.41
+  - @fungi.computer/shiitake@0.25.45
+  - @fungi.computer/corral@0.2.45
+  - @fungi.computer/shiitake-extensions@0.17.45
+  - @fungi.computer/truffle@0.24.42
+
 ## 0.29.61
 
 ### Patch Changes
