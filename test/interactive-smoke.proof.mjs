@@ -597,6 +597,7 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
                 "Board did not render the project's work",
                 30000,
               );
+              await leader("l");
               await leader("x");
               await expect(
                 (text) =>
@@ -616,6 +617,7 @@ async function runVariant(command, variant, appDirectoryResponseSchema) {
                 `${name} never finished its CLI command`,
                 30000,
               );
+              await leader("l");
               await leader("x");
             }
             await expect(

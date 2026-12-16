@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.29.60",
+  "version": "0.29.61",
   "private": false,
   "type": "module",
   "bin": {
@@ -39,22 +39,22 @@
     "proof:picker-stress": "bun test/picker-stress.proof.mjs"
   },
   "dependencies": {
-    "@fungi.computer/agar": "0.44.0",
-    "@fungi.computer/approvals": "0.5.3",
+    "@fungi.computer/agar": "0.44.1",
+    "@fungi.computer/approvals": "0.5.4",
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/cli-version": "0.0.2",
-    "@fungi.computer/computer-contract": "0.6.42",
-    "@fungi.computer/corral": "0.2.43",
+    "@fungi.computer/computer-contract": "0.6.43",
+    "@fungi.computer/corral": "0.2.44",
     "@fungi.computer/gills": "0.4.0",
     "@fungi.computer/lantern": "0.4.8",
     "@fungi.computer/maosaico": "0.3.1",
-    "@fungi.computer/nacre": "0.16.23",
-    "@fungi.computer/parakeet": "0.22.15",
-    "@fungi.computer/shiitake": "0.25.43",
-    "@fungi.computer/shiitake-extensions": "0.17.43",
+    "@fungi.computer/nacre": "0.16.24",
+    "@fungi.computer/parakeet": "0.22.16",
+    "@fungi.computer/shiitake": "0.25.44",
+    "@fungi.computer/shiitake-extensions": "0.17.44",
     "@fungi.computer/stipe": "0.1.3",
-    "@fungi.computer/truffle": "0.24.40",
-    "@fungi.computer/veil": "0.13.2",
+    "@fungi.computer/truffle": "0.24.41",
+    "@fungi.computer/veil": "0.13.3",
     "@fungi.computer/whistle": "0.4.1",
     "@opencode-ai/pty": "0.3.0",
     "@opentui/core": "0.5.10",
@@ -75,7 +75,7 @@
     "write-file-atomic": "8.0.0",
     "ws": "8.18.0",
     "zod": "4.4.3",
-    "@fungi.computer/session-wire": "0.0.39"
+    "@fungi.computer/session-wire": "0.0.40"
   },
   "dependenciesMeta": {
     "@fungi.computer/parakeet": {
@@ -87,9 +87,9 @@
     "@earendil-works/pi-ai": "1.5.2",
     "@fungi.computer/capnweb": "0.12.0-fungi.0",
     "@fungi.computer/mule": "0.4.4",
-    "@fungi.computer/parakeet-testing": "0.3.43",
+    "@fungi.computer/parakeet-testing": "0.3.44",
     "@fungi.computer/sigils": "0.3.3",
-    "@fungi.computer/watchdog": "0.2.2",
+    "@fungi.computer/watchdog": "0.2.3",
     "@types/node": "24.13.3",
     "@types/react": "18.3.3",
     "@types/semver": "7.8.0",
