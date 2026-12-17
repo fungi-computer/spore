@@ -35,7 +35,7 @@ try {
     "--name",
     owner.workerName,
     "--label",
-    `${proofOwnerPidLabel}=${owner.pid}`,
+    `${proofOwnerPidLabel}=${owner.owner}`,
     "--label",
     `${proofNameLabel}=${owner.name}`,
     "--user",
