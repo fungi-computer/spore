@@ -22,22 +22,22 @@ for (const [label, args, recovery] of [
   [
     "model provider",
     ["--provider", "openai", "--auth-type", "oauth"],
-    "To try again, run fungi login.",
+    "To try again, run:\nfungi login --provider openai --auth-type oauth",
   ],
   [
     "Fungi account",
     ["--provider", "fungi"],
-    "To try again, run fungi login --provider fungi.",
+    "To try again, run:\nfungi login --provider fungi",
   ],
   [
     "custom Hub",
     ["--provider", "fungi", "--hub", "https://custom.test"],
-    "To try again, rerun fungi login with the same --hub option.",
+    "To try again, run:\nfungi login --provider fungi --hub https://custom.test",
   ],
   [
     "Team MCP endpoint",
     ["--fungi-mcp", "https://custom.test/api/teams/team-1/mcp"],
-    "To try again, rerun fungi login with the same --fungi-mcp option.",
+    "To try again, run:\nfungi login --fungi-mcp https://custom.test/api/teams/team-1/mcp",
   ],
 ] as const) {
   for (const message of [
@@ -134,24 +134,21 @@ test("cancelling the Team chooser after browser sign-in shows Fungi retry guidan
       queueMicrotask(() => input.write("\u0003"));
     }
   });
-  await assert.rejects(
-    runFungiCli(
-      ["login", "--provider", "fungi"],
-      { interactive: true, stdin: input, stdout: output },
-      {
-        readFungiStatus: () => Promise.resolve(undefined),
-        browserAvailable: () => true,
-        signInFungi: async (_endpoint, options) => {
-          assert.ok(options.chooseTeam);
-          await options.chooseTeam([
-            { teamId: "team-1", name: "Garden", handle: "garden" },
-          ]);
-        },
+  await runFungiCli(
+    ["login", "--provider", "fungi"],
+    { interactive: true, stdin: input, stdout: output },
+    {
+      readFungiStatus: () => Promise.resolve(undefined),
+      browserAvailable: () => true,
+      signInFungi: async (_endpoint, options) => {
+        assert.ok(options.chooseTeam);
+        await options.chooseTeam([
+          { teamId: "team-1", name: "Garden", handle: "garden" },
+        ]);
       },
-    ),
-    /Login cancelled/u,
+    },
   );
-  expect(shown).toContain("To try again, run fungi login --provider fungi.");
+  expect(shown.split("\n")).toContain("│  fungi login --provider fungi");
   expect(shown).not.toContain("Fungi login complete");
 });
 
@@ -216,7 +213,7 @@ test("a failed device login names its own retry", async () => {
     ),
     (cause) => cause === failure,
   );
-  expect(output).toContain("To try again, run fungi login --device.");
+  expect(output).toContain("To try again, run:\nfungi login --device");
 });
 
 for (const args of [
@@ -270,7 +267,9 @@ test("SSH sign-in offers device approval without opening a browser or printing d
       },
     },
   );
-  expect(output).toContain("fungi login --device");
+  expect(output).toContain(
+    "No browser available here. Sign in from any device.",
+  );
   expect(output.match(/BCDFGHJK/g)).toHaveLength(1);
   expect(output.match(/https:\/\/custom.test\/device/g)).toHaveLength(1);
   expect(output).not.toContain("local-runtime");
@@ -279,39 +278,36 @@ test("SSH sign-in offers device approval without opening a browser or printing d
 test("Ctrl-C during device approval prints one cancellation with a retry command", async () => {
   const signals = new EventEmitter();
   let output = "";
-  await assert.rejects(
-    runFungiCli(
-      ["login", "--device"],
-      {
-        interactive: false,
-        signals,
-        stdout: {
-          write: (text) => {
-            output += String(text);
-            return true;
-          },
+  await runFungiCli(
+    ["login", "--device"],
+    {
+      interactive: false,
+      signals,
+      stdout: {
+        write: (text) => {
+          output += String(text);
+          return true;
         },
       },
-      {
-        readFungiStatus: () => Promise.resolve(undefined),
-        signInFungiDevice: (_endpoint, options) =>
-          new Promise((_resolve, reject) => {
-            assert.ok(options.signal);
-            options.signal.addEventListener(
-              "abort",
-              () => {
-                reject(new DOMException("Aborted", "AbortError"));
-              },
-              { once: true },
-            );
-            queueMicrotask(() => signals.emit("SIGINT"));
-          }),
-      },
-    ),
-    (cause: unknown) =>
-      cause instanceof Error &&
-      cause.message ===
-        "Sign-in cancelled. To try again, run fungi login --device.",
+    },
+    {
+      readFungiStatus: () => Promise.resolve(undefined),
+      signInFungiDevice: (_endpoint, options) =>
+        new Promise((_resolve, reject) => {
+          assert.ok(options.signal);
+          options.signal.addEventListener(
+            "abort",
+            () => {
+              reject(new DOMException("Aborted", "AbortError"));
+            },
+            { once: true },
+          );
+          queueMicrotask(() => signals.emit("SIGINT"));
+        }),
+    },
+  );
+  expect(output).toContain(
+    "Sign-in cancelled. To try again, run:\nfungi login --device",
   );
   expect(output).not.toContain("Fungi login complete");
   expect(signals.listenerCount("SIGINT")).toBe(0);

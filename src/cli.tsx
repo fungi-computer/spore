@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { quote } from "shell-quote";
+import { quote as quoteShellArgument } from "shescape/stateless";
 import { reportFailure } from "./button/log-event.js";
 import {
   capturePrivateLocalConfigRoot,
@@ -1043,6 +1044,31 @@ export async function runFungiCli(
               },
             }),
     });
+  // Every failed/cancelled login replays the same parsed destination and method.
+  const loginRetryAdvice = (cancelled = false) => {
+    const args = ["fungi", "login"];
+    for (const flag of [
+      "provider",
+      "auth-type",
+      "method",
+      "hub",
+      "fungi-mcp",
+    ] as const) {
+      const value = arguments_.values[flag];
+      if (value !== undefined) args.push(`--${flag}`, value);
+    }
+    if (arguments_.values.device === true) args.push("--device");
+    const command = args
+      .map((arg) =>
+        /^[A-Za-z0-9_@%+=:,./-]+$/u.test(arg)
+          ? arg
+          : quoteShellArgument(arg, { shell: "sh", flagProtection: false }),
+      )
+      .join(" ");
+    if (cancelled) linearCli.cancel("Sign-in cancelled. To try again, run:");
+    else linearCli.info("To try again, run:");
+    linearCli.literal(command);
+  };
   const continueAfterLogin = async () => {
     if (interactiveTerminal() && io.authOnly !== true)
       await runFungiCli(["new"], io, overrides, home);
@@ -1991,7 +2017,7 @@ export async function runFungiCli(
         openBrowser: (url) => {
           linearCli.info("Sign in to Fungi");
           linearCli.info(linearCli.link("Open sign-in page", url.href));
-          linearCli.url(url.href);
+          linearCli.literal(url.href);
           linearCli.info("Waiting for the browser… Finish signing in there.");
           launchPlatformBrowser(url, configRoot);
         },
@@ -2024,7 +2050,7 @@ export async function runFungiCli(
               linearCli.info(
                 device
                   ? "Sign in to Fungi from any browser"
-                  : "No browser available here. Sign in from any device (fungi login --device).",
+                  : "No browser available here. Sign in from any device.",
               );
               linearCli.info(
                 `Open ${code.verificationUri} where you're signed in to Fungi and enter ${code.userCode}`,
@@ -2032,29 +2058,23 @@ export async function runFungiCli(
               linearCli.info(
                 `The code expires in ${String(Math.round(code.expiresInSeconds / 60))} minutes. Waiting for approval…`,
               );
+              if (interactiveTerminal())
+                linearCli.info("Ctrl+C to cancel sign-in.");
             },
           });
         else await signInFungi(signInEndpoint, loginOptions);
       } catch (cause) {
-        if (loginController.signal.aborted)
-          throw new DOMException(
-            "Sign-in cancelled. To try again, run fungi login --device.",
-            "AbortError",
-          );
-        const retryOption =
-          endpoint !== undefined
-            ? "--fungi-mcp"
-            : hub !== undefined
-              ? "--hub"
-              : undefined;
-        if (io.authOnly !== true)
-          linearCli.info(
-            retryOption === undefined
-              ? device
-                ? "To try again, run fungi login --device."
-                : "To try again, run fungi login --provider fungi."
-              : `To try again, rerun fungi login with the same ${retryOption} option.`,
-          );
+        if (
+          loginController.signal.aborted ||
+          (cause instanceof Error && cause.name === "AbortError")
+        ) {
+          // Nested setup and TUI interactions retain their cancellation owner.
+          if (io.authOnly === true) throw cause;
+          stdout.write("\n");
+          loginRetryAdvice(true);
+          return;
+        }
+        if (io.authOnly !== true) loginRetryAdvice();
         throw cause;
       } finally {
         loginSignals.off("SIGINT", cancelLogin);
@@ -2096,49 +2116,50 @@ export async function runFungiCli(
       authCall.authType = arguments_.values["auth-type"];
     if (arguments_.values.method !== undefined)
       authCall.method = arguments_.values.method;
-    if (
-      command === "login" &&
-      authCall.providerId === undefined &&
-      linearCli.interactive
-    ) {
-      const { chooseLoginProvider } =
-        await import("./login-provider-picker.js");
-      const models =
-        authCall.models ??
-        (await openPrivateModels(credentialPath, { configRoot }));
-      authCall.models = models;
-      authCall.providerId = await chooseLoginProvider(
-        linearCli,
-        models,
-        io.signals,
-        authCall.authType === "oauth" || authCall.authType === "api_key"
-          ? authCall.authType
-          : undefined,
-      );
-    }
-    if (
-      command === "status" &&
-      (authCall.providerId === undefined || authCall.providerId === "fungi")
-    ) {
-      const login = await readFungiStatus();
-      const loginCommand = authCall.inPane ? "/login" : "fungi login";
-      stdout.write(
-        login === undefined
-          ? authCall.inPane
-            ? "Fungi: not signed in. Use /login.\n"
-            : "Fungi account: not signed in. Run fungi login.\n"
-          : `Fungi account: ${parseFungiMcpEndpoint(login.issuer).host} · ${login.team === undefined ? `no Team chosen; use ${loginCommand}${authCall.inPane ? "" : " --provider fungi"}` : `${login.team.name} (${login.team.handle})`}\n`,
-      );
-    }
     try {
+      if (
+        command === "login" &&
+        authCall.providerId === undefined &&
+        linearCli.interactive
+      ) {
+        const { chooseLoginProvider } =
+          await import("./login-provider-picker.js");
+        const models =
+          authCall.models ??
+          (await openPrivateModels(credentialPath, { configRoot }));
+        authCall.models = models;
+        authCall.providerId = await chooseLoginProvider(
+          linearCli,
+          models,
+          io.signals,
+          authCall.authType === "oauth" || authCall.authType === "api_key"
+            ? authCall.authType
+            : undefined,
+        );
+      }
+      if (
+        command === "status" &&
+        (authCall.providerId === undefined || authCall.providerId === "fungi")
+      ) {
+        const login = await readFungiStatus();
+        const loginCommand = authCall.inPane ? "/login" : "fungi login";
+        stdout.write(
+          login === undefined
+            ? authCall.inPane
+              ? "Fungi: not signed in. Use /login.\n"
+              : "Fungi account: not signed in. Run fungi login.\n"
+            : `Fungi account: ${parseFungiMcpEndpoint(login.issuer).host} · ${login.team === undefined ? `no Team chosen; use ${loginCommand}${authCall.inPane ? "" : " --provider fungi"}` : `${login.team.name} (${login.team.handle})`}\n`,
+        );
+      }
       await runAuth(command, authCall);
     } catch (cause) {
       if (
         command === "login" &&
         io.authOnly !== true &&
-        !(cause instanceof Error && cause.name === "AbortError")
+        (!(cause instanceof Error && cause.name === "AbortError") ||
+          authCall.providerId === undefined)
       )
-        linearCli.info("To try again, run fungi login.");
+        loginRetryAdvice();
       throw cause;
     }
     if (command === "login") await continueAfterLogin();

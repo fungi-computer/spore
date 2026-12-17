@@ -1,5 +1,31 @@
 # @fungi.computer/spore
 
+## 0.29.65
+
+### Patch Changes
+
+- Changes since 0.29.64:
+
+  - fix(spore): keep retry commands intact when pasted
+  - fix(spore): make terminal sign-in cancellation clear
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/lantern@0.4.9
+  - @fungi.computer/parakeet@0.22.20
+  - @fungi.computer/shiitake@0.25.48
+  - @fungi.computer/truffle@0.24.45
+  - @fungi.computer/nacre@0.16.27
+  - @fungi.computer/session-wire@0.0.44
+  - @fungi.computer/shiitake-extensions@0.17.48
+  - @fungi.computer/corral@0.2.48
+  - @fungi.computer/agar@0.44.3
+  - @fungi.computer/approvals@0.5.5
+  - @fungi.computer/veil@0.13.5
+  - @fungi.computer/computer-contract@0.6.45
+
 ## 0.29.64
 
 ### Patch Changes

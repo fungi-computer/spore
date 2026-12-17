@@ -60,15 +60,13 @@ export async function chooseLoginProvider(
         access,
         localPopularProviderIds,
         "login",
+        kind,
       ),
       collapsedGroup: "More providers",
       signal: controller.signal,
     });
     if (isCancel(selected))
-      throw new DOMException(
-        "Login cancelled. Run fungi login to try again.",
-        "AbortError",
-      );
+      throw new DOMException("Login cancelled.", "AbortError");
     return selected;
   } finally {
     signals.off("SIGINT", stop);

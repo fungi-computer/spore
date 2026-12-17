@@ -62,7 +62,7 @@ test("onboarding searches the shared provider groups and passes the selected ID 
     },
   );
   const frame = t.initialFrame();
-  expect(frame).toContain("SIGNED IN\n│  ▶ OpenAI  API key or Subscription");
+  expect(frame).toContain("SIGNED IN\n│  ▶ OpenAI  API key");
   // An API key never means the Fungi account.
   expect(frame).not.toContain("Fungi account");
   expect(frame).toContain("Which provider's API key?");
@@ -97,6 +97,43 @@ test("cancelling the onboarding provider step never starts login", async () => {
   );
   expect(t.signals.listenerCount("SIGINT")).toBe(0);
   expect(t.signals.listenerCount("SIGTERM")).toBe(0);
+});
+
+test("review cancelled provider picker uses shared retry advice and retains auth type", async () => {
+  const input = new PassThrough(),
+    output = new PassThrough();
+  let shown = "",
+    cancelled = false;
+  output.on("data", (value: Buffer) => {
+    shown += stripVTControlCharacters(value.toString());
+    if (!cancelled && shown.includes("More providers")) {
+      cancelled = true;
+      queueMicrotask(() => input.write("\u001b"));
+    }
+  });
+  try {
+    await assert.rejects(
+      runFungiCli(
+        ["login", "--auth-type", "api_key"],
+        {
+          interactive: true,
+          stdin: input,
+          stdout: output,
+          authModels: models(),
+        },
+        {
+          runAuth: () =>
+            Promise.reject(new Error("Cancelled picker must not dispatch")),
+        },
+      ),
+      /Login cancelled/u,
+    );
+    expect(shown.split("\n")).toContain("│  fungi login --auth-type api_key");
+    expect(shown).not.toContain("Run fungi login to try again.");
+  } finally {
+    input.destroy();
+    output.destroy();
+  }
 });
 
 test("expanded providers use the actual terminal height", async () => {
