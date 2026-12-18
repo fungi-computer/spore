@@ -384,7 +384,9 @@
     "name": "oyster-notice",
     "program": "oyster-notice",
     "steps": [
-      ["waitFor", "No OS keychain", 30000],
+      ["waitFor", "Your system has no keychain.", 30000],
+      ["count", "Your system has no keychain.", 1],
+      ["count", "private files.", 1],
       ["expectExit", 5000],
       ["shot", "inv-oyster-keyring-notice"]
     ]

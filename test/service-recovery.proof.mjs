@@ -1,4 +1,8 @@
-import { pressDecodedKey, boundedCompletion } from "./native-readiness.js";
+import {
+  boundedCompletion,
+  pressDecodedKey,
+  waitForFrame,
+} from "./native-readiness.js";
 import { executeAlias } from "./command-selection.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -399,6 +403,18 @@ export async function proveServiceRecovery({
     // Decoding and React's exit update must flush before joining the lifetime.
     // Awaiting running inside act can hold the very update that closes it.
     process.stderr.write("Installed CLI proof: decode Ctrl+C after recovery\n");
+    // The withdrawn prompt is still in the composer after recovery. Once the
+    // conversation is idle, the first Ctrl+C clears it and the next one exits.
+    const draft = `› ${lastQueued.text}`;
+    await waitForFrame(
+      setup,
+      (frame) => frame.includes(draft) && frame.includes("● idle"),
+    );
+    await pressDecodedKey(setup, () => {
+      setup.mockInput.pressKey("c", { ctrl: true });
+    });
+    await waitForFrame(setup, (frame) => !frame.includes(draft));
+    assert.equal(setup.renderer.isDestroyed, false);
     await pressDecodedKey(setup, () => {
       setup.mockInput.pressKey("c", { ctrl: true });
     });

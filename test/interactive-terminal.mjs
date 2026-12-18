@@ -1,6 +1,7 @@
 // PTY and cell-grid capture retained from the round-1 FTUX harness.
 // xterm answers DA/CPR; OSC colour queries use the selected terminal palette.
 // The interactive proof renders the captured HTML grids with Playwright.
+import { signalProcessGroup } from "../../../tooling/proof-runner/process-group.mjs";
 import { Terminal as Emulator } from "@xterm/headless";
 import { spawn, sleep, Terminal } from "bun";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -267,7 +268,7 @@ body{margin:0;background:${rgb(T.bg)}}
 
 export function signalGroup(pid, signal) {
   try {
-    process.kill(-pid, signal);
+    signalProcessGroup(pid, signal);
   } catch (cause) {
     if (cause.code !== "ESRCH") throw cause;
   }

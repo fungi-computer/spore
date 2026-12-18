@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
@@ -80,11 +81,14 @@ test("bundled notices are independent of equal-name version discovery order", as
   }
 });
 
+const local = createRequire(join(repository, "runtimes/local/package.json"));
+const miniflare = createRequire(local.resolve("miniflare"));
+
 for (const { name, version, nextVersion, license } of [
   {
     name: "workerd",
-    version: "1.20260828.1",
-    nextVersion: "1.20260829.1",
+    version: miniflare("workerd/package.json").version,
+    nextVersion: "1.20261110.1",
     license: "LICENSE.workerd",
   },
   {

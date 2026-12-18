@@ -33,7 +33,6 @@ import { terminalPalette } from "@fungi.computer/stipe";
 
 import { runTuiCli } from "@fungi.computer/spore/cli-runtime";
 import { TuiFrame } from "@fungi.computer/spore/frame";
-import { formatWhen } from "@fungi.computer/parakeet/headless";
 import { createTuiFixture } from "./fixture.js";
 import { runThemeProof } from "./theme-native.proof.mjs";
 import { noOpClientExtensions } from "./client-extension-fixture.mjs";
@@ -43,7 +42,11 @@ const require = createRequire(import.meta.url);
 // Cells report colors as bytes; compare those, not the float buffers behind them.
 const sameColor = (left, right) =>
   left.toInts().join() === right.toInts().join();
-const whenListed = (at) => formatWhen(at, Date.now());
+const whenListed = (at) =>
+  new Date(at).toLocaleString(undefined, {
+    dateStyle: "short",
+    timeStyle: "medium",
+  });
 function renderedNodes(node) {
   return [node, ...node.getChildren().flatMap(renderedNodes)];
 }
@@ -718,7 +721,10 @@ try {
     "Escape cancellation keeps the composer focused",
   );
   assert.equal(exits, 0, "Escape cancellation does not exit the frame");
-  pendingCancel.resolve();
+  pendingCancel.resolve({
+    status: "too_late",
+    commandId: "running-command",
+  });
   await act(async () => {
     await setup.renderOnce();
   });
@@ -765,8 +771,7 @@ try {
   });
   await waitForFrame(
     setup,
-    (frame) =>
-      frame.includes("Stopped: Fixture run failed") && frame.includes("/retry"),
+    (frame) => frame.includes("Fixture run failed") && frame.includes("/retry"),
   );
   await pressDecodedKey(setup, () =>
     setup.mockInput.pressKey("u", { ctrl: true }),
@@ -995,9 +1000,11 @@ async function runSessionPickerProof() {
     const captureDirectory = process.env.TUI_PICKER_CAPTURE_DIR;
     if (captureDirectory) await mkdir(captureDirectory, { recursive: true });
     const captures = [];
-    for (const [width, pixels] of [
-      [120, 1440],
-      [32, 390],
+    // Below its date column's width the picker keeps the title and cuts the date
+    // to an ellipsis.
+    for (const [width, pixels, listed] of [
+      [120, 1440, whenListed],
+      [32, 390, () => "…"],
     ]) {
       await act(async () => {
         pickerSetup.resize(width, 24);
@@ -1006,17 +1013,17 @@ async function runSessionPickerProof() {
       await waitForFrame(pickerSetup, (frame) => {
         const saved = frame.split("\n").find((line) => line.includes("Saved"));
         return (
-          saved?.includes("…") === true &&
-          saved.includes(whenListed(pickerChoice.updatedAt)) &&
+          /…\s/u.test(saved ?? "") &&
+          saved.trimEnd().endsWith(listed(pickerChoice.updatedAt)) &&
           frame.includes("Untitled")
         );
       });
       const frame = pickerSetup.captureCharFrame();
       const spans = pickerSetup.captureSpans();
       await captureFrame(pickerSetup, captureDirectory, `resume-${pixels}`);
-      captures.push({ frame, spans });
+      captures.push({ frame, spans, listed });
     }
-    for (const { frame, spans } of captures) {
+    for (const { frame, spans, listed } of captures) {
       const titleLine = spans.lines.find((line) =>
         line.spans.some((span) => span.text.includes("Resume a conversation")),
       );
@@ -1040,13 +1047,13 @@ async function runSessionPickerProof() {
         savedLine?.includes("…"),
         "long session title is one line with an ellipsis",
       );
-      const date = whenListed(pickerChoice.updatedAt);
+      const date = listed(pickerChoice.updatedAt);
       assert.ok(
-        savedLine?.includes(date),
+        savedLine?.trimEnd().endsWith(date),
         "date stays on the title row without overlap",
       );
       const displayedTitle = savedLine
-        .slice(savedLine.indexOf("Saved"), savedLine.indexOf(date))
+        .slice(savedLine.indexOf("Saved"), savedLine.lastIndexOf(date))
         .trim();
       assert.ok(
         displayedTitle.endsWith("…"),
@@ -1064,8 +1071,8 @@ async function runSessionPickerProof() {
       const untitled = lines.find((line) => line.includes("Untitled"));
       assert.ok(untitled, "empty session titles remain identifiable");
       assert.equal(
-        savedLine.indexOf(date),
-        untitled.indexOf(whenListed(3)),
+        savedLine.lastIndexOf(date),
+        untitled.lastIndexOf(listed(3)),
         "dates share a fixed right-aligned column",
       );
     }

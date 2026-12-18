@@ -3,22 +3,29 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
 
-const manifestSchema = z.looseObject({
-  name: z.literal("workerd"),
-  version: z.literal("1.20260828.1"),
-  main: z.literal("lib/main.js"),
-  scripts: z.looseObject({ postinstall: z.literal("node install.js") }),
-  optionalDependencies: z.record(z.string(), z.string()),
+const miniflareSchema = z.object({
+  version: z.string().min(1),
+  dependencies: z.object({ workerd: z.string().min(1) }),
 });
+
+const manifestSchema = (version) =>
+  z.looseObject({
+    name: z.literal("workerd"),
+    version: z.literal(version),
+    main: z.literal("lib/main.js"),
+    scripts: z.looseObject({ postinstall: z.literal("node install.js") }),
+    optionalDependencies: z.record(z.string(), z.string()),
+  });
 
 /** Keep the maintained loader; Spore already installs its native platform packages. */
 export async function bundleWorkerdLibrary({ repository, output }) {
   const local = createRequire(
     resolve(repository, "runtimes/local/package.json"),
   );
+  const runtime = miniflareSchema.parse(local("miniflare/package.json"));
   const miniflare = createRequire(local.resolve("miniflare"));
   const source = dirname(miniflare.resolve("workerd/package.json"));
-  const manifest = manifestSchema.parse(
+  const manifest = manifestSchema(runtime.dependencies.workerd).parse(
     JSON.parse(await readFile(resolve(source, "package.json"), "utf8")),
   );
   if (
@@ -49,6 +56,7 @@ export async function bundleWorkerdLibrary({ repository, output }) {
     resolve(directory, "LICENSE"),
   );
   return {
+    miniflareVersion: runtime.version,
     version: manifest.version,
     sourceEntry: resolve(source, manifest.main),
   };

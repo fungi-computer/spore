@@ -1121,21 +1121,26 @@ async function runGauntlet() {
                 );
             }
             const caseCommand =
-              scenario.program !== undefined
+              scenario.program === "oyster-notice"
                 ? [
-                    process.execPath,
-                    "--config=/dev/null",
-                    "--no-env-file",
+                    "node",
                     fileURLToPath(
                       new URL(
-                        scenario.program === "oyster-notice"
-                          ? "../../../packages/oyster/test/standalone/terminal-notice.fixture.mjs"
-                          : "./oauth-cancel.fixture.mjs",
+                        "../../../packages/oyster/test/standalone/terminal-notice.fixture.mjs",
                         import.meta.url,
                       ),
                     ),
                   ]
-                : command;
+                : scenario.program !== undefined
+                  ? [
+                      process.execPath,
+                      "--config=/dev/null",
+                      "--no-env-file",
+                      fileURLToPath(
+                        new URL("./oauth-cancel.fixture.mjs", import.meta.url),
+                      ),
+                    ]
+                  : command;
             const openTerminal = (args = scenario.args ?? []) =>
               session({
                 command: ["setsid", "-c", ...caseCommand, ...args],

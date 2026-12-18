@@ -1,3 +1,4 @@
+import { signalProcessGroup } from "../../../tooling/proof-runner/process-group.mjs";
 import { expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -117,7 +118,7 @@ childProcess.spawn = (...args) => {
         const deadline = setTimeout(() => {
           try {
             if (wrapper.pid !== undefined)
-              process.kill(-wrapper.pid, "SIGKILL");
+              signalProcessGroup(wrapper.pid, "SIGKILL");
           } catch (cause) {
             if (!(
               cause instanceof Error &&
@@ -136,7 +137,7 @@ childProcess.spawn = (...args) => {
           stdout += chunk.toString();
           if (stdout === "READY\n") {
             if (processGroup && wrapper.pid !== undefined)
-              process.kill(-wrapper.pid, signal);
+              signalProcessGroup(wrapper.pid, signal);
             else wrapper.kill(signal);
           }
         });
@@ -151,7 +152,7 @@ childProcess.spawn = (...args) => {
           clearTimeout(deadline);
           if (status === null && wrapper.pid !== undefined) {
             try {
-              process.kill(-wrapper.pid, "SIGKILL");
+              signalProcessGroup(wrapper.pid, "SIGKILL");
             } catch (cause) {
               if (!(
                 cause instanceof Error &&

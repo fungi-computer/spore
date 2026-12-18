@@ -1,5 +1,49 @@
 # @fungi.computer/spore
 
+## 0.29.71
+
+### Patch Changes
+
+- Changes since 0.29.70:
+
+  - fix(spore): follow the oyster custody notice callback
+  - fix(repository): hash the process group helper for six test tasks and brace
+    helper test arrows
+  - fix(spore): match the bundled workerd loader and natives to miniflare
+  - fix(spore): run the oyster notice fixture with node
+  - fix(repository): signal process groups in packages and apps only through
+    guarded helpers
+  - fix(repository): run and report every nightly proof step
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.2
+  - @fungi.computer/approvals@0.6.1
+  - @fungi.computer/computer-contract@0.6.49
+  - @fungi.computer/corral@0.2.53
+  - @fungi.computer/gills@0.4.1
+  - @fungi.computer/lantern@0.4.10
+  - @fungi.computer/maosaico@0.3.2
+  - @fungi.computer/nacre@0.17.0
+  - @fungi.computer/parakeet@0.23.1
+  - @fungi.computer/session-wire@0.0.49
+  - @fungi.computer/shiitake-extensions@0.17.53
+  - @fungi.computer/shiitake@0.25.53
+  - @fungi.computer/truffle@0.24.50
+  - @fungi.computer/veil@0.14.0
+
 ## 0.29.70
 
 ### Patch Changes

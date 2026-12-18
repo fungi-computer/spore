@@ -376,8 +376,9 @@ for (const size of sizes) {
   await scene("help", size, scriptedOwner(), async (setup) => {
     await type(setup, "/help");
     await press(setup, "enter");
-    // /help opens the command palette; shortcuts are no longer listed there.
-    await until(setup, "Commands");
+    // /help opens Help; the full command palette is its first choice.
+    await until(setup, "Open the command palette");
+    assert.match(setup.captureCharFrame(), /▶ All commands/u);
   });
   await scene("slash", size, scriptedOwner(), async (setup) => {
     await type(setup, "/");
@@ -552,7 +553,7 @@ for (const size of sizes) {
   await scene("account-status", size, scriptedOwner(), async (setup) => {
     await type(setup, "/account");
     await press(setup, "enter");
-    await until(setup, "configured");
+    await until(setup, "No model accounts connected.");
   });
 }
 await rm(credentialHome, { recursive: true, force: true });
