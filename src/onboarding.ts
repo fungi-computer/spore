@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { emitKeypressEvents, type Key } from "node:readline";
 import { Writable, type Readable } from "node:stream";
+import { describeAppError } from "@fungi.computer/agar/errors";
 import { Cli } from "@fungi.computer/lantern";
 import writeFileAtomic from "write-file-atomic";
 import { z } from "zod";
@@ -15,6 +16,20 @@ import {
 } from "./sign-in-choice.js";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
 import { reportFailure } from "./button/log-event.js";
+
+const appFailure = z.object({ name: z.literal("AppError") });
+
+function signInFailure(cause: unknown): string {
+  if (appFailure.safeParse(cause).success)
+    return describeAppError(cause).message;
+  if (cause instanceof Error && cause.name === "TimeoutError")
+    return "Sign-in timed out.";
+  if (cause instanceof TypeError && cause.message === "fetch failed")
+    return "Could not reach the sign-in service.";
+  if (cause instanceof Error && cause.message.trim())
+    return userFacingCause(cause.message);
+  return "The sign-in service did not answer.";
+}
 
 /** The stored door names predate the one-question setup; their meaning is fixed. */
 const savedDoor = {
@@ -147,9 +162,7 @@ export async function runSignInDoor(options: {
           if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
           reportFailure("sign-in", cause);
           cli.warn(
-            cause instanceof Error
-              ? userFacingCause(cause.message)
-              : "Internal error, ref sign_in",
+            signInFailure(cause),
             "Choose another sign-in method below, or try again.",
           );
           continue;

@@ -1,6 +1,7 @@
 import { localServiceReady } from "./fixtures/local-service-status.js";
 import { EventEmitter } from "node:events";
-import { expect, test } from "bun:test";
+import { AppError, describeAppError } from "@fungi.computer/agar/errors";
+import { expect, mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -489,3 +490,47 @@ test("an interrupt arriving as sign-in completes cannot save a setup choice", as
     await rm(root, { recursive: true, force: true });
   }
 });
+
+const refused = new AppError("private detail", {
+  code: "HOST_FAILURE",
+  retryable: false,
+  reason: "internal",
+  ref: "sign-in-123",
+});
+for (const [failure, expected] of [
+  [null, "The sign-in service did not answer."],
+  [new TypeError("fetch failed"), "Could not reach the sign-in service."],
+  [new DOMException("private detail", "TimeoutError"), "Sign-in timed out."],
+  [refused, describeAppError(refused).message],
+] as const)
+  test("sign-in explains the retry: " + expected, async () => {
+    const root = await mkdtemp(join(tmpdir(), "fungi-onboarding-"));
+    const terminal = keys(["\r"]);
+    try {
+      await runOnboarding({
+        interactive: true,
+        yes: false,
+        path: join(root, "onboarding.json"),
+        input: terminal.input,
+        write: (text) => {
+          terminal.write(text);
+        },
+        subscriptions,
+        signIn: () => {
+          setTimeout(
+            () => terminal.input.write("\u001B[B\u001B[B\u001B[B\r"),
+            20,
+          );
+          return mock<() => Promise<void>>().mockRejectedValue(failure)();
+        },
+      });
+      const screen = stripVTControlCharacters(terminal.output()).replace(
+        /\n│ +/gu,
+        " ",
+      );
+      expect(screen).toContain(expected);
+      expect(screen).not.toContain("private detail");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
