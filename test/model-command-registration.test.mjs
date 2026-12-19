@@ -130,10 +130,10 @@ test("slash model saves update one mounted frame without duplicate commands", as
       // schedule no render; wait for its frame rather than one render pass.
       assert.match(
         await waitForFrame(setup, (frame) => frame.includes("SIGNED IN")),
-        /DEFAULT/u,
+        /POPULAR/u,
       );
-      await act(async () => setup.mockInput.pressArrow("down"));
-      await act(async () => setup.mockInput.pressArrow("down"));
+      if (attempt === 0)
+        await act(async () => setup.mockInput.pressArrow("down"));
       await act(async () => setup.mockInput.pressEnter());
       await waitForFrame(setup, (frame) =>
         /Choose a model[\s\S]*Fixture model/u.test(frame),

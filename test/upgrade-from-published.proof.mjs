@@ -1,5 +1,6 @@
 // Run the published updater itself, against unpublished local npm tarballs.
 // Each baseline gets its own HOME, global prefix, project and npm cache.
+import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
 import { spawn } from "node:child_process";
@@ -182,7 +183,7 @@ for (const fungi of baselines) {
   }
   function alive(pid) {
     try {
-      process.kill(pid, 0);
+      signalProcess(pid, 0);
       return true;
     } catch (cause) {
       if (cause.code === "ESRCH") return false;

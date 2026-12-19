@@ -1,3 +1,4 @@
+import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -39,7 +40,7 @@ const real = process.env.FAIRY_RING_BIN !== undefined;
 /** Signal 0 probes liveness; only ESRCH means the process is gone. */
 function processState(pid: number): "alive" | "gone" {
   try {
-    process.kill(pid, 0);
+    signalProcess(pid, 0);
     return "alive";
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ESRCH")
@@ -390,7 +391,9 @@ done
         if (!quitGuard)
           throw new Error("The workspace quit guard was not registered");
         expect(await quitGuard()).toBe(false);
-        expect(() => process.kill(pid, 0)).not.toThrow();
+        expect(() => {
+          signalProcess(pid, 0);
+        }).not.toThrow();
         await command("Close pane");
         await frame((text) => !text.includes("VETO_READY"));
       }
@@ -406,7 +409,9 @@ done
         if (processState(pid) === "gone") break;
         await Bun.sleep(20);
       }
-      expect(() => process.kill(pid, 0)).toThrow();
+      expect(() => {
+        signalProcess(pid, 0);
+      }).toThrow();
       const second = await open();
       const secondPid = real
         ? Number(await readFile(join(home, "fairy-ring-core-pid"), "utf8"))

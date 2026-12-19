@@ -12,7 +12,10 @@ import { createWhistle } from "@fungi.computer/whistle";
 import { runTuiCli } from "@fungi.computer/spore/cli-runtime";
 import { createTuiFixture } from "./fixture.js";
 import { noOpClientExtensions } from "./client-extension-fixture.mjs";
-import { configuredModelAccess } from "./model-access-fixture.js";
+import {
+  configuredModelAccess,
+  inheritedModel,
+} from "./model-access-fixture.js";
 import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
 
 function renderedNodes(node) {
@@ -109,6 +112,7 @@ async function withCli(
               }),
               ...fixture.identity,
               databasePath: "/fixture/main.sqlite",
+              effectiveModel: async () => inheritedModel(listModels?.()[0]),
               session,
               close: async () => {
                 hostCloses += 1;
@@ -121,6 +125,7 @@ async function withCli(
               }),
               ...fixture.identity,
               databasePath: "/fixture/main.sqlite",
+              effectiveModel: async () => inheritedModel(listModels?.()[0]),
               session,
               close: async () => {
                 hostCloses += 1;
@@ -239,8 +244,7 @@ test("the searchable /model choice keeps the draft and restores composer focus o
       // The picker opens after the model list loads; wait for it, not a fixed
       // delay (a 10 ms sleep lost that race on a loaded Gate runner).
       await waitForFrame(setup, (frame) => frame.includes("SIGNED IN"));
-      assert.match(setup.captureCharFrame(), /DEFAULT/u);
-      await act(async () => setup.mockInput.pressArrow("down"));
+      assert.match(setup.captureCharFrame(), /POPULAR/u);
       await act(async () => setup.mockInput.pressArrow("down"));
       await act(async () => setup.mockInput.pressEnter());
       await act(async () => setup.renderOnce());
@@ -389,7 +393,7 @@ test("model provider and model each commit on one number key", async () => {
         await delay(25);
       });
       await act(async () => setup.renderOnce());
-      await act(async () => setup.mockInput.typeText("3"));
+      await act(async () => setup.mockInput.typeText("2"));
       await act(async () => setup.renderOnce());
       assert.match(setup.captureCharFrame(), /Sol/u);
       await captureSurface("model-before-pick", setup);

@@ -1,3 +1,4 @@
+import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import assert from "node:assert/strict";
 import {
   mkdir,
@@ -72,8 +73,7 @@ async function withOpenSession(
   );
   const killService = async () => {
     const pid = Number(await readFile(pidFile, "utf8"));
-    assert.ok(Number.isSafeInteger(pid) && pid > 0);
-    process.kill(pid, "SIGKILL");
+    signalProcess(pid, "SIGKILL");
   };
   const manager = createPrivateLocalServiceManager({
     executable,

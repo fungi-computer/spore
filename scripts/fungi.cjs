@@ -126,6 +126,11 @@ child.once("error", (error) => {
 child.once("exit", (code, signal) => {
   process.off("SIGINT", foregroundInterrupt);
   for (const [name, forward] of forwarders) process.off(name, forward);
-  if (signal) process.kill(process.pid, signal);
+  if (signal) signalSelf(signal);
   else process.exitCode = code ?? 1;
 });
+
+// Standalone npm launcher. Forward only to this process after the child exits.
+function signalSelf(signal) {
+  process.kill(process.pid, signal);
+}

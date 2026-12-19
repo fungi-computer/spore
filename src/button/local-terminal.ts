@@ -1,3 +1,4 @@
+import { sessionTerminator } from "./process-signals.js";
 import { Terminal as Emulator } from "@xterm/headless";
 import { killSessionProcesses } from "./local-terminal-processes.js";
 import { loginShell } from "./login-shell.js";
@@ -134,8 +135,8 @@ export async function openLocalTerminal(
   const trustedLookup = { PATH: "/usr/bin:/bin" };
   const setsid = Bun.which("setsid", trustedLookup);
   const ps = Bun.which("ps", trustedLookup);
-  const pkill = Bun.which("pkill", trustedLookup);
-  if (setsid === null || ps === null || pkill === null)
+  const terminate = sessionTerminator();
+  if (setsid === null || ps === null || terminate === null)
     throw new Error("Local terminal panes need setsid, ps and pkill installed");
   const columns = z.number().int().positive().parse(options.columns);
   const rows = z.number().int().positive().parse(options.rows);
@@ -193,13 +194,7 @@ export async function openLocalTerminal(
     processCleanup ??= (async () => {
       // Job control creates several groups inside this verified PTY session.
       try {
-        await killSessionProcesses(() => {
-          const cleanup = Bun.spawn(
-            [pkill, "-KILL", "-s", String(processHandle.pid)],
-            { stdout: "ignore", stderr: "pipe" },
-          );
-          return cleanup.exited;
-        });
+        await killSessionProcesses(() => terminate(processHandle.pid));
       } finally {
         pty.close();
         processHandle.kill("SIGKILL");
@@ -265,7 +260,7 @@ export async function openLocalTerminal(
         [
           ps,
           "--sid",
-          String(processHandle.pid),
+          String(z.int32().gt(1).parse(processHandle.pid)),
           "--no-headers",
           "-o",
           "pid=,stat=",

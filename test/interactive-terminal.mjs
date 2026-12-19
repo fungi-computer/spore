@@ -6,7 +6,6 @@ import { Terminal as Emulator } from "@xterm/headless";
 import { spawn, sleep, Terminal } from "bun";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import process from "node:process";
 import console from "node:console";
 
 const THEMES = {
@@ -149,7 +148,7 @@ export function session({
     exited,
     groupAlive: () => {
       try {
-        process.kill(-child.pid, 0);
+        signalProcessGroup(child.pid, 0);
         return true;
       } catch (cause) {
         if (cause.code === "ESRCH") return false;

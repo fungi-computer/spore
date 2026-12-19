@@ -1,5 +1,33 @@
 # @fungi.computer/spore
 
+## 0.30.0
+
+### Minor Changes
+
+- Changes since 0.29.77:
+
+  - fix(models): keep provider ordering in the host and restore running rows
+  - fix(repository): separate self-signals and guard indirect process launches
+  - fix(repository): route process signals through validated owners
+  - fix(repository): require checked targets for shell signals
+  - fix(models): pin inherited models and show one picker heading
+  - feat(models): show connected providers and recent releases first
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.7
+  - @fungi.computer/parakeet@0.24.0
+  - @fungi.computer/shiitake@0.26.0
+  - @fungi.computer/truffle@0.25.0
+  - @fungi.computer/nacre@0.17.6
+  - @fungi.computer/session-wire@0.0.56
+  - @fungi.computer/corral@0.2.60
+  - @fungi.computer/shiitake-extensions@0.17.60
+
 ## 0.29.77
 
 ### Patch Changes

@@ -1,3 +1,4 @@
+import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import assert from "node:assert/strict";
 import { expect, test } from "bun:test";
 import {
@@ -163,7 +164,7 @@ test("a dead update owner leaves a reusable file lease", async () => {
     const first = await reader.read();
     reader.releaseLock();
     expect(new TextDecoder().decode(first.value)).toContain("locked");
-    process.kill(child.pid, "SIGKILL");
+    signalProcess(child.pid, "SIGKILL");
     await child.exited;
     const release = fakeRelease("0.0.2");
     await runFungiReleaseUpdate({
@@ -176,7 +177,7 @@ test("a dead update owner leaves a reusable file lease", async () => {
     expect(release.installed()).toBe("0.0.2");
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
-      process.kill(child.pid, "SIGKILL");
+      signalProcess(child.pid, "SIGKILL");
       await child.exited;
     }
     await rm(updates, { recursive: true, force: true });

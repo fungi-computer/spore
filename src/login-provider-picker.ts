@@ -59,7 +59,6 @@ export async function chooseLoginProvider(
         providers,
         access,
         localPopularProviderIds,
-        "login",
         kind,
       ),
       collapsedGroup: "More providers",

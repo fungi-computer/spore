@@ -36,7 +36,10 @@ import {
   saveThemePreference,
 } from "@fungi.computer/spore/button/theme-preferences";
 import { noOpClientExtensions } from "./client-extension-fixture.mjs";
-import { configuredModelAccess } from "./model-access-fixture.js";
+import {
+  configuredModelAccess,
+  inheritedModel,
+} from "./model-access-fixture.js";
 import { waitForFrame } from "./native-readiness.js";
 import { enterReactActEnvironment } from "./native-renderer-cleanup.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.ts";
@@ -1122,6 +1125,8 @@ async function withCli(
                 }),
                 ...fixture.identity,
                 databasePath: "/tmp/fixture-session.sqlite",
+                effectiveModel: async () =>
+                  inheritedModel(preferences.listModels?.()[0]),
                 session: {
                   ...fixture.session,
                   watch: () =>
@@ -2352,8 +2357,7 @@ test("model selection offers supported thinking before changing the mounted owne
       await type("/model");
       await submit();
       await waitForFrame(setup, (frame) => frame.includes("Use agent model"));
-      assert.match(setup.captureCharFrame(), /DEFAULT/u);
-      await act(async () => setup.mockInput.pressArrow("down"));
+      assert.match(setup.captureCharFrame(), /POPULAR/u);
       await act(async () => setup.mockInput.pressArrow("down"));
       await act(async () => setup.mockInput.pressEnter());
       await act(async () => setup.renderOnce());
@@ -2397,8 +2401,7 @@ test("choosing a model returns keyboard focus to the composer without Escape", a
       await type("/model");
       await submit();
       await waitForFrame(setup, (frame) => frame.includes("SIGNED IN"));
-      assert.match(setup.captureCharFrame(), /DEFAULT/u);
-      await act(async () => setup.mockInput.pressArrow("down"));
+      assert.match(setup.captureCharFrame(), /POPULAR/u);
       await act(async () => setup.mockInput.pressArrow("down"));
       await act(async () => setup.mockInput.pressEnter());
       await waitForFrame(setup, (frame) => frame.includes("Choose a model"));

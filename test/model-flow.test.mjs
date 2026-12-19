@@ -432,8 +432,6 @@ test("provider Enter keeps that provider instead of resetting to the agent model
   await withModels(async ({ setups, commandOwners }) => {
     const setup = setups[0];
     const provider = await begin(setup, commandOwners[0], "model");
-    await press(setup, "down");
-    await press(setup, "down");
     await press(setup, "enter");
     await capture(setup, "05-provider-default");
     try {
@@ -455,9 +453,7 @@ test("native model flow applies one supported pair only after the thinking choic
     const setup = setups[0];
     const choosing = await begin(setup, commandOwners[0], "model");
     assert.match(setup.captureCharFrame(), /Choose a provider/u);
-    assertOptions(setup, ["Use agent model", "Fungi", "OpenAI"]);
-    await press(setup, "down");
-    await press(setup, "down");
+    assertOptions(setup, ["Use agent model", "OpenAI", "Fungi"]);
     await press(setup, "enter");
     assertOptions(setup, ["Sol", "Luna"]);
     await press(setup, "down");
@@ -529,8 +525,6 @@ test("cancel retains the mounted model; a rejected preference remains visible", 
       assert.match(setup.captureCharFrame(), /openai\/sol/u);
 
       const rejected = await begin(setup, commandOwners[0], "model");
-      await press(setup, "down");
-      await press(setup, "down");
       await press(setup, "enter");
       await press(setup, "down");
       await press(setup, "enter");
@@ -569,10 +563,9 @@ test("unsigned model selection signs in before saving and keeps the same session
     async ({ setups, commandOwners, opened }) => {
       const setup = setups[0];
       const choosing = await begin(setup, commandOwners[0], "model");
-      assert.match(setup.captureCharFrame(), /More providers \(1\)/u);
+      assert.match(setup.captureCharFrame(), /POPULAR/u);
       await press(setup, "down");
       await press(setup, "down");
-      await press(setup, "enter");
       assertOptions(setup, ["Use agent model", "Fungi", "OpenAI"]);
       await press(setup, "enter");
       assert.match(

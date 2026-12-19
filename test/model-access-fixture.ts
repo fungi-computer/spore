@@ -1,5 +1,8 @@
 import type { SessionMessage } from "@fungi.computer/session-wire";
-import type { PrivateLocalServiceManager } from "@fungi.computer/truffle/service";
+import type {
+  PrivateLocalEffectiveModel,
+  PrivateLocalServiceManager,
+} from "@fungi.computer/truffle/service";
 import type { SessionModelChoice } from "@fungi.computer/parakeet/headless";
 
 /** Auth-status transport fixture for a catalog with verified API keys. */
@@ -49,4 +52,20 @@ export function modelHistory(
       },
     },
   ];
+}
+
+/** A session that inherits the first configured model until it has an override. */
+export function inheritedModel(
+  model: SessionModelChoice | undefined,
+): PrivateLocalEffectiveModel {
+  if (!model) throw new Error("No model configured");
+  return {
+    agentName: "Shiitake",
+    providerId: model.providerId,
+    providerName: model.providerName,
+    modelId: model.id,
+    modelName: model.name,
+    credential: { kind: "api_key", source: "Fixture key" },
+    label: `Shiitake · ${model.name} · Fixture key`,
+  };
 }

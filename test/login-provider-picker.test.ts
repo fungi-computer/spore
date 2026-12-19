@@ -139,13 +139,12 @@ test("review cancelled provider picker uses shared retry advice and retains auth
 test("expanded providers use the actual terminal height", async () => {
   const input = new PassThrough();
   const output = Object.assign(new PassThrough(), { columns: 80, rows: 36 });
-  let expanding = false;
   let expanded = "";
   output.on("data", (chunk: Buffer) => {
     const text = stripVTControlCharacters(chunk.toString());
-    if (!expanding && text.includes("More providers")) {
-      expanding = true;
-      queueMicrotask(() => input.write("\u001b[B".repeat(5) + "\r"));
+    if (text.includes("More providers")) {
+      const focused = text.includes("▶ More providers");
+      queueMicrotask(() => input.write(focused ? "\r" : "\u001b[B"));
     } else if (text.includes("MORE PROVIDERS")) {
       expanded = text;
       queueMicrotask(() => input.write("\u0003"));

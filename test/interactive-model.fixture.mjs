@@ -1,4 +1,4 @@
-// The same embedded service seam as acp-stdio.proof.mjs: only inference is fake.
+// The same embedded service seam as acp-stdio.proof.mjs: provider traffic stays offline.
 import process from "node:process";
 import { join } from "node:path";
 import { openPrivateModels } from "../../../runtimes/local/dist/local-models.js";
@@ -14,24 +14,31 @@ import { runPrivateLocalService } from "../../../runtimes/local/dist/private-loc
 const mode = process.argv[3];
 const transportFailure =
   mode === "provider-error" || mode === "provider-offline";
-if (transportFailure) {
-  // The production adapter observes real Response/status evidence, not error prose.
-  globalThis.fetch = async (input, init) => {
-    const request = new globalThis.Request(input, init);
-    if (request.url !== "https://api.openai.com/v1/responses")
-      throw new Error("Unexpected request in the offline OpenAI fixture");
-    if (mode === "provider-offline")
-      throw new TypeError("fetch failed", {
-        cause: Object.assign(new Error("Fixture connection refused"), {
-          code: "ECONNREFUSED",
-        }),
-      });
-    return globalThis.Response.json(
-      { error: { code: "invalid_api_key", message: "FTUX_PROVIDER_REJECTED" } },
-      { status: 401 },
-    );
-  };
-}
+// Local verifies the saved fixture key before offering its catalog. Keep
+// verification independent of the inference failures exercised below.
+globalThis.fetch = async (input, init) => {
+  const request = new globalThis.Request(input, init);
+  if (
+    request.method === "GET" &&
+    request.url === "https://api.openai.com/v1/models"
+  )
+    return globalThis.Response.json({ data: [] });
+  if (
+    !transportFailure ||
+    request.url !== "https://api.openai.com/v1/responses"
+  )
+    throw new Error("Unexpected request in the offline OpenAI fixture");
+  if (mode === "provider-offline")
+    throw new TypeError("fetch failed", {
+      cause: Object.assign(new Error("Fixture connection refused"), {
+        code: "ECONNREFUSED",
+      }),
+    });
+  return globalThis.Response.json(
+    { error: { code: "invalid_api_key", message: "FTUX_PROVIDER_REJECTED" } },
+    { status: 401 },
+  );
+};
 const faux = fauxProvider({
   provider: "openai",
   models:

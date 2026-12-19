@@ -498,12 +498,12 @@ for (const size of sizes) {
     async (setup) => {
       await type(setup, "/model");
       await press(setup, "enter");
-      await until(setup, "More providers");
+      await until(setup, "POPULAR");
       assert.match(setup.captureCharFrame(), /SIGNED IN/u);
-      assert.doesNotMatch(setup.captureCharFrame(), /POPULAR/u);
+      assert.match(setup.captureCharFrame(), /POPULAR/u);
       const frame = setup.captureCharFrame();
       assert.match(frame, /Fungi/u);
-      assert.ok(frame.indexOf("Fungi") < frame.indexOf("SIGNED IN"));
+      assert.ok(frame.indexOf("Fungi") > frame.indexOf("SIGNED IN"));
     },
   );
   await scene(
@@ -514,7 +514,6 @@ for (const size of sizes) {
       await type(setup, "/model");
       await press(setup, "enter");
       await until(setup, "SIGNED IN");
-      await press(setup, "down");
       await press(setup, "down");
       await press(setup, "enter");
       // The provider step names its source once; rows list only models.
@@ -541,11 +540,8 @@ for (const size of sizes) {
   await scene("model-sign-in", size, scriptedOwner(), async (setup) => {
     await type(setup, "/model");
     await press(setup, "enter");
-    await until(setup, "More providers");
+    await until(setup, "POPULAR");
     await press(setup, "down");
-    await press(setup, "down");
-    await press(setup, "enter");
-    await until(setup, "Anthropic");
     await press(setup, "down");
     await press(setup, "enter");
     await until(setup, "How do you want to sign in to OpenAI?");

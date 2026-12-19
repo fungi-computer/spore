@@ -1,3 +1,4 @@
+import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -133,7 +134,7 @@ test.skipIf(process.platform !== "darwin")(
       await child.close();
       await until(() => {
         try {
-          process.kill(ownedJob, 0);
+          signalProcess(ownedJob, 0);
           return false;
         } catch {
           return true;
