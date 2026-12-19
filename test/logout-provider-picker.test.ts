@@ -48,7 +48,8 @@ async function openLogout(credentialPath: string) {
     {
       auth: (request, interaction) =>
         runLocalAuthCli([request.command], {
-          models,
+          credentialPath,
+          savedOnly: request.savedOnly === true,
           interaction,
           output: new PassThrough(),
         }),
@@ -101,6 +102,6 @@ test("with no saved sign-in, sign-out shows the notice instead of a picker", asy
   const { choices, messages } = await openLogout(await signedInHome([]));
   expect(choices).toEqual([]);
   expect(messages).toEqual([
-    "No model provider is signed in. Use /login to add one.",
+    "No saved provider sign-ins to remove. Use /login to add one.",
   ]);
 });

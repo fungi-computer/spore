@@ -1,3 +1,4 @@
+import { fungiGreeting } from "./greeting.js";
 import { homedir } from "node:os";
 import type {
   PrivateLocalAgentChoice,
@@ -172,7 +173,7 @@ export function Landing({
             marginBottom={1}
             alignSelf="flex-start"
           >
-            fungi · Your ideas, growing.
+            {fungiGreeting}
           </text>
           {summary === "loading" ? (
             <>

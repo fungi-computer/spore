@@ -89,7 +89,7 @@ function keys(answers: readonly string[]) {
   const input = new PassThrough();
   let output = "";
   let next = 0;
-  const prompts = [/How should Shiitake reach a model\?/u];
+  const prompts = [/How should fungi reach a model\?/u];
   return {
     input,
     output: () => output,
@@ -133,6 +133,9 @@ test("first run asks one question, signs in once, and opens fungi by default", a
       );
     expect(start).toBe(true);
     expect(doors).toEqual(["subscription"]);
+    expect(screen).toContain("fungi · Your ideas, growing.");
+    expect(screen).not.toContain("Shiitake");
+    expect(screen).toContain("Esc to skip");
     expect(screen).toContain("Use my ChatGPT subscription (recommended)");
     expect(screen.indexOf("Use my ChatGPT")).toBeLessThan(
       screen.indexOf("Sign in to Fungi"),
@@ -151,34 +154,38 @@ test("first run asks one question, signs in once, and opens fungi by default", a
   }
 });
 
-test("skipping sign-in never starts a login", async () => {
-  const root = await mkdtemp(join(tmpdir(), "fungi-onboarding-"));
-  const path = join(root, "onboarding.json");
-  const terminal = keys(["\u001B[B\u001B[B\u001B[B\r"]);
-  try {
-    const start = await runOnboarding({
-      interactive: true,
-      yes: false,
-      path,
-      input: terminal.input,
-      write: (text) => {
-        terminal.write(text);
-      },
-      subscriptions,
-      signIn: () => Promise.reject(new Error("Skip attempted a login")),
-    });
-    expect(start).toBe(true);
-    expect(stripVTControlCharacters(terminal.output())).not.toContain(
-      "Open Fungi now?",
-    );
-    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
-      version: 1,
-      door: "later",
-    });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+for (const [label, input] of [
+  ["Skip for now", "\u001B[B\u001B[B\u001B[B\r"],
+  ["Escape", "\u001B"],
+] as const)
+  test(label + " opens chat without starting a login", async () => {
+    const root = await mkdtemp(join(tmpdir(), "fungi-onboarding-"));
+    const path = join(root, "onboarding.json");
+    const terminal = keys([input]);
+    try {
+      const start = await runOnboarding({
+        interactive: true,
+        yes: false,
+        path,
+        input: terminal.input,
+        write: (text) => {
+          terminal.write(text);
+        },
+        subscriptions,
+        signIn: () => Promise.reject(new Error("Skip attempted a login")),
+      });
+      expect(start).toBe(true);
+      expect(stripVTControlCharacters(terminal.output())).not.toContain(
+        "Open Fungi now?",
+      );
+      expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+        version: 1,
+        door: "later",
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
 test("non-interactive login rejects credential prompts instead of consuming stdin", async () => {
   await assert.rejects(
@@ -358,7 +365,7 @@ test("Esc through real Local auth returns to setup without saving or exiting", a
           queueMicrotask(() => input.write("\u001b"));
         }
         if (
-          text.includes("How should Shiitake reach a model?") &&
+          text.includes("How should fungi reach a model?") &&
           (questions === 0 || back)
         ) {
           back = false;
@@ -423,7 +430,7 @@ test("Ctrl-C through real Local auth quits setup without recording a choice", as
       subscriptions,
       write: (chunk) => {
         text += chunk;
-        if (!sentDoor && chunk.includes("How should Shiitake reach a model?")) {
+        if (!sentDoor && chunk.includes("How should fungi reach a model?")) {
           sentDoor = true;
           queueMicrotask(() => input.write("\u001b[B\u001b[B\r"));
         }
@@ -472,7 +479,7 @@ test("an interrupt arriving as sign-in completes cannot save a setup choice", as
       subscriptions,
       write: (chunk) => {
         text += chunk;
-        if (!sent && chunk.includes("How should Shiitake reach a model?")) {
+        if (!sent && chunk.includes("How should fungi reach a model?")) {
           sent = true;
           queueMicrotask(() => input.write("\r"));
         }

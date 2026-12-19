@@ -121,7 +121,7 @@ for (const existing of [false, true])
         if (done) break;
         terminal.write(value);
         output += decoder.decode(value, { stream: true });
-        if (!door && output.includes("How should Shiitake reach a model?")) {
+        if (!door && output.includes("How should fungi reach a model?")) {
           door = true;
           waitForPhase("show the provider question");
           await child.stdin.write("\u001b[B\u001b[B\r");
@@ -155,9 +155,7 @@ for (const existing of [false, true])
             .getLine(buffer.viewportY + row)
             ?.translateToString(true, 0, terminal.cols) ?? "",
       ).join("\n");
-      expect(screen.split("How should Shiitake reach a model?")).toHaveLength(
-        2,
-      );
+      expect(screen.split("How should fungi reach a model?")).toHaveLength(2);
       expect(screen.split("Which provider's API key?")).toHaveLength(2);
       expect(screen).not.toContain("Enter OpenAI API key");
       expect(screen).not.toContain("Cancelled");

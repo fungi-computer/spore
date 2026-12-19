@@ -91,11 +91,15 @@ export async function chooseSignInDoor(
     { value: "api_key", label: "Use an API key" },
   );
   if (options.allowSkip) doors.push({ value: "later", label: "Skip for now" });
-  const door = await cli.select({
-    message: "How should Shiitake reach a model?",
-    options: doors,
-  });
-  return isCancel(door) ? undefined : door;
+  const door = await cli.select(
+    {
+      message: "How should fungi reach a model?",
+      options: doors,
+    },
+    options.allowSkip ? "Esc to skip · Ctrl+C exits setup" : undefined,
+  );
+  if (isCancel(door)) return options.allowSkip ? "later" : undefined;
+  return door;
 }
 
 /** Which subscription to sign in to; one offered subscription needs no question. */
@@ -106,7 +110,7 @@ export async function chooseSubscription(
   const [only] = choices;
   if (choices.length === 1 && only !== undefined) return only.providerId;
   const provider = await cli.select({
-    message: "Which subscription should Shiitake use?",
+    message: "Which subscription should fungi use?",
     options: choices.map((choice) => {
       const option: Option<string> = {
         value: choice.providerId,

@@ -102,6 +102,7 @@ import {
   modelLoginMissing,
   runOnboarding,
   runSignInDoor,
+  type OnboardingOptions,
 } from "./onboarding.js";
 import { helpFor } from "./cli-help.js";
 import {
@@ -196,6 +197,8 @@ export type FungiCliIo = Readonly<{
   authOnly?: boolean;
   /** Reuse the prompt owner when setup opens its sign-in flow. */
   cli?: Cli | undefined;
+  /** Distinguish stepping back from interrupting the entire sign-in. */
+  signInSignal?: AbortSignal;
 }>;
 
 export type TuiAuthCall = LocalAuthCliOptions & {
@@ -1073,6 +1076,18 @@ export async function runFungiCli(
     if (interactiveTerminal() && io.authOnly !== true)
       await runFungiCli(["new"], io, overrides, home);
   };
+  const signIn: OnboardingOptions["signIn"] = async (
+    door,
+    cli,
+    choices,
+    signInSignal,
+  ) =>
+    runFungiCli(
+      await signInArguments(door, cli, choices),
+      { ...io, quiet: true, authOnly: true, cli, signInSignal },
+      overrides,
+      home,
+    );
   if (command === "login" && io.quiet !== true && linearCli.interactive)
     linearCli.info("Shiitake · Sign in");
   if (
@@ -1095,13 +1110,7 @@ export async function runFungiCli(
       subscriptions,
       input: linearInput,
       signals: io.signals ?? process,
-      signIn: async (door, cli, choices) =>
-        runFungiCli(
-          await signInArguments(door, cli, choices),
-          { ...io, quiet: true, authOnly: true, cli },
-          overrides,
-          home,
-        ),
+      signIn,
     });
     if (outcome.kind === "cancelled")
       throw new DOMException(
@@ -2118,26 +2127,6 @@ export async function runFungiCli(
       authCall.method = arguments_.values.method;
     try {
       if (
-        command === "login" &&
-        authCall.providerId === undefined &&
-        linearCli.interactive
-      ) {
-        const { chooseLoginProvider } =
-          await import("./login-provider-picker.js");
-        const models =
-          authCall.models ??
-          (await openPrivateModels(credentialPath, { configRoot }));
-        authCall.models = models;
-        authCall.providerId = await chooseLoginProvider(
-          linearCli,
-          models,
-          io.signals,
-          authCall.authType === "oauth" || authCall.authType === "api_key"
-            ? authCall.authType
-            : undefined,
-        );
-      }
-      if (
         command === "status" &&
         (authCall.providerId === undefined || authCall.providerId === "fungi")
       ) {
@@ -2151,7 +2140,41 @@ export async function runFungiCli(
             : `Fungi account: ${parseFungiMcpEndpoint(login.issuer).host} · ${login.team === undefined ? `no Team chosen; use ${loginCommand}${authCall.inPane ? "" : " --provider fungi"}` : `${login.team.name} (${login.team.handle})`}\n`,
         );
       }
-      await runAuth(command, authCall);
+      if (
+        command === "login" &&
+        authCall.providerId === undefined &&
+        linearCli.interactive
+      ) {
+        const { chooseLoginProvider } =
+          await import("./login-provider-picker.js");
+        const models =
+          authCall.models ??
+          (await openPrivateModels(credentialPath, { configRoot }));
+        authCall.models = models;
+        for (;;) {
+          authCall.providerId = await chooseLoginProvider(
+            linearCli,
+            models,
+            io.signals,
+            authCall.authType === "oauth" || authCall.authType === "api_key"
+              ? authCall.authType
+              : undefined,
+          );
+          try {
+            await runAuth(command, authCall);
+            break;
+          } catch (cause) {
+            // Esc at the key field backs up one step. The picker itself is outside
+            // this catch so its Esc returns to the method menu.
+            if (
+              authCall.authType !== "api_key" ||
+              io.signInSignal?.aborted !== false ||
+              !(cause instanceof Error && cause.name === "AbortError")
+            )
+              throw cause;
+          }
+        }
+      } else await runAuth(command, authCall);
     } catch (cause) {
       if (
         command === "login" &&
@@ -2240,13 +2263,7 @@ export async function runFungiCli(
       input: linearInput,
       write: (message) => stdout.write(message),
       subscriptions: await offeredSubscriptions(io, credentialPath, configRoot),
-      signIn: async (door, cli, subscriptions) =>
-        runFungiCli(
-          await signInArguments(door, cli, subscriptions),
-          { ...io, quiet: true, authOnly: true, cli },
-          overrides,
-          home,
-        ),
+      signIn,
     });
     if (!start) return;
   }

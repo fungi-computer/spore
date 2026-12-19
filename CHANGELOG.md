@@ -1,5 +1,29 @@
 # @fungi.computer/spore
 
+## 0.29.76
+
+### Patch Changes
+
+- Changes since 0.29.75:
+
+  - fix(spore): list saved sign-ins independently of key verification
+  - fix(spore): keep setup navigation in chat and verify api key status
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.6
+  - @fungi.computer/lantern@0.4.11
+  - @fungi.computer/parakeet@0.23.6
+  - @fungi.computer/shiitake@0.25.58
+  - @fungi.computer/truffle@0.24.55
+  - @fungi.computer/nacre@0.17.5
+  - @fungi.computer/session-wire@0.0.54
+  - @fungi.computer/corral@0.2.58
+  - @fungi.computer/shiitake-extensions@0.17.58
+
 ## 0.29.75
 
 ### Patch Changes

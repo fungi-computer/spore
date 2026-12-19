@@ -34,7 +34,7 @@ for (const step of ["subscription", "key"] as const) {
           output += text;
           if (cancelled) afterCancel += text;
           if (
-            text.includes("How should Shiitake reach a model?") &&
+            text.includes("How should fungi reach a model?") &&
             (questions === 0 || repeatDoor)
           ) {
             repeatDoor = false;
@@ -125,7 +125,7 @@ test("SIGINT during a device-code wait exits setup without recording a choice", 
       if (observation.interrupted) afterInterrupt += text;
       if (
         !observation.first &&
-        output.includes("How should Shiitake reach a model?")
+        output.includes("How should fungi reach a model?")
       ) {
         observation.first = true;
         await child.stdin.write("\r");
@@ -135,7 +135,7 @@ test("SIGINT during a device-code wait exits setup without recording a choice", 
       if (
         observation.interrupted &&
         !observation.backedOut &&
-        afterInterrupt.includes("How should Shiitake reach a model?")
+        afterInterrupt.includes("How should fungi reach a model?")
       ) {
         observation.backedOut = true;
         await child.stdin.write("\u001b");
@@ -167,7 +167,7 @@ test("SIGINT during a device-code wait exits setup without recording a choice", 
     await observe;
     expect({ exit, errors: await errors }).toEqual({ exit: 0, errors: "" });
     expect(output).toContain("Setup not finished. Run fungi to continue.");
-    expect(afterInterrupt).not.toContain("How should Shiitake reach a model?");
+    expect(afterInterrupt).not.toContain("How should fungi reach a model?");
     expect(output).toContain("SETUP_RESULT false");
     expect(await hasOnboarding(join(root, ".fungi/onboarding.json"))).toBe(
       false,

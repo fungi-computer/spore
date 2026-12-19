@@ -15,6 +15,7 @@ import {
   type SubscriptionChoice,
 } from "./sign-in-choice.js";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
+import { fungiGreeting } from "./greeting.js";
 import { reportFailure } from "./button/log-event.js";
 
 const appFailure = z.object({ name: z.literal("AppError") });
@@ -72,6 +73,7 @@ export type OnboardingOptions = {
     door: SignInDoor,
     cli: Cli,
     subscriptions: readonly SubscriptionChoice[],
+    signal: AbortSignal,
   ) => Promise<void>;
   /** The subscription sign-ins Local offers, which the doors follow. */
   subscriptions: readonly SubscriptionChoice[];
@@ -107,9 +109,12 @@ export async function runOnboarding(
       },
     }),
   });
-  cli.info("Shiitake · Your ideas, growing.");
+  cli.info(fungiGreeting);
   const outcome = await runSignInDoor({ ...options, cli, allowSkip: true });
-  if (outcome.kind === "cancelled") return cancelled(cli, outcome.interrupted);
+  if (outcome.kind === "cancelled") {
+    cli.cancel("Setup not finished. Run fungi to continue.");
+    return false;
+  }
   await saveSetup(options.path ?? setupPath(), savedDoor[outcome.door]);
   cli.outro("Ready to grow.");
   return true;
@@ -124,16 +129,15 @@ export async function runSignInDoor(options: {
   subscriptions: OnboardingOptions["subscriptions"];
   signIn: OnboardingOptions["signIn"];
 }): Promise<
-  | { kind: "signed-in"; door: SignInDoor | "later" }
-  | { kind: "cancelled"; interrupted: boolean }
+  { kind: "completed"; door: SignInDoor | "later" } | { kind: "cancelled" }
 > {
   const cli = options.cli;
   const input = options.input ?? process.stdin;
   const signals = options.signals ?? process;
-  const interruption = { requested: false };
-  const wasInterrupted = (): boolean => interruption.requested;
+  const interruption = new AbortController();
+  const wasInterrupted = (): boolean => interruption.signal.aborted;
   const interrupt = () => {
-    interruption.requested = true;
+    interruption.abort();
   };
   const keypress = (_text: string, key: Key) => {
     if (key.ctrl && (key.name === "c" || key.name === "d")) interrupt();
@@ -148,18 +152,18 @@ export async function runSignInDoor(options: {
         allowSkip: options.allowSkip,
         subscriptions: options.subscriptions,
       });
-      if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
-      if (door === undefined) return { kind: "cancelled", interrupted: false };
+      if (wasInterrupted() || door === undefined) return { kind: "cancelled" };
       if (door !== "later") {
         try {
-          await options.signIn(door, cli, options.subscriptions);
+          await options.signIn(
+            door,
+            cli,
+            options.subscriptions,
+            interruption.signal,
+          );
         } catch (cause) {
-          if (cause instanceof Error && cause.name === "AbortError") {
-            if (wasInterrupted())
-              return { kind: "cancelled", interrupted: true };
-            continue;
-          }
-          if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
+          if (wasInterrupted()) return { kind: "cancelled" };
+          if (cause instanceof Error && cause.name === "AbortError") continue;
           reportFailure("sign-in", cause);
           cli.warn(
             signInFailure(cause),
@@ -168,23 +172,14 @@ export async function runSignInDoor(options: {
           continue;
         }
       }
-      if (wasInterrupted()) return { kind: "cancelled", interrupted: true };
-      return { kind: "signed-in", door };
+      if (wasInterrupted()) return { kind: "cancelled" };
+      return { kind: "completed", door };
     }
   } finally {
     input.off("keypress", keypress);
     signals.off("SIGINT", interrupt);
     signals.off("SIGTERM", interrupt);
   }
-}
-
-function cancelled(cli: Cli, interrupted = false): false {
-  cli.cancel(
-    interrupted
-      ? "Setup not finished. Run fungi to continue."
-      : "Setup skipped. Run fungi again whenever you're ready.",
-  );
-  return false;
 }
 
 async function saveSetup(

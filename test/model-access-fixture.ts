@@ -2,7 +2,7 @@ import type { SessionMessage } from "@fungi.computer/session-wire";
 import type { PrivateLocalServiceManager } from "@fungi.computer/truffle/service";
 import type { SessionModelChoice } from "@fungi.computer/parakeet/headless";
 
-/** Auth-status transport fixture for a catalog whose providers are configured. */
+/** Auth-status transport fixture for a catalog with verified API keys. */
 export function configuredModelAccess(
   models: readonly SessionModelChoice[],
 ): Awaited<ReturnType<PrivateLocalServiceManager["auth"]>> {
@@ -14,6 +14,7 @@ export function configuredModelAccess(
       providerId: model.providerId,
       providerName: model.providerName,
       state: "configured",
+      verified: true,
       type: "api_key",
     })),
   };

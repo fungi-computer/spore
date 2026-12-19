@@ -36,7 +36,7 @@ for (const theme of ["dark", "light"])
         try {
           assert.ok(
             await terminal.waitFor((text) =>
-              text.includes("How should Shiitake reach a model?"),
+              text.includes("How should fungi reach a model?"),
             ),
             "sign-in door appears",
           );
@@ -61,7 +61,7 @@ for (const theme of ["dark", "light"])
               "show the cause once",
             );
             assert.ok(
-              terminal.text().includes("How should Shiitake reach a model?"),
+              terminal.text().includes("How should fungi reach a model?"),
               "return to the door",
             );
             assert.ok(
