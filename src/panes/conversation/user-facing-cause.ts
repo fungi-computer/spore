@@ -1,4 +1,6 @@
 import {
+  type ParakeetTimelineItem,
+  type ParakeetToolCallView,
   humanizedCode,
   knownCauseSentence,
   splitDiagnosticCode,
@@ -48,10 +50,70 @@ export function turnFailureHint(
   cause: string,
   failure: string | undefined,
 ): string {
+  if (failureNeedsFolder(cause)) return "";
   if (cause.includes("No signed-in model provider"))
     return "/login · connect a model";
   if (failureNeedsLogin(cause)) return "/login · sign in again";
   return failure === "admission"
     ? "/retry · or edit and submit the draft"
     : "/retry · /continue · or type a new instruction";
+}
+
+/** The Local host's missing-root refusal needs another folder before retry. */
+export function failureNeedsFolder(cause: string): boolean {
+  return cause.startsWith("This conversation's folder was deleted: ");
+}
+
+// A sandbox diagnostic may carry a correlation reference after the recovery
+// sentence. The conversation notice ends at the domain's recovery sentence.
+function plainFolderNotice(message: string): string {
+  const recovery =
+    ". Your conversation is saved; open fungi in an existing folder to continue.";
+  const end = message.lastIndexOf(recovery);
+  return end < 0 ? message : message.slice(0, end + recovery.length);
+}
+
+/** Failed file operations retain their diagnostic in the typed result body. */
+export function toolFolderNotice(
+  call: ParakeetToolCallView,
+): string | undefined {
+  if (call.status !== "error") return undefined;
+  const messages = [
+    call.error,
+    ...call.sections.flatMap((section) => {
+      switch (section.kind) {
+        case "excerpt":
+        case "output":
+          return section.lines.map((line) => line.text);
+        case "matches":
+          return section.matches.map((match) => match.text);
+        case "text":
+          return section.label === undefined ? section.lines : [];
+        default:
+          return [];
+      }
+    }),
+  ];
+  const message = messages.find(
+    (message) => message !== undefined && failureNeedsFolder(message),
+  );
+  return message === undefined ? undefined : plainFolderNotice(message);
+}
+
+/** One conversation notice, whether deletion was found by a prompt or a tool. */
+export function deletedFolderNotice(
+  items: readonly ParakeetTimelineItem[],
+): string | undefined {
+  for (const item of items) {
+    const messages =
+      item.kind === "user_message"
+        ? [item.error]
+        : item.kind === "tool_group"
+          ? item.calls.map(toolFolderNotice)
+          : [];
+    for (const message of messages)
+      if (message !== undefined && failureNeedsFolder(message))
+        return plainFolderNotice(message);
+  }
+  return undefined;
 }

@@ -1,4 +1,8 @@
-import { failureNeedsLogin } from "./user-facing-cause.js";
+import {
+  deletedFolderNotice,
+  failureNeedsFolder,
+  failureNeedsLogin,
+} from "./user-facing-cause.js";
 import { withTerminalGoalHint } from "./goal-client.js";
 import { ScrollBoxRenderable } from "@opentui/core";
 import {
@@ -823,12 +827,19 @@ function TuiFrameConversation({
   const needsLogin =
     sessionStatus.viewState.kind === "error" &&
     failureNeedsLogin(sessionStatus.viewState.cause);
+  const needsFolder =
+    deletedFolderNotice([...timeline.settled, ...timeline.tail]) !==
+      undefined ||
+    (sessionStatus.viewState.kind === "error" &&
+      failureNeedsFolder(sessionStatus.viewState.cause));
   const canRetry =
+    !needsFolder &&
     !needsLogin &&
     (composer.failure === "failed" ||
       composer.failure === "interrupted" ||
       composer.failure === "admission");
   const canContinue =
+    !needsFolder &&
     !needsLogin &&
     sessionStatus.viewState.kind === "error" &&
     composer.failure !== "admission";

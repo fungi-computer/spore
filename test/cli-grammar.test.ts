@@ -826,41 +826,48 @@ test("fungi logout prints Local's shared outcome including unconfirmed Computers
 });
 
 test("one-shot CLI sends the endpoint to Local", async () => {
-  const stopped = new Error("selection observed");
-  let selected:
-    | Parameters<
-        ReturnType<typeof createPrivateLocalServiceManager>["connect"]
-      >[0]
-    | undefined;
-  await assert.rejects(
-    runFungiCli(
-      [
-        "run",
-        "hello",
-        "--fungi-mcp",
-        "https://hub.test/api/teams/selected/mcp",
-        "--cd",
-        "project",
-      ],
-      { cwd: "/tmp/local-selection" },
-      {
-        createServiceManager: () => ({
-          ...createPrivateLocalServiceManager(),
-          connect: (selection) => {
-            selected = selection;
-            return Promise.reject(stopped);
-          },
-        }),
+  const isolated = await createIsolatedCliEnvironment();
+  const project = join(isolated.home, "project");
+  await mkdir(project);
+  try {
+    const stopped = new Error("selection observed");
+    let selected:
+      | Parameters<
+          ReturnType<typeof createPrivateLocalServiceManager>["connect"]
+        >[0]
+      | undefined;
+    await assert.rejects(
+      runFungiCli(
+        [
+          "run",
+          "hello",
+          "--fungi-mcp",
+          "https://hub.test/api/teams/selected/mcp",
+          "--cd",
+          "project",
+        ],
+        { cwd: isolated.home },
+        {
+          createServiceManager: () => ({
+            ...createPrivateLocalServiceManager(),
+            connect: (selection) => {
+              selected = selection;
+              return Promise.reject(stopped);
+            },
+          }),
+        },
+      ),
+      (cause) => cause === stopped,
+    );
+    expect(selected).toMatchObject({
+      invocationRoot: project,
+      fungiMcp: {
+        endpoint: "https://hub.test/api/teams/selected/mcp",
       },
-    ),
-    (cause) => cause === stopped,
-  );
-  expect(selected).toMatchObject({
-    invocationRoot: "/tmp/local-selection/project",
-    fungiMcp: {
-      endpoint: "https://hub.test/api/teams/selected/mcp",
-    },
-  });
+    });
+  } finally {
+    await isolated.cleanup();
+  }
 });
 
 test.each([
@@ -1347,31 +1354,38 @@ test("Fungi CLI login obeys the subscription kill switch before opening account 
 });
 
 test("ACP dispatches the Local stdio owner before setup or terminal rendering", async () => {
-  let root: string | undefined;
-  let output = "";
-  await runFungiCli(
-    ["acp", "-C", "project"],
-    {
-      cwd: "/workspace",
-      interactive: true,
-      stdout: {
-        write: (chunk) => {
-          output += String(chunk);
-          return true;
+  const isolated = await createIsolatedCliEnvironment();
+  const project = join(isolated.home, "project");
+  await mkdir(project);
+  try {
+    let root: string | undefined;
+    let output = "";
+    await runFungiCli(
+      ["acp", "-C", "project"],
+      {
+        cwd: isolated.home,
+        interactive: true,
+        stdout: {
+          write: (chunk) => {
+            output += String(chunk);
+            return true;
+          },
         },
       },
-    },
-    {
-      runAcp: (options) => {
-        root = options.invocationRoot;
-        return Promise.resolve();
+      {
+        runAcp: (options) => {
+          root = options.invocationRoot;
+          return Promise.resolve();
+        },
+        createRenderer: () =>
+          Promise.reject(new Error("ACP must not mount the TUI")),
       },
-      createRenderer: () =>
-        Promise.reject(new Error("ACP must not mount the TUI")),
-    },
-  );
-  expect(root).toBe("/workspace/project");
-  expect(output).toBe("");
+    );
+    expect(root).toBe(project);
+    expect(output).toBe("");
+  } finally {
+    await isolated.cleanup();
+  }
 });
 
 test("ACP rejects unrelated options and extra arguments before opening its door", async () => {
@@ -1512,22 +1526,29 @@ test("fungi extension add reports a package's model logins; enable and disable l
 });
 
 test("ACP terminal login accepts the editor's configured project root without passing it to login", async () => {
-  for (const root of [["-C", "acp"], ["--cd=/workspace"]]) {
-    let loggedIn = false;
-    await runFungiCli(
-      ["acp", ...root, "login", "--provider", "openai"],
-      {
-        stdout: { write: () => true },
-      },
-      {
-        runAuth: (action) => {
-          loggedIn = action === "login";
-          return Promise.resolve();
+  const isolated = await createIsolatedCliEnvironment();
+  await mkdir(join(isolated.home, "acp"));
+  try {
+    for (const root of [["-C", "acp"], [`--cd=${isolated.home}`]]) {
+      let loggedIn = false;
+      await runFungiCli(
+        ["acp", ...root, "login", "--provider", "openai"],
+        {
+          cwd: isolated.home,
+          stdout: { write: () => true },
         },
-        runAcp: () => Promise.reject(new Error("Login must not open ACP")),
-      },
-    );
-    expect(loggedIn).toBe(true);
+        {
+          runAuth: (action) => {
+            loggedIn = action === "login";
+            return Promise.resolve();
+          },
+          runAcp: () => Promise.reject(new Error("Login must not open ACP")),
+        },
+      );
+      expect(loggedIn).toBe(true);
+    }
+  } finally {
+    await isolated.cleanup();
   }
 });
 
@@ -1578,6 +1599,12 @@ test("hidden commands still explain themselves when asked by name", async () => 
 
 for (const columns of [40, 80, 120])
   test(`resume with no saved conversations wraps a compact folder at ${String(columns)} columns`, async () => {
+    const isolated = await createIsolatedCliEnvironment();
+    const project = join(
+      isolated.home,
+      "a-very-long-ancestor-folder/release-readiness/scratchpad/fungi-empty-project",
+    );
+    await mkdir(project, { recursive: true });
     const { PassThrough } = await import("node:stream");
     const stdout = Object.assign(new PassThrough(), { columns });
     let output = "";
@@ -1586,11 +1613,7 @@ for (const columns of [40, 80, 120])
     });
     try {
       await runFungiCli(
-        [
-          "resume",
-          "-C",
-          "/tmp/a-very-long-ancestor-folder/release-readiness/scratchpad/fungi-empty-project",
-        ],
+        ["resume", "-C", project],
         { interactive: true, stdout },
         {
           createServiceManager: () => ({
@@ -1616,8 +1639,45 @@ for (const columns of [40, 80, 120])
       );
     } finally {
       stdout.destroy();
+      await isolated.cleanup();
     }
   });
+
+test("fungi resume names an Agent folder that was deleted and offers a fresh start", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  const { PassThrough } = await import("node:stream");
+  let output = "";
+  const stdout = Object.assign(new PassThrough(), { columns: 80 });
+  stdout.on("data", (chunk: Buffer) => {
+    output += chunk.toString();
+  });
+  try {
+    await runFungiCli(
+      ["resume", "-C", isolated.home],
+      { interactive: true, stdout },
+      {
+        createServiceManager: () => ({
+          ...createPrivateLocalServiceManager(),
+          discover: () =>
+            Promise.resolve({
+              agents: [],
+              sessions: [],
+              problems: [{ kind: "folder_gone", folder: "deleted/sub" }],
+            }),
+        }),
+        createRenderer: () =>
+          Promise.reject(new Error("renderer must not open without Sessions")),
+      },
+    );
+    expect(output).toContain("deleted/sub");
+    expect(output.replace(/\s+/gu, " ")).toContain(
+      "Run fungi new to start fresh",
+    );
+  } finally {
+    stdout.destroy();
+    await isolated.cleanup();
+  }
+});
 
 test("fungi logout --provider fungi signs out through the shared Fungi account owner", async () => {
   let signedOut = false;

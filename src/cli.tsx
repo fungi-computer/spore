@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+// Must stay first: it ends a deleted-folder launch before other modules load.
+import "./working-folder-guard.js";
 import { quote } from "shell-quote";
 import { quote as quoteShellArgument } from "shescape/stateless";
 import { reportFailure } from "./button/log-event.js";
@@ -27,6 +29,8 @@ import {
   runSchedulesCommand,
   schedulesCommandHelp,
 } from "./schedules-command.js";
+import { resolveWorkingFolder } from "./working-folder.js";
+import { discoveryProblemMessage } from "./session-navigation.js";
 import { runVmCommand, type VmRunner } from "./vm-command.js";
 import { nativeVmRunner } from "./vm-native-runner.js";
 import {
@@ -627,10 +631,24 @@ export async function runFungiCli(
   // route before Spore's strict option parser sees them.
   const [door, ...doorArguments] = argv;
   if (door === "oyster" || door === "app") {
+    const parsed = parseArgs({
+      args: doorArguments,
+      options: { cd: { type: "string", short: "C" } },
+      strict: false,
+      allowPositionals: true,
+      tokens: true,
+    });
+    const folder = z.string().optional().parse(parsed.values.cd);
+    const consumed = new Set<number>();
+    for (const token of parsed.tokens) {
+      if (token.kind !== "option" || token.name !== "cd") continue;
+      consumed.add(token.index);
+      if (!token.inlineValue) consumed.add(token.index + 1);
+    }
     await runDoorCommand({
       group: door,
-      args: doorArguments,
-      cwd: io.cwd ?? process.cwd(),
+      args: doorArguments.filter((_, index) => !consumed.has(index)),
+      cwd: resolveWorkingFolder(io.cwd ?? process.cwd(), folder),
       sporeVersion: fungiVersion,
       stdout: io.stdout ?? process.stdout,
       runner: overrides.doorRunner,
@@ -713,6 +731,10 @@ export async function runFungiCli(
     },
     strict: true,
   });
+  const invocationRoot = resolveWorkingFolder(
+    io.cwd ?? process.cwd(),
+    arguments_.values.cd,
+  );
   // 'fungi resume <id|prefix>' is 'fungi sessions resume <id|prefix>': the
   // sessions resolver owns named selection, so the picker never opens for it.
   const [firstPositional, ...restPositionals] = arguments_.positionals;
@@ -854,9 +876,7 @@ export async function runFungiCli(
           arguments_.values.json !== true &&
           interactiveTerminal()))
     ) {
-      const folderUpgrade = await upgradeLocalFolder(
-        resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
-      );
+      const folderUpgrade = await upgradeLocalFolder(invocationRoot);
       for (const line of formatLocalFolderUpgradeNotice(folderUpgrade))
         (io.stderr ?? process.stderr).write(`${line}\n`);
     }
@@ -972,10 +992,7 @@ export async function runFungiCli(
         .runPrivateLocalAcpStdio;
     await runAcp({
       manager: createServiceManager(),
-      invocationRoot: resolve(
-        io.cwd ?? process.cwd(),
-        arguments_.values.cd ?? ".",
-      ),
+      invocationRoot: invocationRoot,
     });
     return;
   }
@@ -1004,9 +1021,7 @@ export async function runFungiCli(
     const code = await runVmCommand(
       {
         action: action ?? "open",
-        project: realpathSync(
-          resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
-        ),
+        project: realpathSync(invocationRoot),
         sporeVersion: fungiVersion,
         logDirectory: join(home, ".fungi", "logs"),
         template: arguments_.values.template,
@@ -1199,9 +1214,7 @@ export async function runFungiCli(
   if (command === "doctor") {
     if (positionals.length > 0)
       throw new Error("fungi doctor does not accept positional arguments");
-    const selected = await readProjectMcpConnection(
-      resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
-    );
+    const selected = await readProjectMcpConnection(invocationRoot);
     const passed = await runDoctor({
       localServiceStart: (request) => createServiceManager().start(request),
       models:
@@ -1264,7 +1277,7 @@ export async function runFungiCli(
     const { runFungiSourceUpdate } = await import("./update.js");
     await runFungiSourceUpdate({
       source: resolve(io.cwd ?? process.cwd(), source),
-      project: resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
+      project: invocationRoot,
       notify,
     });
     return;
@@ -1280,10 +1293,7 @@ export async function runFungiCli(
     if (arguments_.values.json === true || !interactiveTerminal()) {
       const { renderBoardJson } = await import("./board/json.js");
       const { readBoardRows } = await import("./board/controller.js");
-      const root = resolve(
-        io.cwd ?? process.cwd(),
-        arguments_.values.cd ?? ".",
-      );
+      const root = invocationRoot;
       const rows = await readBoardRows(root, Date.now(), undefined, configRoot);
       if (arguments_.values.json === true)
         stdout.write(`${renderBoardJson(rows, root)}\n`);
@@ -1296,7 +1306,7 @@ export async function runFungiCli(
     }
     const { runBoardProgram } = await import("./board/program.js");
     await runBoardProgram({
-      root: resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
+      root: invocationRoot,
       home,
       environment: process.env,
     });
@@ -1309,11 +1319,7 @@ export async function runFungiCli(
     )
       throw new Error("fungi reload accepts only -C <directory>");
     const manager = createServiceManager();
-    linearCli.info(
-      await manager.reload(
-        resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
-      ),
-    );
+    linearCli.info(await manager.reload(invocationRoot));
     return;
   }
   if (command === "stop") {
@@ -1360,7 +1366,7 @@ export async function runFungiCli(
     );
     if (invalid.length > 0)
       throw new Error("fungi mcp accepts only -C or --cd and --from-file -");
-    const root = resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? ".");
+    const root = invocationRoot;
     if (positionals[0] === "use" && positionals[1] !== undefined) {
       const fromFile = arguments_.values["from-file"];
       if (fromFile !== undefined && fromFile !== "-")
@@ -1412,10 +1418,7 @@ export async function runFungiCli(
       action,
       agentId,
       archived: arguments_.values.archived === true,
-      invocationRoot: resolve(
-        io.cwd ?? process.cwd(),
-        arguments_.values.cd ?? ".",
-      ),
+      invocationRoot: invocationRoot,
       manager: createServiceManager(),
       stdout,
     });
@@ -1439,10 +1442,7 @@ export async function runFungiCli(
       confirm: interactiveTerminal()
         ? (question) => confirm(io, question)
         : undefined,
-      invocationRoot: resolve(
-        io.cwd ?? process.cwd(),
-        arguments_.values.cd ?? ".",
-      ),
+      invocationRoot: invocationRoot,
       manager: createServiceManager(),
       stdout,
     });
@@ -1464,10 +1464,6 @@ export async function runFungiCli(
       throw new Error(
         "fungi sessions accepts only -C, --last, --errors, or --json as documented",
       );
-    const invocationRoot = resolve(
-      io.cwd ?? process.cwd(),
-      arguments_.values.cd ?? ".",
-    );
     const manager = createServiceManager();
     const allSessions = await manager.discover(invocationRoot);
     const discovery = savedConversations(allSessions);
@@ -1613,12 +1609,7 @@ export async function runFungiCli(
   // Team Computer commands use --fungi-mcp or the project's saved Team endpoint.
   const teamEndpoint = async (usage: string): Promise<string> => {
     const selected =
-      endpoint ??
-      (
-        await readProjectMcpConnection(
-          resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
-        )
-      )?.endpoint;
+      endpoint ?? (await readProjectMcpConnection(invocationRoot))?.endpoint;
     if (selected === undefined)
       throw new Error(
         `Sign in to Fungi first with fungi login, then select this project’s Team endpoint with fungi mcp use <url> (or pass --fungi-mcp <url> to ${usage}).`,
@@ -1674,7 +1665,7 @@ export async function runFungiCli(
       {
         action,
         arguments: rest,
-        cwd: resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
+        cwd: invocationRoot,
         stdout,
         skills:
           arguments_.values.skills === true
@@ -1703,9 +1694,7 @@ export async function runFungiCli(
             .parse(JSON.parse(value ?? ""))
         : undefined;
     const rules = manageLocalExecRules(
-      permissionsProject(
-        resolve(io.cwd ?? process.cwd(), arguments_.values.cd ?? "."),
-      ),
+      permissionsProject(invocationRoot),
       action === "remove" ? "remove" : "list",
       prefix,
     );
@@ -1775,10 +1764,7 @@ export async function runFungiCli(
         initialization:
           action === "new"
             ? await readComputerCreateInput({
-                cwd: resolve(
-                  io.cwd ?? process.cwd(),
-                  arguments_.values.cd ?? ".",
-                ),
+                cwd: invocationRoot,
                 env: arguments_.values.env,
                 secrets: arguments_.values["secret-env"],
                 files: arguments_.values.file,
@@ -2233,10 +2219,6 @@ export async function runFungiCli(
     model: arguments_.values.model,
     reasoning,
   });
-  const invocationRoot = resolve(
-    io.cwd ?? process.cwd(),
-    arguments_.values.cd ?? ".",
-  );
   fungiMcp ??= await readProjectMcpConnection(invocationRoot);
   const common = {
     fungiMcp,
@@ -2290,9 +2272,13 @@ export async function runFungiCli(
   } else {
     if (command === "resume" && arguments_.values.connect === undefined) {
       const manager = createServiceManager();
-      const { sessions } = savedConversations(
+      const { sessions, problems } = savedConversations(
         await manager.discover(invocationRoot),
       );
+      if (sessions.length === 0 && problems.length > 0) {
+        linearCli.message(discoveryProblemMessage(problems));
+        return;
+      }
       if (sessions.length === 0) {
         const parent = dirname(invocationRoot);
         const folder =

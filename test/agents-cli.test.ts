@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   AgentArchiveRefused,
   type PrivateLocalServiceManager,
@@ -8,7 +11,10 @@ import { runFungiCli } from "../src/cli.js";
 
 type Manager = PrivateLocalServiceManager;
 
-const folder = "/project";
+const folder = await mkdtemp(
+  fileURLToPath(new URL("../../../.botanical/agents-cli-", import.meta.url)),
+);
+afterAll(() => rm(folder, { recursive: true, force: true }));
 
 function run(args: readonly string[], archive?: Manager["archive"]) {
   let output = "";
@@ -35,14 +41,18 @@ function run(args: readonly string[], archive?: Manager["archive"]) {
                 agentId: "local_store_fixer",
                 name: "fixer",
                 createdBy: "Shiitake",
-                databasePath:
-                  "/project/.fungi/agents/local_store_fixer/agent.sqlite",
+                databasePath: join(
+                  folder,
+                  ".fungi/agents/local_store_fixer/agent.sqlite",
+                ),
                 sessionCount: 2,
               },
             ],
             sessions: ["first", "second"].map((sessionId) => ({
-              databasePath:
-                "/project/.fungi/agents/local_store_fixer/agent.sqlite",
+              databasePath: join(
+                folder,
+                ".fungi/agents/local_store_fixer/agent.sqlite",
+              ),
               sessionId,
               title: sessionId,
               hasContent: true,

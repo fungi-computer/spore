@@ -51,7 +51,13 @@ import {
 import type { TuiPresentation } from "../../button/index.js";
 import { toolCodeQuery } from "../../button/index.js";
 import { TerminalMarkdown } from "../../button/index.js";
-import { userFacingCause, turnFailureHint } from "./user-facing-cause.js";
+import {
+  deletedFolderNotice,
+  toolFolderNotice,
+  failureNeedsFolder,
+  userFacingCause,
+  turnFailureHint,
+} from "./user-facing-cause.js";
 
 const transcriptInitialSize = 60;
 const transcriptRevealSize = 60;
@@ -451,8 +457,10 @@ function ToolCallRow({
 }>) {
   const { colors } = presentation;
   const sigil = useToolSigils()?.[call.kind];
+  const hasFolderNotice = toolFolderNotice(call) !== undefined;
   const defaultOpen = toolCallDefaultOpen(call);
-  const open = disclosureOpen(disclosure, disclosureId, defaultOpen);
+  const open =
+    !hasFolderNotice && disclosureOpen(disclosure, disclosureId, defaultOpen);
   const running = call.status === "running";
   const bodyWidth =
     terminalWidth - 2 * inset - (nested ? 6 : 4) - (sigilGutterTotalWidth - 2);
@@ -1166,8 +1174,13 @@ function TerminalTranscriptView({
   const last = timeline.settled.at(-1);
   const failedReply =
     last?.kind === "assistant_message" && last.isError ? last : undefined;
+  const deletedFolderMessage = deletedFolderNotice([
+    ...timeline.settled,
+    ...timeline.tail,
+  ]);
   const cause =
-    composer.failure === "admission"
+    deletedFolderMessage ??
+    (composer.failure === "admission"
       ? undefined
       : sessionStatus.viewState.kind === "error"
         ? sessionStatus.viewState.cause
@@ -1175,7 +1188,7 @@ function TerminalTranscriptView({
           ? failedReply.text === "This run couldn’t finish."
             ? `Internal model error, ref ${failedReply.id}.`
             : failedReply.text
-          : undefined;
+          : undefined);
   const failureKey =
     failedReply?.commandId ??
     failedReply?.id ??
@@ -1183,7 +1196,7 @@ function TerminalTranscriptView({
     cause;
   const failureToastKey = `turn-failure:${sessionAddress}:${failureKey ?? "none"}`;
   useEffect(() => {
-    if (cause === undefined) return;
+    if (cause === undefined || failureNeedsFolder(cause)) return;
     toast.show({
       key: failureToastKey,
       variant: "error",
@@ -1637,7 +1650,8 @@ function TerminalTranscriptView({
         ) : (
           <>{rows}</>
         )}
-        {cause !== undefined && failedReply === undefined ? (
+        {cause !== undefined &&
+        (failedReply === undefined || deletedFolderMessage !== undefined) ? (
           <TurnFailureRow
             id={`failure:${failureKey ?? "none"}`}
             cause={cause}

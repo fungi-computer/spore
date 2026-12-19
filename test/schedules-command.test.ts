@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import type { PrivateLocalScheduleCapability } from "@fungi.computer/truffle/service";
 import { runFungiCli } from "../src/cli.js";
 import { runSchedulesCommand } from "../src/schedules-command.js";
 
-const folder = "/project";
+const folder = await mkdtemp(
+  fileURLToPath(
+    new URL("../../../.botanical/schedules-command-", import.meta.url),
+  ),
+);
+afterAll(() => rm(folder, { recursive: true, force: true }));
 type Capability = PrivateLocalScheduleCapability;
 type Row = Awaited<ReturnType<Capability["list"]>>["items"][number];
 type Page = Awaited<ReturnType<Capability["list"]>>;
@@ -128,7 +135,7 @@ test("fungi schedules list prints every retained schedule with its ref, state an
 test("a folder with no schedules says so only when every owner answered", async () => {
   const empty = harness([page([])]);
   await empty.run("list");
-  expect(empty.out()).toBe("No schedules in /project.\n");
+  expect(empty.out()).toBe(`No schedules in ${folder}.\n`);
 });
 
 test("an Agent whose schedules could not be read is named, never reported as an empty list", async () => {
@@ -138,8 +145,7 @@ test("an Agent whose schedules could not be read is named, never reported as an 
     ]),
   ]);
   await assert.rejects(onlyUnavailable.run("list"), {
-    message:
-      "Couldn't read every schedule in /project: local_store_fixer unavailable (its Agent could not be opened). Try again, or stop the Agent's running command first.",
+    message: `Couldn't read every schedule in ${folder}: local_store_fixer unavailable (its Agent could not be opened). Try again, or stop the Agent's running command first.`,
   });
   expect(onlyUnavailable.out()).not.toContain("No schedules");
   const partial = harness([
@@ -191,8 +197,7 @@ test("a ref that is not in the folder pauses nothing and says which one", async 
   await assert.rejects(
     test.run("pause", { agentId: "local_store_fixer", ref: "almanac:gone" }),
     {
-      message:
-        "Couldn't pause almanac:gone: local_store_fixer has no such schedule in /project. Run fungi schedules list.",
+      message: `Couldn't pause almanac:gone: local_store_fixer has no such schedule in ${folder}. Run fungi schedules list.`,
     },
   );
   expect(test.calls.some(([name]) => name === "pause")).toBe(false);

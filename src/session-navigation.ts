@@ -10,6 +10,7 @@ import { defineIdFamily } from "@fungi.computer/cairn/id";
 import type { LandingChoice, LandingRenderer } from "./landing.js";
 
 import type { ThemeFrameProps, TuiCliOptions } from "./tui-cli-contract.js";
+import { displayText } from "./shell/display-text.js";
 import { savedConversations } from "./saved-conversations.js";
 
 export type TuiSessionMount = Pick<
@@ -40,17 +41,36 @@ export const sessionCreateRequests = defineIdFamily({
   kinds: { request: { prefix: "request" } },
 });
 
-function discoveryProblemMessage(
-  problems: readonly { kind: "corrupt" | "in_use" | "unreadable" }[],
+export function discoveryProblemMessage(
+  problems: readonly {
+    kind: "corrupt" | "in_use" | "unreadable" | "folder_gone";
+    folder?: string | undefined;
+  }[],
 ) {
-  const counts = new Map<string, number>();
-  for (const problem of problems)
-    counts.set(problem.kind, (counts.get(problem.kind) ?? 0) + 1);
-  const details = [...counts.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([kind, count]) => `${String(count)} ${kind}`)
-    .join(", ");
-  return `Skipped ${String(problems.length)} saved conversation${problems.length === 1 ? "" : "s"} (${details}).`;
+  const gone = problems.filter((problem) => problem.kind === "folder_gone");
+  const others = problems.filter((problem) => problem.kind !== "folder_gone");
+  const messages: string[] = [];
+  if (others.length > 0) {
+    const counts = new Map<string, number>();
+    for (const problem of others)
+      counts.set(problem.kind, (counts.get(problem.kind) ?? 0) + 1);
+    const details = [...counts.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([kind, count]) => `${String(count)} ${kind}`)
+      .join(", ");
+    messages.push(
+      `Skipped ${String(others.length)} saved conversation${others.length === 1 ? "" : "s"} (${details}).`,
+    );
+  }
+  if (gone.length > 0) {
+    const folders = [
+      ...new Set(gone.map((problem) => problem.folder ?? "its folder")),
+    ].join(", ");
+    messages.push(
+      `Skipped saved conversations whose folder was deleted: ${displayText(folders)}. Run fungi new to start fresh.`,
+    );
+  }
+  return messages.join(" ");
 }
 
 export function validateTuiSelection(options: TuiCliOptions): void {

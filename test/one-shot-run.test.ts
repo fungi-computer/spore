@@ -16,7 +16,8 @@ import { access, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
-import { test } from "bun:test";
+import { afterAll, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 import type {
   Accepted,
@@ -45,6 +46,13 @@ import {
   runOneShot,
   type OneShotSession,
 } from "../src/one-shot-run.js";
+
+const cliProject = await mkdtemp(
+  fileURLToPath(
+    new URL("../../../.botanical/one-shot-project-", import.meta.url),
+  ),
+);
+afterAll(() => rm(cliProject, { recursive: true, force: true }));
 
 function fakeSession(
   initialStatus: "idle" | "streaming" = "idle",
@@ -431,9 +439,9 @@ test("fungi reload prints the service result and sends the selected project with
   const output: string[] = [];
   const roots: string[] = [];
   await runFungiCli(
-    ["reload", "-C", "project"],
+    ["reload", "-C", "."],
     {
-      cwd: "/workspace",
+      cwd: cliProject,
       stdout: outputSink(output),
     },
     {
@@ -448,7 +456,7 @@ test("fungi reload prints the service result and sends the selected project with
       }),
     },
   );
-  assert.deepEqual(roots, ["/workspace/project"]);
+  assert.deepEqual(roots, [cliProject]);
   assert.match(
     output.join(""),
     /Configuration reloaded; applies from the next turn/u,
@@ -1114,7 +1122,7 @@ test("--listen is restricted to a fresh owning TUI", async () => {
     /--listen is only valid with a fresh fungi TUI/u,
   );
   await assert.rejects(
-    runFungiCli(["run", "--connect", listener, "-C", "/tmp/project", "prompt"]),
+    runFungiCli(["run", "--connect", listener, "-C", cliProject, "prompt"]),
     /--connect cannot be combined with local project or database options/u,
   );
 });

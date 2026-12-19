@@ -1,5 +1,17 @@
 # @fungi.computer/spore
 
+## 0.30.8
+
+### Patch Changes
+
+- Changes since 0.30.7:
+
+  - fix(spore): keep conversations usable when their folder is deleted
+  - fix(spore): name a deleted folder instead of crashing with a stack trace
+
+- Updated dependencies
+  - @fungi.computer/truffle@0.25.8
+
 ## 0.30.7
 
 ### Patch Changes

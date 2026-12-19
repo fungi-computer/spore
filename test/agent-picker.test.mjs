@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "bun:test";
+import { afterAll, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath, URL } from "node:url";
 import { createWhistle } from "@fungi.computer/whistle";
 import {
   AgentArchiveRefused,
@@ -9,17 +12,20 @@ import { runTuiCli } from "../src/cli-runtime.js";
 import { runFungiCli } from "../src/cli.js";
 import { noOpClientExtensions } from "./client-extension-fixture.mjs";
 
-const folder = "/project";
+const folder = await mkdtemp(
+  fileURLToPath(new URL("../../../.botanical/agent-picker-", import.meta.url)),
+);
+afterAll(() => rm(folder, { recursive: true, force: true }));
 const agents = [
   {
     agentId: "local_store_first",
-    databasePath: "/project/.fungi/agents/local_store_first/agent.sqlite",
+    databasePath: join(folder, ".fungi/agents/local_store_first/agent.sqlite"),
     sessionCount: 1,
     updatedAt: 10,
   },
   {
     agentId: "local_store_second",
-    databasePath: "/project/.fungi/agents/local_store_second/agent.sqlite",
+    databasePath: join(folder, ".fungi/agents/local_store_second/agent.sqlite"),
     sessionCount: 0,
   },
 ];
