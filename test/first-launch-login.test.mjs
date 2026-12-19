@@ -78,6 +78,29 @@ for (const theme of ["dark", "light"])
               ),
               "another sign-in method works",
             );
+            await terminal.type(keys.enter);
+            assert.ok(
+              await terminal.waitFor((text) =>
+                text.includes("Enter OpenAI API key"),
+              ),
+              "the first provider opens its key field",
+            );
+            await terminal.type(keys.escape);
+            assert.ok(
+              await terminal.waitFor(
+                (text) => text.includes("More providers"),
+                5000,
+              ),
+              "Escape from the key field returns to the provider list",
+            );
+            await terminal.type(keys.down);
+            await terminal.type(keys.enter);
+            assert.ok(
+              await terminal.waitFor((text) =>
+                text.includes("Enter Anthropic API key"),
+              ),
+              "the user can switch providers without restarting sign-in",
+            );
             await terminal.type(keys.ctrlc);
             assert.ok(
               await terminal.waitFor(() => terminal.exited()),
