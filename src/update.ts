@@ -1,3 +1,4 @@
+import { waitForServiceUpdateIdle } from "./update-lifecycle.js";
 import {
   mkdir,
   readFile,
@@ -29,10 +30,21 @@ import {
 } from "@fungi.computer/cli-version";
 import type { PrivateLocalServiceManager } from "@fungi.computer/truffle/service";
 
+export class UpdateWaitingForIdle extends Error {
+  constructor() {
+    super(
+      "Fungi is updating… Waiting for running turns to finish. Cancel in the terminal window to keep using this version.",
+    );
+    this.name = "UpdateWaitingForIdle";
+  }
+}
+
 /** The new launcher's fresh manager owns version-checked replacement under its startup lock. */
 export async function restartUpdatedFungiService(
-  manager: Pick<PrivateLocalServiceManager, "start">,
+  manager: Pick<PrivateLocalServiceManager, "start" | "prepareUpdate">,
 ): Promise<void> {
+  if ((await manager.prepareUpdate()).kind === "busy")
+    throw new UpdateWaitingForIdle();
   await manager.start();
 }
 
@@ -52,6 +64,7 @@ export type CommandResult = Readonly<{
 export type CommandRunner = (
   command: readonly string[],
   env?: Readonly<Record<string, string>>,
+  signal?: AbortSignal,
 ) => Promise<CommandResult>;
 
 const execute = promisify(execFile);
@@ -65,17 +78,19 @@ const commandFailure = z.object({
 });
 export function releaseCommandTimeout(command: readonly string[]): number {
   const operation = command[1];
+  if (command.at(-1) === "--internal-update-status") return 15_000;
   return operation === "root" || operation === "prefix" || operation === "pm"
     ? 5_000
     : 300_000;
 }
 
-const runCommand: CommandRunner = async (command, env) => {
+const runCommand: CommandRunner = async (command, env, signal) => {
   const [program, ...args] = command;
   if (program === undefined) throw new Error("Missing update command");
   try {
     const result = await execute(program, args, {
       env: { ...process.env, ...env },
+      signal,
       timeout: releaseCommandTimeout(command),
       maxBuffer: 1_048_576,
       encoding: "utf8",
@@ -206,6 +221,9 @@ export async function runFungiReleaseUpdate(
     updates?: string;
     registry?: () => Promise<string>;
     allowDowngrade?: boolean;
+    waitForIdle?:
+      | ((wait: (signal: AbortSignal) => Promise<boolean>) => Promise<boolean>)
+      | undefined;
   }>,
 ): Promise<void> {
   const run = options.run ?? runCommand;
@@ -222,6 +240,7 @@ export async function runFungiReleaseUpdate(
       updates,
       options.registry ?? latestFungiVersion,
       options.allowDowngrade === true,
+      options.waitForIdle,
     );
   } finally {
     lease.release();
@@ -235,6 +254,9 @@ async function updateRelease(
   updates: string,
   registry: () => Promise<string>,
   allowDowngrade: boolean,
+  waitForIdle:
+    | ((wait: (signal: AbortSignal) => Promise<boolean>) => Promise<boolean>)
+    | undefined,
 ): Promise<void> {
   const current = readInstalledVersion(install.version);
   const env = managerEnvironment(install.node);
@@ -300,10 +322,52 @@ async function updateRelease(
       { cause },
     );
   }
+  const readiness = async (signal?: AbortSignal) => {
+    const checked = await run(
+      [install.node, install.launcher, "--internal-update-status"],
+      env,
+      signal,
+    );
+    if (checked.code !== 0)
+      throw new Error(
+        checked.stderr.trim() ||
+          "Fungi could not confirm that every Session is idle. No process was stopped.",
+      );
+    return (
+      z
+        .object({ kind: z.enum(["idle", "busy"]) })
+        .parse(JSON.parse(checked.stdout)).kind === "idle"
+    );
+  };
+  if (!(await readiness())) {
+    notify("Fungi is updating… Waiting for running turns to finish.");
+    if (waitForIdle === undefined) {
+      notify(
+        "The service was left running. Use Restart to update in an open window when ready; it offers Cancel while waiting.",
+      );
+      return;
+    }
+    const ready = await waitForIdle((signal) =>
+      waitForServiceUpdateIdle(latest, readiness, signal),
+    );
+    if (!ready) {
+      notify(
+        "Update restart cancelled. The installed release is ready for later; running Sessions were left alone.",
+      );
+      return;
+    }
+  }
   const restarted = await fungi(["--internal-service-restart"]);
+  if (restarted.code === 3) {
+    z.object({ kind: z.literal("busy") }).parse(JSON.parse(restarted.stdout));
+    notify(
+      "Fungi is updating… Waiting for running turns to finish. Cancel in an open terminal window to keep using its version.",
+    );
+    return;
+  }
   if (restarted.code !== 0)
     throw new Error(
-      `Fungi ${latest} is installed, but its service could not restart. Run fungi stop, then reopen fungi.\n${restarted.stderr.trim()}`,
+      `Fungi ${latest} is installed, but its service could not restart. Its running Sessions were left alone. Retry after their turns finish.\n${restarted.stderr.trim()}`,
     );
   await pruneFungiUpdates(updates);
   notify(`fungi updated ${install.version} → ${latest}.`);

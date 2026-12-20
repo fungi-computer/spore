@@ -10,7 +10,8 @@ import { spawn } from "bun";
 import { setTimeout as delay } from "node:timers/promises";
 import { setTimeout, clearTimeout } from "node:timers";
 import { fileURLToPath, URL } from "node:url";
-import { test } from "bun:test";
+import { test, spyOn } from "bun:test";
+import * as localUpgrade from "@fungi.computer/truffle/upgrade";
 import { createTestRenderer } from "@opentui/core/testing";
 import { InputRenderable, KeyEvent, TextareaRenderable } from "@opentui/core";
 import { createWhistle } from "@fungi.computer/whistle";
@@ -28,6 +29,7 @@ import { renderTuiConversation } from "@fungi.computer/spore/frame-renderer";
 import { runFungiCli } from "../src/cli.js";
 import {
   LocalStoreSchemaError,
+  LocalServiceUnavailable,
   runPrivateLocalWorkerServer,
 } from "@fungi.computer/truffle/service";
 import { createTuiFixture, fixtureGoalStartedAt } from "./fixture.js";
@@ -541,20 +543,26 @@ test("sessions status --json exposes the owner's typed state through the Local s
   let output = "";
   let closed = 0;
   let inspectedLimit;
+  let discoveryOptions;
+  let inspectionOptions;
   let inspectedSessionId;
   const manager = {
-    discover: async () => ({
-      agents: [
-        {
-          agentId: "one",
-          databasePath: "/project/one/agent.sqlite",
-          sessionCount: 1,
-        },
-      ],
-      problems: [{ kind: "unreadable" }],
-      sessions: [{ ...choice(async () => host), sessionId: "saved-session" }],
-    }),
+    discover: async (_root, options) => {
+      discoveryOptions = options;
+      return {
+        agents: [
+          {
+            agentId: "one",
+            databasePath: "/project/one/agent.sqlite",
+            sessionCount: 1,
+          },
+        ],
+        problems: [{ kind: "unreadable" }],
+        sessions: [{ ...choice(async () => host), sessionId: "saved-session" }],
+      };
+    },
     inspect: async (selection, options) => {
+      inspectionOptions = options;
       inspectedLimit = options.limit;
       inspectedSessionId = selection.sessionId;
       return {
@@ -621,6 +629,8 @@ test("sessions status --json exposes the owner's typed state through the Local s
     lastActivityAt: 2,
   });
   assert.equal(inspectedLimit, 1);
+  assert.deepEqual(discoveryOptions, { startIfMissing: false });
+  assert.deepEqual(inspectionOptions, { limit: 1, replaceRunning: false });
   assert.equal(inspectedSessionId, "saved-session");
   assert.equal(closed, 1);
   output = "";
@@ -2710,3 +2720,54 @@ for (const [width, height] of [
     );
   });
 }
+
+test("read-only Session status never enters the mutating home upgrade preflight", async () => {
+  const upgrade = spyOn(localUpgrade, "upgradeLocalHome").mockImplementation(
+    () => Promise.reject(new Error("Status must not upgrade the home")),
+  );
+  let discoveries = 0;
+  try {
+    await assert.rejects(
+      runFungiCli(
+        ["sessions", "status", "saved-session", "--json"],
+        {},
+        {
+          createServiceManager: () => ({
+            discover: async (_root, options) => {
+              discoveries++;
+              assert.deepEqual(options, { startIfMissing: false });
+              throw new LocalServiceUnavailable();
+            },
+          }),
+        },
+      ),
+      { name: "LocalServiceUnavailable" },
+    );
+    assert.equal(discoveries, 1);
+    assert.equal(upgrade.mock.calls.length, 0);
+  } finally {
+    upgrade.mockRestore();
+  }
+});
+
+test("release update owns its idle handoff without mutating home upgrade preflight", async () => {
+  const upgrade = spyOn(localUpgrade, "upgradeLocalHome").mockImplementation(
+    () => Promise.reject(new Error("Update must own its idle handoff")),
+  );
+  let updates = 0;
+  try {
+    await runFungiCli(
+      ["update"],
+      { interactive: false },
+      {
+        runReleaseUpdate: async () => {
+          updates++;
+        },
+      },
+    );
+    assert.equal(updates, 1);
+    assert.equal(upgrade.mock.calls.length, 0);
+  } finally {
+    upgrade.mockRestore();
+  }
+});

@@ -6,7 +6,6 @@ import { basename } from "node:path";
 import {
   installedUpdateRestart,
   resumeInstalledUpdate,
-  type InstalledUpdateRestart,
 } from "./update-restart.js";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
@@ -36,6 +35,7 @@ import {
   renderTuiConnectionRecovery,
   renderTuiServiceUpdated,
   checkpointTuiUpdateDrafts,
+  readTuiUpdateLifecycle,
 } from "./frame-renderer.js";
 import {
   loadThemePreference,
@@ -133,11 +133,17 @@ const defaultDependencies: Omit<
   checkInstalledUpdate:
     process.env.FUNGI_LAUNCHER === undefined
       ? undefined
-      : async (sessions) => {
+      : async (sessions, signal) => {
           const link = Bun.which("fungi");
           const running = process.env.FUNGI_LAUNCHER;
           if (link === null || running === undefined) return undefined;
-          return installedUpdateRestart(link, running, sessions);
+          return installedUpdateRestart(
+            link,
+            running,
+            sessions,
+            process.env.FUNGI_BUNDLED_BUILD_ID,
+            signal,
+          );
         },
 };
 
@@ -217,8 +223,6 @@ export async function runTuiCli(
     Pick<TuiSessionMount, "databasePath" | "sessionId"> | undefined;
   let failure: Error | undefined;
   let terminal: TerminalApplication | undefined;
-  let installedRestart:
-    Extract<InstalledUpdateRestart, { kind: "restart" }> | undefined;
   try {
     validateTuiSelection(options);
     terminal = await openTerminalApplication({
@@ -231,7 +235,6 @@ export async function runTuiCli(
       probeSigils: process.stdin.isTTY,
     });
     if (terminal !== undefined) {
-      dependencies.renderConnecting(terminal.root);
       const loaded = await Effect.runPromiseExit(
         Effect.tryPromise({
           try: () => dependencies.loadThemePreference(),
@@ -278,9 +281,6 @@ export async function runTuiCli(
         policy: { loginAllowed },
       };
       const application: SelectedSessionApplication = {
-        restartInstalledUpdate: (update) => {
-          installedRestart = update;
-        },
         account: accountContext,
         commands: terminal.commands,
         queryClient: terminal.queryClient,
@@ -328,8 +328,10 @@ export async function runTuiCli(
   );
   if (failure !== undefined || cleanupFailures.length > 0)
     throw combinedCliFailure(failure, cleanupFailures);
-  if (installedRestart !== undefined)
-    await dependencies.resumeInstalledUpdate(installedRestart);
+  const update =
+    terminal === undefined ? undefined : readTuiUpdateLifecycle(terminal.root);
+  if (update?.kind === "handingOff")
+    await dependencies.resumeInstalledUpdate(update.update);
   else if (exitedSession !== undefined)
     await dependencies.onExitWithSession?.(exitedSession);
 }

@@ -1,6 +1,7 @@
+import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
-import { spawn, sleep, which } from "bun";
+import { spawn, sleep, which, file } from "bun";
 import { createHash } from "node:crypto";
 import {
   appendFile,
@@ -14,11 +15,13 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, URL } from "node:url";
 import { z } from "zod";
+import semver from "semver";
 import { createPrivateLocalServiceManager } from "@fungi.computer/truffle/service";
 import { openLocalTerminal } from "../src/button/local-terminal.js";
 import { runFungiReleaseUpdate } from "../src/update.js";
@@ -60,20 +63,49 @@ const hash = async (path) =>
   createHash("sha256")
     .update(await readFile(path))
     .digest("hex");
+const proofPath = z
+  .enum(["npm-direct", "probe-failure", "fungi-update"])
+  .parse(process.env.UPDATE_PROOF_PATH ?? "npm-direct");
+const outage =
+  /The service stopped|Reconnecting to the service|Restart the service|● failed|● reconnecting/;
+const frames = [];
+let stopFrames;
+let previousFrame;
+const recordFrame = () => {
+  const rendered = frame();
+  if (rendered === previousFrame) return;
+  previousFrame = rendered;
+  frames.push({
+    at: Date.now(),
+    frame: rendered,
+    outage: outage.test(rendered),
+  });
+};
 let terminal;
 let connected;
+let otherWindow;
+let otherSession;
+let busyService;
+let stopOtherFrames;
+const busyStarted = join(work, "other-window.started");
+const busyReleased = join(work, "other-window.released");
 let before;
 let after;
 const receipts = [];
-const frame = () =>
-  terminal
+const windowFrame = (window) =>
+  window
     .read()
     .rows.map((row) => row.map((cell) => cell.text).join(""))
     .join("\n");
+const frame = () => (terminal === undefined ? "" : windowFrame(terminal));
 async function until(label, check, milliseconds = 15_000) {
   const deadline = Date.now() + milliseconds;
   while (!(await check())) {
     if (Date.now() >= deadline) {
+      if (frame().includes("Connection unavailable")) {
+        terminal.write("d");
+        await sleep(100);
+      }
       await writeFile(join(work, "failed-frame.txt"), frame());
       throw new Error(`${label} timed out; evidence: ${work}`);
     }
@@ -88,7 +120,12 @@ async function capture(label, rendered = frame()) {
 async function invoke(args, env = isolated.env) {
   const child = spawn(args, {
     cwd: project,
-    env,
+    env: {
+      ...env,
+      BUN_OPTIONS: process.env.BUN_OPTIONS,
+      FUNGI_UPDATE_PROOF_TRACE: trace,
+      FUNGI_UPDATE_PROOF_CLI: cli,
+    },
     stdout: "pipe",
     stderr: "pipe",
     timeout: 20_000,
@@ -98,8 +135,33 @@ async function invoke(args, env = isolated.env) {
     new globalThis.Response(child.stdout).text(),
     new globalThis.Response(child.stderr).text(),
   ]);
-  assert.equal(code, 0, stderr);
+  assert.ok(
+    code === 0 || (code === 3 && args.includes("--internal-service-restart")),
+    stderr,
+  );
   return { code, stdout, stderr };
+}
+
+async function stopProofService(pid) {
+  try {
+    signalProcess(pid, "SIGTERM");
+  } catch (cause) {
+    if (cause?.code !== "ESRCH") throw cause;
+  }
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    try {
+      signalProcess(pid, 0);
+    } catch (cause) {
+      if (cause?.code === "ESRCH") break;
+      throw cause;
+    }
+    if (Date.now() >= deadline) {
+      signalProcess(pid, "SIGKILL");
+      break;
+    }
+    await sleep(20);
+  }
 }
 
 try {
@@ -114,14 +176,19 @@ try {
   await cp(join(repository, ".botanical/fungi-cli-package"), installed, {
     recursive: true,
   });
-  for (const name of ["@opentui/core", "@opencode-ai/pty", "miniflare"]) {
+  for (const name of [
+    "@opentui/core",
+    "@opencode-ai/pty",
+    "miniflare",
+    "@napi-rs/keyring",
+  ]) {
     const target = join(installed, "node_modules", name);
     await mkdir(dirname(target), { recursive: true });
     await symlink(
       await realpath(
         join(
           repository,
-          name === "miniflare"
+          name === "miniflare" || name === "@napi-rs/keyring"
             ? "runtimes/local/node_modules"
             : "apps/tui/node_modules",
           name,
@@ -155,11 +222,13 @@ try {
   const manifest = JSON.parse(
     await readFile(join(installed, "package.json"), "utf8"),
   );
+  const newVersion = semver.inc(manifest.version, "patch");
+  assert.ok(newVersion);
   // Two disposable releases of the current implementation. A content change
   // gives the real launcher a different build identity, without editing source.
   await writeFile(
     join(installed, "package.json"),
-    JSON.stringify({ ...manifest, version: "0.1.0" }),
+    JSON.stringify({ ...manifest, version: manifest.version }),
   );
   await appendFile(cli, "\n// isolated previous-release identity\n");
   // npm's bin-link step makes installed entrypoints executable.
@@ -198,8 +267,39 @@ try {
   assert.ok(linkedLauncher);
   assert.equal(await realpath(linkedLauncher), launcher);
   const manager = createPrivateLocalServiceManager({
+    home,
     directory: join(home, ".fungi/service"),
   });
+  if (proofPath === "fungi-update") {
+    busyService = spawn(
+      [
+        process.execPath,
+        fileURLToPath(
+          new URL("./fixtures/update-busy-service.mjs", import.meta.url),
+        ),
+        "--internal-service",
+        join(home, ".fungi/service"),
+        busyStarted,
+        busyReleased,
+      ],
+      {
+        cwd: project,
+        env: {
+          ...process.env,
+          ...isolated.env,
+          BUN_OPTIONS: "",
+          FUNGI_BUNDLED_BUILD_ID: oldBuild,
+          FUNGI_BUNDLED_CLI: cli,
+        },
+        stdout: "ignore",
+        stderr: file(join(work, "busy-service.stderr")),
+      },
+    );
+    await until(
+      "busy fixture service",
+      async () => (await manager.status()) !== undefined,
+    );
+  }
   // The ordinary first-Agent caller uses connect; createSession requires an
   // existing Agent database path and is only for another Session in that Agent.
   connected = await manager.connect({
@@ -230,44 +330,194 @@ try {
       },
     },
   });
-  await until("old installed composer", () =>
-    frame().includes("Sign in to start"),
-  );
+  await until("old installed composer", () => frame().includes("● idle"));
   terminal.write("Unsubmitted before update");
   await until("first draft", () =>
     frame().includes("Unsubmitted before update"),
   );
   await capture("before-update");
+  if (proofPath === "fungi-update") {
+    otherSession = await manager.createSession({
+      invocationRoot: project,
+      databasePath: connected.databasePath,
+      requestId: "busy-update-window",
+    });
+    otherWindow = await openLocalTerminal({
+      columns: 160,
+      rows: 48,
+      program: {
+        command: [
+          node,
+          launcher,
+          "sessions",
+          "resume",
+          otherSession.sessionId,
+          "-C",
+          project,
+        ],
+        cwd: project,
+        env: {
+          ...isolated.env,
+          BUN_OPTIONS: process.env.BUN_OPTIONS,
+          FUNGI_UPDATE_PROOF_TRACE: trace,
+          FUNGI_UPDATE_PROOF_CLI: cli,
+        },
+      },
+    });
+    await until("other window idle", () =>
+      windowFrame(otherWindow).includes("● idle"),
+    );
+    stopOtherFrames = otherWindow.subscribe(() => {
+      const rendered = windowFrame(otherWindow);
+      frames.push({
+        at: Date.now(),
+        frame: rendered,
+        outage: outage.test(rendered),
+        window: "other",
+      });
+    });
+    await otherSession.session.send(
+      "Wait until the updater has been cancelled.",
+      { requestId: "busy-before-update" },
+    );
+    await until("other window running turn", () => existsSync(busyStarted));
+  }
   const calls = [];
-  await runFungiReleaseUpdate({
-    install: { method: "npm", prefix, launcher, node, version: "0.1.0" },
-    updates: join(home, ".fungi/updates"),
-    registry: () => Promise.resolve("0.1.1"),
-    notify: (message) => calls.push(message),
-    run: async (command, env) => {
-      if (command[0] === "npm") {
-        assert.equal(command.at(-1), "@fungi.computer/spore@0.1.1");
-        await cp(join(repository, ".botanical/fungi-cli-package"), installed, {
-          recursive: true,
-        });
-        await chmod(launcher, 0o755);
-        return { code: 0, stdout: "", stderr: "" };
-      }
-      assert.equal(command[0], node);
-      assert.equal(command[1], launcher);
-      const result = await invoke(command, isolated.environment(env));
-      return {
-        code: result.code,
-        stdout: result.stdout,
-        stderr: result.stderr,
-      };
-    },
-  });
-  after = await readRecord();
-  assert.equal(after.version, newBuild);
-  assert.notEqual(after.pid, before.pid);
-  assert.notEqual(after.serviceId, before.serviceId);
+  stopFrames = terminal.subscribe(recordFrame);
+  recordFrame();
+  if (proofPath === "fungi-update") {
+    await runFungiReleaseUpdate({
+      install: {
+        method: "npm",
+        prefix,
+        launcher,
+        node,
+        version: manifest.version,
+      },
+      updates: join(home, ".fungi/updates"),
+      registry: () => Promise.resolve(newVersion),
+      notify: (message) => calls.push(message),
+      run: async (command, env) => {
+        if (command[0] === "npm") {
+          assert.equal(command.at(-1), `@fungi.computer/spore@${newVersion}`);
+          await cp(
+            join(repository, ".botanical/fungi-cli-package"),
+            installed,
+            {
+              recursive: true,
+            },
+          );
+          await writeFile(
+            join(installed, "package.json"),
+            JSON.stringify({ ...manifest, version: newVersion }),
+          );
+          await chmod(launcher, 0o755);
+          return { code: 0, stdout: "", stderr: "" };
+        }
+        assert.equal(command[0], node);
+        assert.equal(command[1], launcher);
+        const result = await invoke(command, isolated.environment(env));
+        return {
+          code: result.code,
+          stdout: result.stdout,
+          stderr: result.stderr,
+        };
+      },
+    });
+    after = await readRecord();
+    assert.equal(
+      after.pid,
+      before.pid,
+      "updater leaves another window's running turn alive",
+    );
+    assert.equal(after.serviceId, before.serviceId);
+    assert.ok(calls.some((message) => message.includes("Fungi is updating…")));
+  } else {
+    await cp(join(repository, ".botanical/fungi-cli-package"), installed, {
+      recursive: true,
+    });
+    await writeFile(
+      join(installed, "package.json"),
+      JSON.stringify({ ...manifest, version: newVersion }),
+    );
+    await chmod(launcher, 0o755);
+    after = await readRecord();
+    assert.equal(after.pid, before.pid);
+    assert.equal(after.serviceId, before.serviceId);
+    if (proofPath === "probe-failure") {
+      const bundle = await readFile(cli, "utf8");
+      assert.ok(bundle.startsWith("#!"));
+      const firstLine = bundle.indexOf("\n") + 1;
+      await writeFile(
+        cli,
+        bundle.slice(0, firstLine) +
+          `if (process.argv[2] === "sessions" && process.argv[3] === "status") {
+  process.stderr.write("ProbeRefused\\n");
+  process.exit(1);
+}
+` +
+          bundle.slice(firstLine),
+      );
+    }
+  }
   await writeFile(gate, "installed");
+  if (proofPath === "fungi-update") {
+    await assert.rejects(
+      manager.stop(before.serviceId, { whenIdle: true }),
+      /Another Session is busy/u,
+    );
+    // A second invocation uses the newly installed launcher. Its home upgrade
+    // preflight must not stop the old service before update checks idleness.
+    await invoke(
+      [launcher, "update"],
+      isolated.environment({ PATH: process.env.PATH }),
+    );
+    assert.equal((await readRecord()).pid, before.pid);
+    const click = (window, label) => {
+      const rows = windowFrame(window).split("\n");
+      const y = rows.findIndex((row) => row.includes(label));
+      assert.ok(y >= 0, label);
+      const x = rows[y].indexOf(label);
+      window.write(`\x1b[<0;${x + 2};${y + 1}M\x1b[<0;${x + 2};${y + 1}m`);
+    };
+    await until(
+      "both windows offer the installed update",
+      () =>
+        frame().includes("Restart to update") &&
+        windowFrame(otherWindow).includes("Restart to update"),
+    );
+    click(terminal, "Restart to update");
+    click(otherWindow, "Restart to update");
+    await until(
+      "both windows wait with Cancel",
+      () =>
+        frame().includes("Cancel") &&
+        windowFrame(otherWindow).includes("Cancel"),
+    );
+    assert.ok(frame().includes("Fungi is updating…"));
+    click(terminal, "Cancel");
+    click(otherWindow, "Cancel");
+    await until(
+      "cancel restores restart offers",
+      () =>
+        frame().includes("Restart to update") &&
+        windowFrame(otherWindow).includes("Restart to update"),
+    );
+    await writeFile(busyReleased, "finish normally");
+    await until("other window's turn completes normally", () =>
+      windowFrame(otherWindow).includes("Other window completed"),
+    );
+    await sleep(1_200);
+    assert.equal(
+      (await readRecord()).pid,
+      before.pid,
+      "Cancel suppresses the automatic retry after idleness",
+    );
+    assert.equal(otherWindow.read().live, true);
+    await otherWindow.close();
+    stopOtherFrames();
+    await otherSession.close();
+  }
   await until("production restart notice", () =>
     frame().includes("Restart to update"),
   );
@@ -279,64 +529,148 @@ try {
   const y = rows.findIndex((row) => row.includes("Restart to update"));
   const x = rows[y].indexOf("Restart to update");
   terminal.write(`\x1b[<0;${x + 2};${y + 1}M\x1b[<0;${x + 2};${y + 1}m`);
-  let liveReplacementFrame;
-  await until("replacement TUI live with hydrated latest draft", async () => {
-    const lines = (await readFile(trace, "utf8")).trim().split("\n");
-    const invocations = lines.map((line) => JSON.parse(line));
-    const rendered = frame();
-    const ready = hasLiveReplacementDraft({
-      invocations,
-      frame: rendered,
-      draft,
-      sessionId: connected.sessionId,
-      buildId: newBuild,
-    });
-    if (ready) liveReplacementFrame = rendered;
-    return ready;
-  });
-  assert.ok(liveReplacementFrame);
-  await capture("reconnected-draft", liveReplacementFrame);
-  process.env.FUNGI_BUNDLED_BUILD_ID = newBuild;
-  const resumed = await createPrivateLocalServiceManager({
-    directory: join(home, ".fungi/service"),
-  }).connect({ invocationRoot: project, sessionId: connected.sessionId });
-  try {
-    assert.equal(resumed.agentId, connected.agentId);
-    assert.equal(resumed.sessionId, connected.sessionId);
-    assert.notEqual(resumed.session.address, originalAddress);
-    assert.equal((await readRecord()).pid, after.pid);
-    const latest = await resumed.session.read();
+  if (proofPath === "probe-failure") {
+    await until("probe failure toast", () => frame().includes("ProbeRefused"));
+    await sleep(500);
+    const failed = frame();
+    assert.equal(failed.split("ProbeRefused").length - 1, 1);
+    assert.ok(failed.includes("Retry"));
+    assert.ok(failed.includes(draft));
+    assert.equal(terminal.read().live, true);
+    assert.equal((await readRecord()).pid, before.pid);
+    const invocations = (await readFile(trace, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
     assert.equal(
-      latest.messages.length,
-      0,
-      "draft must never have been submitted",
+      invocations.filter(
+        (entry) => entry.args[1] === "sessions" && entry.args[2] === "resume",
+      ).length,
+      1,
     );
-  } finally {
-    await resumed.close();
-  }
-  await writeFile(
-    join(work, "receipt.json"),
-    JSON.stringify(
-      {
-        work,
-        before,
-        after,
-        agentId: connected.agentId,
+  } else {
+    let liveReplacementFrame;
+    await until("replacement TUI live with hydrated latest draft", async () => {
+      const service = await readRecord().catch((cause) => {
+        if (cause?.code === "ENOENT") return undefined;
+        throw cause;
+      });
+      const lines = (await readFile(trace, "utf8")).trim().split("\n");
+      const invocations = lines.map((line) => JSON.parse(line));
+      const probes = new Set(
+        invocations
+          .filter(
+            (entry) =>
+              entry.args[1] === "sessions" && entry.args[2] === "status",
+          )
+          .map((entry) => entry.pid),
+      );
+      assert.equal(
+        invocations.some(
+          (entry) =>
+            entry.event === "signal" &&
+            probes.has(entry.pid) &&
+            entry.target === before.pid &&
+            entry.signal !== 0,
+        ),
+        false,
+        "status probes must never signal the running service",
+      );
+      if (
+        proofPath === "npm-direct" &&
+        !invocations.some((entry) => entry.event === "terminalClosed")
+      ) {
+        assert.equal(
+          service?.pid,
+          before.pid,
+          "the service must remain unchanged until the old terminal closes",
+        );
+        assert.equal(service?.serviceId, before.serviceId);
+      }
+      const rendered = frame();
+      const ready = hasLiveReplacementDraft({
+        invocations,
+        frame: rendered,
+        draft,
         sessionId: connected.sessionId,
-        originalAddress,
-        resumedDraft: draft,
-        replacementTuiFooter: liveReplacementFrame.split("\n").at(-1).trim(),
-        calls,
-        receipts,
-      },
-      null,
-      2,
-    ),
+        buildId: newBuild,
+      });
+      if (ready) liveReplacementFrame = rendered;
+      return ready;
+    });
+    assert.ok(liveReplacementFrame);
+    assert.ok(
+      frames.some(({ frame }) => frame.includes(`Updated to ${newVersion}`)),
+      "replacement window acknowledges the installed version",
+    );
+    after = await readRecord();
+    await capture("reconnected-draft", liveReplacementFrame);
+    process.env.FUNGI_BUNDLED_BUILD_ID = newBuild;
+    const resumed = await createPrivateLocalServiceManager({
+      directory: join(home, ".fungi/service"),
+    }).connect({ invocationRoot: project, sessionId: connected.sessionId });
+    try {
+      assert.equal(resumed.agentId, connected.agentId);
+      assert.equal(resumed.sessionId, connected.sessionId);
+      assert.notEqual(resumed.session.address, originalAddress);
+      assert.equal((await readRecord()).pid, after.pid);
+      const latest = await resumed.session.read();
+      assert.equal(
+        latest.messages.length,
+        0,
+        "draft must never have been submitted",
+      );
+    } finally {
+      await resumed.close();
+    }
+    await writeFile(
+      join(work, "receipt.json"),
+      JSON.stringify(
+        {
+          work,
+          before,
+          after,
+          agentId: connected.agentId,
+          sessionId: connected.sessionId,
+          originalAddress,
+          resumedDraft: draft,
+          replacementTuiFooter: liveReplacementFrame.split("\n").at(-1).trim(),
+          calls,
+          receipts,
+        },
+        null,
+        2,
+      ),
+    );
+  }
+  stopFrames();
+  recordFrame();
+  await writeFile(join(work, "frames.json"), JSON.stringify(frames, null, 2));
+  const outageFrames = frames.filter((entry) => entry.outage);
+  for (const [index, entry] of frames.entries()) {
+    const status =
+      entry.frame
+        .split("\n")
+        .filter((line) => line.trim().length > 0)
+        .at(-1)
+        ?.trim() ?? "empty";
+    console.log(
+      `PTY FRAME ${proofPath} ${index}: ${status}; outage=${String(entry.outage)}`,
+    );
+  }
+  console.log(
+    `PTY ${proofPath}: ${frames.length} changed frames, ${outageFrames.length} outage frames; ${join(work, "frames.json")}`,
   );
+  assert.equal(outageFrames.length, 0);
   console.log(`Installed update/restart/draft continuity PASS: ${work}`);
 } finally {
   try {
+    stopFrames?.();
+    await writeFile(join(work, "frames.json"), JSON.stringify(frames, null, 2));
     await terminal?.close();
+    await otherWindow?.close();
+    stopOtherFrames?.();
+    await otherSession?.close();
     await connected?.close();
     const current = await readRecord().catch((cause) => {
       if (cause instanceof Error && cause.code === "ENOENT") return undefined;
@@ -355,12 +689,16 @@ try {
         ),
         "refuse cleanup of a PID not recorded by this proof",
       );
-      await invoke([node, launcher, "stop"]);
+      await stopProofService(current.pid);
     }
   } finally {
     for (const key of Object.keys(process.env))
       if (!(key in savedEnvironment)) Reflect.deleteProperty(process.env, key);
     Object.assign(process.env, savedEnvironment);
+    if (busyService !== undefined && busyService.exitCode === null) {
+      await stopProofService(busyService.pid);
+      await busyService.exited;
+    }
     await isolated.cleanup();
   }
 }

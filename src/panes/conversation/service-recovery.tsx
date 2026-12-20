@@ -1,8 +1,9 @@
+import { useTerminalUpdateStatus } from "../../button/index.js";
 import type {
   ParakeetObservation,
   ParakeetReconnectOutcome,
 } from "@fungi.computer/parakeet/headless";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Picker,
   ModalHeader,
@@ -54,7 +55,7 @@ const serviceRecoveryTiming: ServiceRecoveryTiming = {
 export type ServiceRecoveryView =
   | Readonly<{ phase: "incompatible"; message: string }>
   | Readonly<{ phase: "reconnecting" }>
-  | Readonly<{ phase: "restarting" }>
+  | Readonly<{ phase: "restarting"; message?: string }>
   | Readonly<{
       phase: "stuck";
       alive: boolean | undefined;
@@ -82,6 +83,7 @@ export function useServiceRecovery(
     clock?: RecoveryClock | undefined;
     /** Latest successful connect or delivered frame, from the watch's cache. */
     lastReplyAt?: number | undefined;
+    turnRunning?: boolean | undefined;
   }>,
 ): ServiceRecoveryView | undefined {
   const {
@@ -92,15 +94,23 @@ export function useServiceRecovery(
     timing = serviceRecoveryTiming,
     clock = recoveryClock,
     lastReplyAt,
+    turnRunning = false,
   } = input;
+  const presentation = useTerminalUpdateStatus();
+  const lossStarted = useRef<number | undefined>(undefined);
   const [view, setView] = useState<ServiceRecoveryView>();
   const [recovering, setRecovering] = useState(false);
   useEffect(() => {
     // Opening a replacement watch is not recovery: only its valid snapshot
     // makes the observation live. Initial startup alone is not an outage.
-    if (observation === "unavailable") setRecovering(true);
-    else if (observation === "live") setRecovering(false);
-  }, [observation]);
+    if (observation === "unavailable") {
+      lossStarted.current ??= clock.now();
+      setRecovering(true);
+    } else if (observation === "live") {
+      lossStarted.current = undefined;
+      setRecovering(false);
+    }
+  }, [observation, clock]);
   useEffect(() => {
     if (!recovering) return;
     const cancellation = new AbortController();
@@ -108,10 +118,11 @@ export function useServiceRecovery(
     let lastError: string | undefined;
     let alive: boolean | undefined;
     let terminalMessage: string | undefined;
+    let checkingWindow = onObservationUnavailable !== undefined;
     const lostAt =
-      lastReplyAt === undefined || lastReplyAt === 0
-        ? clock.now()
-        : lastReplyAt;
+      turnRunning && lastReplyAt !== undefined && lastReplyAt > 0
+        ? lastReplyAt
+        : (lossStarted.current ?? clock.now());
     const alreadySilentFor = Math.max(0, clock.now() - lostAt);
     let shown = alreadySilentFor >= timing.appearAfterMs;
     let stuck = alreadySilentFor >= timing.stuckAfterMs;
@@ -119,7 +130,7 @@ export function useServiceRecovery(
       const next: ServiceRecoveryView | undefined =
         terminalMessage !== undefined
           ? { phase: "incompatible", message: terminalMessage }
-          : !shown
+          : !shown || (checkingWindow && !stuck)
             ? undefined
             : restarting || restartRequested
               ? { phase: "restarting" }
@@ -181,10 +192,17 @@ export function useServiceRecovery(
       const restart = restartRequested;
       restarting = restart;
       restartRequested = false;
+      checkingWindow = true;
       publish();
       try {
-        const replaced = await onObservationUnavailable?.();
+        let replaced: boolean | undefined;
+        try {
+          replaced = await onObservationUnavailable?.();
+        } finally {
+          checkingWindow = false;
+        }
         if (!isCurrent() || replaced) return;
+        publish();
         const rebound = await rebindService?.(cancellation.signal, restart);
         if (!isCurrent()) return;
         if (rebound?.kind === "unavailable") {
@@ -276,8 +294,18 @@ export function useServiceRecovery(
     timing,
     clock,
     lastReplyAt,
+    turnRunning,
+    presentation,
   ]);
-  return view;
+  return presentation === undefined
+    ? view
+    : {
+        phase: "restarting",
+        message:
+          presentation === "updating"
+            ? "Fungi is updating…"
+            : "Restarting to update…",
+      };
 }
 
 /** Recovery content uses the workspace dialog owner for focus and dismissal. */
@@ -297,7 +325,7 @@ export function ServiceRecoveryContent({
       ? { title: "Can't use the service", summary: view.message }
       : view.phase === "restarting"
         ? {
-            title: "Restarting…",
+            title: view.message ?? "Restarting…",
             summary: "Your conversation will resume; your draft is kept.",
           }
         : view.phase === "reconnecting"

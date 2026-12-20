@@ -405,6 +405,10 @@ function serviceManager(
     close,
   };
   return {
+    prepareUpdate: () =>
+      Promise.reject(
+        new Error("prepareUpdate is unused in this one-shot fixture"),
+      ),
     schedules: () => {
       throw new Error("schedules are unused in this one-shot fixture");
     },

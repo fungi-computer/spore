@@ -1,3 +1,4 @@
+import { useTerminalUpdateStatus } from "../../button/index.js";
 import {
   deletedFolderNotice,
   failureNeedsFolder,
@@ -349,6 +350,7 @@ function TuiFrameConversation({
       kit.sessions.registerDraftCheckpoint?.(session, composer.checkpointDraft),
     [kit.sessions, session, composer.checkpointDraft],
   );
+  const updateStatus = useTerminalUpdateStatus();
   const sessionStatus = useStatus();
   const lastReplyAt = useLastSessionReplyAt();
   const contributions = useClientContributions();
@@ -427,6 +429,7 @@ function TuiFrameConversation({
     onObservationUnavailable,
     rebindService: onRebindService,
     lastReplyAt,
+    turnRunning: sessionStatus.status !== "idle",
   });
   const [recoveryCollapsed, setRecoveryCollapsed] = useState(false);
   useEffect(() => {
@@ -916,11 +919,19 @@ function TuiFrameConversation({
         : sandboxStatus.mode === "workspace"
           ? "workspace · sandboxed"
           : "read-only · sandboxed";
+  // An idle watch has no heartbeat. Keep its last coherent label through the
+  // recovery appearance delay while the owner classifies a brief disconnect.
+  const liveStatus = useRef("connecting");
+  if (sessionStatus.observation.status === "live")
+    liveStatus.current = sessionStateLabel(displayedState, waitingOnAnswer);
+  const footerStatus =
+    updateStatus ??
+    (serviceRecovery === undefined ? liveStatus.current : "reconnecting");
   const footer = footerLayout({
     width: width - 2 * inset,
     chips: sandboxLabel,
-    status: `● ${serviceRecovery === undefined ? sessionStateLabel(displayedState, waitingOnAnswer) : "reconnecting"}`,
-    compactStatus: `● ${serviceRecovery === undefined ? sessionStateLabel(displayedState, waitingOnAnswer) : "reconnecting"}`,
+    status: `● ${footerStatus}`,
+    compactStatus: `● ${footerStatus}`,
     model: footerModelIdentity,
     context:
       sessionStatus.context === undefined

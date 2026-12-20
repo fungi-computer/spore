@@ -15,6 +15,7 @@ await mock.module("@fungi.computer/truffle/service", () => ({
   createPrivateLocalServiceManager: () => {
     record("new manager");
     return {
+      prepareUpdate: () => Promise.resolve({ kind: "idle" as const }),
       start: () => {
         record("public ensure");
         return process.env.FUNGI_TEST_UPDATE_REFUSE === "1"

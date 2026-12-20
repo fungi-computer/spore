@@ -1,3 +1,5 @@
+import { spyOn } from "bun:test";
+import { captureSignalForSpy } from "../../../../tooling/proof-runner/process-group.mjs";
 import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { URL } from "node:url";
@@ -28,3 +30,35 @@ globalThis.fetch = (input, options) => {
     return Promise.reject(new Error(`Unexpected proof network: ${url.origin}`));
   return fetch(input, options);
 };
+
+// Observe the real terminal teardown without replacing its behavior. Session
+// cleanup may retire the old service before the next launcher starts.
+if (process.argv[2] === "sessions" && process.argv[3] === "resume") {
+  const { CliRenderer } = await import("@opentui/core");
+  const destroy = CliRenderer.prototype.destroy;
+  CliRenderer.prototype.destroy = function (...args) {
+    try {
+      return destroy.apply(this, args);
+    } finally {
+      appendFileSync(
+        trace,
+        `${JSON.stringify({ event: "terminalClosed", at: new Date().toISOString(), pid: process.pid, args: [] })}\n`,
+      );
+    }
+  };
+}
+
+const forward = captureSignalForSpy();
+spyOn(process, "kill").mockImplementation((pid, signal) => {
+  appendFileSync(
+    trace,
+    `${JSON.stringify({ event: "signal", at: new Date().toISOString(), pid: process.pid, target: pid, signal, args: [] })}\n`,
+  );
+  return forward(pid, signal);
+});
+process.on("exit", (code) => {
+  appendFileSync(
+    trace,
+    `${JSON.stringify({ event: "exit", at: new Date().toISOString(), pid: process.pid, code, args: [] })}\n`,
+  );
+});

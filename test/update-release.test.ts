@@ -18,6 +18,7 @@ import {
   pruneFungiUpdates,
   runFungiReleaseUpdate,
   restartUpdatedFungiService,
+  releaseCommandTimeout,
   type CommandRunner,
   type ReleaseInstall,
 } from "../src/update.js";
@@ -50,6 +51,12 @@ function fakeRelease(
       installed = spec.slice(spec.lastIndexOf("@") + 1);
       return Promise.resolve({ code: 0, stdout: "", stderr: "" });
     }
+    if (program === install.node && args[1] === "--internal-update-status")
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify({ kind: "idle" }),
+        stderr: "",
+      });
     if (program === install.node && args[1] === "--version")
       return Promise.resolve(
         broken.has(installed)
@@ -93,6 +100,7 @@ test("update installs the npm latest release into the same global prefix", async
     expect(release.calls).toEqual([
       "npm install --global --prefix /opt/npm --include=optional --no-audit --no-fund @fungi.computer/spore@0.0.2",
       `${install.node} ${install.launcher} --version`,
+      `${install.node} ${install.launcher} --internal-update-status`,
       `${install.node} ${install.launcher} --internal-service-restart`,
     ]);
     expect(messages.at(-1)).toBe("fungi updated 0.0.1 → 0.0.2.");
@@ -120,6 +128,7 @@ test("installed version accepts only the complete published-updater handshake", 
 test("the new installed CLI delegates replacement to its public version-checked ensure without a separate stop", async () => {
   const calls: string[] = [];
   const manager = {
+    prepareUpdate: () => Promise.resolve({ kind: "idle" as const }),
     stop: () => {
       throw new Error("replacement belongs to start under the startup lock");
     },
@@ -140,6 +149,7 @@ test("the new installed CLI delegates replacement to its public version-checked 
   const failure = new Error("The new launcher could not ensure its service");
   await assert.rejects(
     restartUpdatedFungiService({
+      prepareUpdate: () => Promise.resolve({ kind: "idle" as const }),
       start: () => Promise.reject(failure),
     }),
     (cause) => cause === failure,
@@ -201,7 +211,12 @@ for (const method of alternateMethods) {
           calls.push(command.join(" "));
           return Promise.resolve({
             code: 0,
-            stdout: command.at(-1) === "--version" ? "fungi 0.0.2" : "",
+            stdout:
+              command.at(-1) === "--version"
+                ? "fungi 0.0.2"
+                : command.at(-1) === "--internal-update-status"
+                  ? JSON.stringify({ kind: "idle" })
+                  : "",
             stderr: "",
           });
         },
@@ -210,6 +225,7 @@ for (const method of alternateMethods) {
       expect(calls).toEqual([
         `${method} add --global @fungi.computer/spore@0.0.2`,
         `${install.node} ${install.launcher} --version`,
+        `${install.node} ${install.launcher} --internal-update-status`,
         `${install.node} ${install.launcher} --internal-service-restart`,
       ]);
     } finally {
@@ -581,4 +597,102 @@ test("the CLI requires an explicit --allow-downgrade and forwards its choice", a
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("an updater cannot replace the shared service while another window's Session is busy", async () => {
+  const state = join(process.cwd(), ".botanical");
+  await mkdir(state, { recursive: true });
+  const updates = await mkdtemp(join(state, "update-busy-window-"));
+  const release = fakeRelease("0.0.2");
+  let interrupted = false;
+  const manager = {
+    prepareUpdate: () => Promise.resolve({ kind: "busy" as const }),
+    start: () => {
+      interrupted = true;
+      throw new Error("another window's running turn was interrupted");
+    },
+  };
+  try {
+    await assert.rejects(
+      runFungiReleaseUpdate({
+        install,
+        updates,
+        registry: release.registry,
+        notify: () => undefined,
+        run: async (command, env) => {
+          if (command.at(-1) !== "--internal-service-restart")
+            return release.run(command, env);
+          try {
+            await restartUpdatedFungiService(manager);
+            return { code: 0, stdout: "", stderr: "" };
+          } catch (cause) {
+            return { code: 1, stdout: "", stderr: String(cause) };
+          }
+        },
+      }),
+    );
+    expect(interrupted).toBe(false);
+    expect(release.installed()).toBe("0.0.2");
+  } finally {
+    await rm(updates, { recursive: true, force: true });
+  }
+});
+
+for (const cancel of [false, true]) {
+  test(`the release updater ${cancel ? "cancels" : "waits out"} another window's busy Session before handoff`, async () => {
+    await mkdir(join(process.cwd(), ".botanical"), { recursive: true });
+    const updates = await mkdtemp(
+      join(process.cwd(), ".botanical/update-shared-wait-"),
+    );
+    const release = fakeRelease("0.0.2");
+    const messages: string[] = [];
+    let busy = true;
+    let handoffs = 0;
+    try {
+      await runFungiReleaseUpdate({
+        install,
+        updates,
+        registry: release.registry,
+        notify: (message) => messages.push(message),
+        run: (command, env) => {
+          if (command.at(-1) === "--internal-update-status")
+            return Promise.resolve({
+              code: 0,
+              stdout: JSON.stringify({ kind: busy ? "busy" : "idle" }),
+              stderr: "",
+            });
+          if (command.at(-1) === "--internal-service-restart") {
+            expect(busy).toBe(false);
+            handoffs++;
+          }
+          return release.run(command, env);
+        },
+        waitForIdle: async (wait) => {
+          const controller = new AbortController();
+          if (cancel) controller.abort();
+          else busy = false;
+          return wait(controller.signal);
+        },
+      });
+      expect(handoffs).toBe(cancel ? 0 : 1);
+      expect(release.installed()).toBe("0.0.2");
+      expect(
+        messages.some((message) =>
+          message.includes(cancel ? "cancelled" : "fungi updated"),
+        ),
+      ).toBe(true);
+    } finally {
+      await rm(updates, { recursive: true, force: true });
+    }
+  });
+}
+
+test("the global installed-launcher readiness check has a bounded command timeout", () => {
+  expect(
+    releaseCommandTimeout([
+      install.node,
+      install.launcher,
+      "--internal-update-status",
+    ]),
+  ).toBe(15_000);
 });

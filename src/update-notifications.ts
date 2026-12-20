@@ -81,7 +81,7 @@ export function startUpdateNotifications(
 }
 
 const packageVersion = z.object({ version: releaseVersion });
-const runningVersion = packageVersion.parse(
+export const runningVersion = packageVersion.parse(
   createRequire(import.meta.url)("../package.json"),
 ).version;
 

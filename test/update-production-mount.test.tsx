@@ -1,14 +1,15 @@
+import { createUpdateLifecycle } from "../src/update-lifecycle.js";
 import { expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "@opentui/react";
 import { testRender } from "@opentui/react/test-utils";
 import {
-  bindTuiUpdateRestart,
+  installTuiUpdateLifecycle,
   renderTuiConnecting,
 } from "../src/frame-renderer.js";
 import * as notifications from "../src/update-notifications.js";
 
-test("the production frame mounts one update watcher and refuses an unbound restart without exiting", async () => {
+test("the production frame mounts one update watcher and renders lifecycle progress without another watcher", async () => {
   let notify: ((notice: notifications.UpdateNotification) => void) | undefined;
   let mounts = 0;
   let closed = 0;
@@ -23,6 +24,8 @@ test("the production frame mounts one update watcher and refuses an unbound rest
   );
   const setup = await testRender(<box />, { width: 80, height: 20 });
   const root = createRoot(setup.renderer);
+  const lifecycle = createUpdateLifecycle(() => true);
+  installTuiUpdateLifecycle(root, lifecycle);
   try {
     act(() => {
       renderTuiConnecting(root);
@@ -45,10 +48,10 @@ test("the production frame mounts one update watcher and refuses an unbound rest
     });
     await act(async () => {
       await setup.waitForFrame((frame) =>
-        frame.includes("Restart is unavailable"),
+        frame.includes("Restarting to update"),
       );
     });
-    expect(setup.captureCharFrame()).toContain("Restart to update failed");
+    expect(lifecycle.read().kind).toBe("checking");
     expect(closed).toBe(0);
   } finally {
     act(() => {
@@ -60,24 +63,19 @@ test("the production frame mounts one update watcher and refuses an unbound rest
   expect(closed).toBe(1);
 });
 
-test("a production restart binding has one owner and can be released", async () => {
+test("a production lifecycle has one owner before the first render", async () => {
   const setup = await testRender(<box />, { width: 80, height: 20 });
   const root = createRoot(setup.renderer);
   const render = spyOn(root, "render");
-  const restart = () => Promise.reject(new Error("Refused restart"));
-  let release: (() => void) | undefined;
+  const lifecycle = createUpdateLifecycle();
   try {
-    act(() => {
-      release = bindTuiUpdateRestart(root, restart);
-    });
-    expect(() => bindTuiUpdateRestart(root, restart)).toThrow(
-      "already owns an update restart action",
-    );
-    release?.();
-    release = bindTuiUpdateRestart(root, restart);
+    installTuiUpdateLifecycle(root, lifecycle);
+    installTuiUpdateLifecycle(root, lifecycle);
+    expect(() => {
+      installTuiUpdateLifecycle(root, createUpdateLifecycle());
+    }).toThrow("already owns an update lifecycle");
     expect(render).not.toHaveBeenCalled();
   } finally {
-    release?.();
     render.mockRestore();
     act(() => {
       root.unmount();

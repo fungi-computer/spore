@@ -1,3 +1,6 @@
+import { runningVersion } from "./update-notifications.js";
+import { createUpdateLifecycle } from "./update-lifecycle.js";
+import { readInstalledLocalClientBuildId } from "@fungi.computer/truffle/service";
 import { createAppPaneService } from "./app-pane-service.js";
 import { localManagementCommands } from "./local-management-commands.js";
 import { manageLocalExecRules } from "@fungi.computer/truffle/rules";
@@ -6,6 +9,7 @@ import { homedir } from "node:os";
 import { resolveDefaultCredentialPath } from "@fungi.computer/truffle";
 import {
   createParakeetInteractions,
+  sessionQueryOptions,
   type ModelAccountContext,
   type ParakeetInteractions,
   type ReloadSource,
@@ -26,7 +30,7 @@ import { asCliFailure, combinedCliFailure } from "./cli-failure.js";
 import { reportFailure } from "./button/log-event.js";
 import type { PaneOpenPlacement } from "./shell/registry.js";
 import {
-  bindTuiUpdateRestart,
+  installTuiUpdateLifecycle,
   checkpointTuiUpdateDrafts,
 } from "./frame-renderer.js";
 import { runTuiEffect } from "./effect-boundary.js";
@@ -56,6 +60,7 @@ export type SelectedSessionDependencies = Readonly<{
   checkInstalledUpdate?:
     | ((
         sessions: readonly UpdateRestartSession[],
+        signal?: AbortSignal,
       ) => Promise<InstalledUpdateRestart | undefined>)
     | undefined;
   discoverSessions?: PrivateLocalServiceManager["discover"] | undefined;
@@ -87,9 +92,6 @@ export type SelectedSessionDependencies = Readonly<{
 }>;
 
 export type SelectedSessionApplication = Readonly<{
-  restartInstalledUpdate?:
-    | ((update: Extract<InstalledUpdateRestart, { kind: "restart" }>) => void)
-    | undefined;
   account: ModelAccountContext;
   commands: WhistleRuntime;
   queryClient: QueryClient;
@@ -173,68 +175,154 @@ export async function runSessionApplication(
   let pendingCreateRequestId: string | undefined;
   let failure: Error | undefined;
   const completed = Promise.withResolvers<undefined>();
-  let checkingInstalledUpdate: Promise<boolean> | undefined;
   let updateTimer: ReturnType<typeof setTimeout> | undefined;
   const hasPendingSelection = () => pending !== undefined;
-  const checkInstalledClient = (requested = false): Promise<boolean> => {
+  const observationsLive = () =>
+    selections.size > 0 &&
+    [...selections].every(
+      ({ host }) =>
+        queryClient.getQueryData(sessionQueryOptions(host.session).queryKey)
+          ?.observation === "live",
+    );
+  const observedIdle = () =>
+    selections.size > 0 &&
+    !hasPendingSelection() &&
+    [...selections].every(({ host }) => {
+      const projection = queryClient.getQueryData(
+        sessionQueryOptions(host.session).queryKey,
+      );
+      return (
+        projection?.observation === "live" &&
+        projection.snapshot?.activity.queue.state === "idle"
+      );
+    });
+  const lifecycle = createUpdateLifecycle(
+    () => current === undefined || observedIdle(),
+  );
+  installTuiUpdateLifecycle(root, lifecycle);
+  dependencies.renderConnecting(root);
+  let stopObserving: (() => void) | undefined;
+  const observeUpdate = () => {
+    if (observationsLive()) {
+      lifecycle.send({ type: "observationLive" });
+      const state = lifecycle.read();
+      if (state.kind !== "waitingForIdle" && state.kind !== "externalReplace") {
+        stopObserving?.();
+        stopObserving = undefined;
+      }
+    }
+  };
+  const stopLifecycle = lifecycle.subscribe(() => {
+    const state = lifecycle.read();
+
+    if (state.kind === "waitingForIdle" || state.kind === "externalReplace") {
+      stopObserving ??= queryClient.getQueryCache().subscribe(observeUpdate);
+      return;
+    }
+    if (state.loss === undefined) {
+      stopObserving?.();
+      stopObserving = undefined;
+    }
+    if (state.kind === "serviceUpdated") {
+      terminal.inputHandoff?.pause();
+      dependencies.renderServiceUpdated(root, state.message, terminal.exit);
+      return;
+    }
+    if (state.kind !== "checking" || state.probe.kind !== "pending") return;
+    lifecycle.send({ type: "probeStarted" });
+    const running = lifecycle.read();
+    if (running.kind !== "checking") return;
+    const probeToken = running.probe;
+    const ownsProbe = () => {
+      const current = lifecycle.read();
+      return current.kind === "checking" && current.probe === probeToken;
+    };
+    void (async () => {
+      const selected = current;
+      const ordered = [...selections].sort((a, b) =>
+        a === selected ? -1 : b === selected ? 1 : 0,
+      );
+      if (
+        selected === undefined ||
+        hasPendingSelection() ||
+        dependencies.checkInstalledUpdate === undefined
+      )
+        throw new Error(
+          "Restart is unavailable in this window. Your current draft has not been changed.",
+        );
+      const update = await dependencies.checkInstalledUpdate(
+        ordered.map(({ host }) => ({
+          invocationRoot: options.invocationRoot,
+          sessionId: host.sessionId,
+        })),
+        terminal.signal,
+      );
+      if (!ownsProbe() || terminal.destroyed()) return;
+      if (
+        current !== selected ||
+        hasPendingSelection() ||
+        ordered.length !== selections.size ||
+        ordered.some((selection) => !selections.has(selection))
+      )
+        throw new Error(
+          "The selected conversations changed while restarting. Try again.",
+        );
+      if (update?.kind === "waiting") {
+        lifecycle.send({ type: "probeBusy" });
+        return;
+      }
+      if (update?.kind === "changed") {
+        lifecycle.send({ type: "probeChanged" });
+        return;
+      }
+      if (update === undefined) {
+        lifecycle.send({ type: "probeCurrent" });
+        return;
+      }
+      if (observationsLive() && !observedIdle()) {
+        lifecycle.send({ type: "probeBusy" });
+        return;
+      }
+      try {
+        dependencies.checkpointDrafts(
+          root,
+          ordered.map(({ host }) => host.session.address),
+        );
+      } catch (cause) {
+        lifecycle.send({
+          type: "checkpointFailed",
+          cause: asCliFailure(cause, "Could not save drafts").message,
+        });
+        return;
+      }
+      // The synchronous checkpoint is the final barrier before handoff.
+      lifecycle.send({ type: "probeIdle", update });
+      terminal.setQuitGuard(undefined);
+      terminal.exit();
+    })().catch((cause: unknown) => {
+      if (ownsProbe() && !terminal.destroyed())
+        lifecycle.send({
+          type: "probeFailed",
+          cause: asCliFailure(cause, "Installed update restart check failed")
+            .message,
+        });
+    });
+  });
+  const checkInstalledClient = (): Promise<boolean> => {
     if (
-      (!requested && dependencies.automaticInstalledRestart === false) ||
+      dependencies.automaticInstalledRestart === false ||
       terminal.destroyed() ||
       current === undefined ||
       hasPendingSelection() ||
       dependencies.checkInstalledUpdate === undefined
     )
       return Promise.resolve(false);
-    checkingInstalledUpdate ??= (async () => {
-      const selected = current;
-      const ordered = [
-        selected,
-        ...[...selections].filter((value) => value !== selected),
-      ];
-      const update = await dependencies.checkInstalledUpdate?.(
-        ordered.map(({ host }) => ({
-          invocationRoot: options.invocationRoot,
-          sessionId: host.sessionId,
-        })),
-      );
-      if (
-        terminal.destroyed() ||
-        current !== selected ||
-        hasPendingSelection() ||
-        selections.size !== ordered.length ||
-        update === undefined
-      )
-        return false;
-      if (
-        update.kind === "restart" &&
-        application.restartInstalledUpdate !== undefined
-      ) {
-        dependencies.checkpointDrafts(
-          root,
-          ordered.map(({ host }) => host.session.address),
-        );
-        // No await after the synchronous journal barrier: do not lose typing
-        // that happened while the installed launcher was checking activity.
-        application.restartInstalledUpdate(update);
-        terminal.setQuitGuard(undefined);
-        terminal.exit();
-        return true;
-      }
-      // Waiting for a running turn does not replace its pane. Let observation
-      // recovery rebind to the newer service while the update waits for idle.
-      return false;
-    })().finally(() => {
-      checkingInstalledUpdate = undefined;
+    lifecycle.send({
+      type: "automaticCheckRequested",
+      version: runningVersion,
     });
-    return checkingInstalledUpdate;
+    return Promise.resolve(lifecycle.read().kind === "handingOff");
   };
-  const unbindRestart = bindTuiUpdateRestart(root, async () => {
-    const checked = await checkInstalledClient(true);
-    if (!checked || !terminal.destroyed())
-      throw new Error(
-        "The installed update is not ready to restart. Keep this window open and try again.",
-      );
-  });
   const scheduleInstalledCheck = () => {
     if (
       dependencies.automaticInstalledRestart === false ||
@@ -254,14 +342,18 @@ export async function runSessionApplication(
   };
   terminal.setExitHandler(() => {
     exitedSession = current?.host;
-    completed.resolve(undefined);
+    if (lifecycle.read().kind === "handingOff") {
+      // Do not release Session attachments while the old renderer is visible.
+      // The CLI still collects close failures from this same close Promise.
+      const closed = () => {
+        completed.resolve(undefined);
+      };
+      void terminal.close().then(closed, closed);
+    } else completed.resolve(undefined);
   });
   /** A newer client replaced the service with another protocol: only a restart reconnects. */
-  let serviceUpdated = false;
   const showServiceUpdated = (updated: LocalServiceUpdated) => {
-    serviceUpdated = true;
-    terminal.inputHandoff?.pause();
-    dependencies.renderServiceUpdated(root, updated.message, terminal.exit);
+    lifecycle.send({ type: "serviceUpdated", message: updated.message });
   };
   const closeScope = (owned: Scope.Closeable) =>
     runTuiEffect(Scope.close(owned, Exit.void));
@@ -450,7 +542,6 @@ export async function runSessionApplication(
   const controlsFor = (selection: Selection): TuiFrameControls => {
     const { host } = selection;
     const ownsView = () => !terminal.destroyed() && selections.has(selection);
-    let checkingService = false;
     /** A fresh Session of this Agent, in the pane `paneId`. */
     const createConversation = async (paneId: string) => {
       if (!ownsView()) return;
@@ -585,10 +676,32 @@ export async function runSessionApplication(
       },
       onRebindService: (signal, restart) => host.rebind({ signal, restart }),
       onObservationUnavailable: async () => {
-        if (!ownsView() || checkingService) return !ownsView();
-        checkingService = true;
+        if (!ownsView() || lifecycle.read().loss?.kind === "checking")
+          return !ownsView();
+        const initial = lifecycle.read();
+        if (initial.loss === undefined)
+          lifecycle.send({ type: "lossCheckRequested", now: Date.now() });
         try {
           if (await checkInstalledClient()) return true;
+          const launcher = process.env.FUNGI_LAUNCHER;
+          if (
+            initial.loss === undefined &&
+            launcher !== undefined &&
+            process.env.FUNGI_BUNDLED_BUILD_ID !== undefined
+          ) {
+            const build = await readInstalledLocalClientBuildId(launcher);
+            stopObserving ??= queryClient
+              .getQueryCache()
+              .subscribe(observeUpdate);
+            lifecycle.send({
+              type: "observationLost",
+              installedBuildChanged:
+                build !== undefined &&
+                build !== process.env.FUNGI_BUNDLED_BUILD_ID,
+              now: Date.now(),
+              version: runningVersion,
+            });
+          }
           // Throws LocalServiceUpdated once a newer client's service speaks
           // another protocol; otherwise the ordinary reconnect follows.
           await serviceManager.status();
@@ -603,7 +716,13 @@ export async function runSessionApplication(
           );
           return false;
         } finally {
-          checkingService = false;
+          if (lifecycle.read().loss?.kind === "checking")
+            lifecycle.send({
+              type: "observationLost",
+              installedBuildChanged: false,
+              now: Date.now(),
+              version: runningVersion,
+            });
         }
       },
     };
@@ -828,7 +947,8 @@ export async function runSessionApplication(
       }
     }
     const hasSelected = () => selectedOnce;
-    const showsServiceUpdated = () => serviceUpdated;
+    const showsServiceUpdated = () =>
+      lifecycle.read().kind === "serviceUpdated";
     // The restart message stays up until the person exits.
     if (!hasSelected() && !showsServiceUpdated()) terminal.exit();
     scheduleInstalledCheck();
@@ -837,7 +957,9 @@ export async function runSessionApplication(
     if (!terminal.destroyed())
       failure = asCliFailure(cause, "Local TUI failed");
   } finally {
-    unbindRestart();
+    stopObserving?.();
+    stopLifecycle();
+    lifecycle.dispose();
     management.dispose();
     if (updateTimer !== undefined) clearTimeout(updateTimer);
     // Restore the terminal independently of remote/client cleanup completion.

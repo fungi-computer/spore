@@ -419,3 +419,8 @@ export { conversationNavigation } from "./conversation-navigation.js";
 /** The person's home folder, which approval paths are shortened against. */
 export { homedir as homeFolder } from "node:os";
 export { MAX_APPROVAL_DENIAL_NOTE_LENGTH } from "@fungi.computer/approvals";
+
+export {
+  TerminalUpdateContext,
+  useTerminalUpdateStatus,
+} from "./update-status.js";

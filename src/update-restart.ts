@@ -10,11 +10,15 @@ export type UpdateRestartSession = Readonly<{
 }>;
 export type InstalledUpdateRestart =
   | Readonly<{ kind: "waiting" }>
+  | Readonly<{ kind: "changed" }>
   | Readonly<{
       kind: "restart";
       launcher: string;
       session: UpdateRestartSession;
     }>;
+const refusalSchema = z.object({
+  error: z.object({ code: z.literal("local_service_updated") }),
+});
 const statusSchema = z.object({
   schemaVersion: z.literal(2),
   sessionId: z.string().min(1),
@@ -29,6 +33,7 @@ export async function installedUpdateRestart(
   runningLauncher: string,
   sessions: readonly UpdateRestartSession[],
   runningBuildId = process.env.FUNGI_BUNDLED_BUILD_ID,
+  signal?: AbortSignal,
 ): Promise<InstalledUpdateRestart | undefined> {
   const launcher = await realpath(link);
   if (sessions.length === 0) return undefined;
@@ -45,7 +50,35 @@ export async function installedUpdateRestart(
     (buildId === undefined || buildId === runningBuildId)
   )
     return undefined;
+  const globalProbe = Bun.spawn([launcher, "--internal-update-status"], {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 15_000,
+  });
+  const abortGlobal = () => {
+    globalProbe.kill();
+  };
+  signal?.addEventListener("abort", abortGlobal, { once: true });
+  const [globalCode, globalOut, globalError] = await Promise.all([
+    globalProbe.exited,
+    new Response(globalProbe.stdout).text(),
+    new Response(globalProbe.stderr).text(),
+  ]).finally(() => signal?.removeEventListener("abort", abortGlobal));
+  signal?.throwIfAborted();
+  const globalMessage = globalError.trim().split("\n")[0];
+  if (globalCode !== 0)
+    throw new Error(
+      globalMessage === undefined || globalMessage.length === 0
+        ? "Fungi could not confirm that every Session is idle. The service was left running."
+        : globalMessage,
+    );
+  if (
+    z.object({ kind: z.enum(["idle", "busy"]) }).parse(JSON.parse(globalOut))
+      .kind === "busy"
+  )
+    return { kind: "waiting" };
   for (const session of sessions) {
+    signal?.throwIfAborted();
     const child = Bun.spawn(
       [
         launcher,
@@ -56,18 +89,37 @@ export async function installedUpdateRestart(
         "-C",
         session.invocationRoot,
       ],
-      { stdout: "pipe", stderr: "pipe" },
+      { stdout: "pipe", stderr: "pipe", timeout: 15_000 },
     );
+    const abort = () => {
+      child.kill();
+    };
+    signal?.addEventListener("abort", abort, { once: true });
     const [code, stdout, stderr] = await Promise.all([
       child.exited,
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
-    ]);
-    if (code !== 0)
-      throw new Error(
-        "Installed Fungi could not check the saved Session before restarting",
-        { cause: new Error(stderr) },
-      );
+    ]).finally(() => {
+      signal?.removeEventListener("abort", abort);
+    });
+    signal?.throwIfAborted();
+    if (code !== 0) {
+      const firstLine = stderr.trim().split("\n")[0];
+      const message =
+        firstLine === undefined || firstLine.length === 0
+          ? "Installed Fungi could not check the saved Session before restarting"
+          : firstLine;
+      let refusal: unknown;
+      try {
+        refusal = JSON.parse(stdout);
+      } catch (cause) {
+        throw new Error(message, { cause });
+      }
+      if (refusalSchema.safeParse(refusal).success) {
+        return { kind: "changed" };
+      }
+      throw new Error(message);
+    }
     const status = statusSchema.parse(JSON.parse(stdout));
     if (status.sessionId !== session.sessionId)
       throw new Error(
@@ -75,12 +127,12 @@ export async function installedUpdateRestart(
       );
     if (status.activity.queue.state !== "idle") return { kind: "waiting" };
   }
-  if ((await realpath(link)) !== launcher) return { kind: "waiting" };
+  if ((await realpath(link)) !== launcher) return { kind: "changed" };
   if (
     buildId !== undefined &&
     (await readInstalledLocalClientBuildId(launcher)) !== buildId
   )
-    return { kind: "waiting" };
+    return { kind: "changed" };
   const session = sessions[0];
   if (session === undefined) return undefined;
   return { kind: "restart", launcher, session };
@@ -99,7 +151,15 @@ export async function resumeInstalledUpdate(
       "-C",
       update.session.invocationRoot,
     ],
-    { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+    {
+      stdin: "inherit",
+      stdout: "inherit",
+      stderr: "inherit",
+      env: {
+        ...process.env,
+        FUNGI_UPDATED_FROM: process.env.FUNGI_BUNDLED_BUILD_ID ?? "source",
+      },
+    },
   );
   const code = await child.exited;
   if (code !== 0)

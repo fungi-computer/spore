@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { afterEach, expect, test } from "bun:test";
 import {
   chmod,
@@ -32,7 +33,7 @@ async function fixture() {
   await writeFile(old, "old launcher");
   await writeFile(
     next,
-    `#!/usr/bin/env node\nconst fs=require('node:fs');\nconst state=JSON.parse(fs.readFileSync(${JSON.stringify(state)},'utf8'));\nconst id=process.argv[4];\nconsole.log(JSON.stringify({schemaVersion:2,sessionId:id,activity:{queue:{state:state[id]}}}));\n`,
+    `#!/usr/bin/env node\nconst fs=require('node:fs');\nconst state=JSON.parse(fs.readFileSync(${JSON.stringify(state)},'utf8'));\nif(process.argv[2]==='--internal-update-status'){console.log(JSON.stringify({kind:Object.values(state).some(s=>s!=='idle')?'busy':'idle'}));process.exit(0);}\nconst id=process.argv[4];\nconsole.log(JSON.stringify({schemaVersion:2,sessionId:id,activity:{queue:{state:state[id]}}}));\n`,
   );
   await chmod(next, 0o755);
   await symlink(next, link);
@@ -113,17 +114,17 @@ test("an npm update waits for a queued Session even when its launcher path is un
   ).toEqual({ kind: "waiting" });
 });
 
-test("a second in-place replacement during the status check defers restart", async () => {
+test("a second in-place replacement during the status check requests a bounded retry", async () => {
   const f = await fixture();
   const bundle = join(dirname(f.next), "cli.js");
   await writeFile(bundle, "first update");
   await writeFile(
     f.next,
-    `#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(bundle)}, 'second update');\nconsole.log(JSON.stringify({schemaVersion:2,sessionId:'session-original',activity:{queue:{state:'idle'}}}));\n`,
+    `#!/usr/bin/env node\nif(process.argv[2]==='--internal-update-status'){console.log(JSON.stringify({kind:'idle'}));process.exit(0);}\nrequire('node:fs').writeFileSync(${JSON.stringify(bundle)}, 'second update');\nconsole.log(JSON.stringify({schemaVersion:2,sessionId:'session-original',activity:{queue:{state:'idle'}}}));\n`,
   );
   expect(
     await installedUpdateRestart(f.link, f.next, [f.selected], "old-build"),
-  ).toEqual({ kind: "waiting" });
+  ).toEqual({ kind: "changed" });
 });
 
 test("an unchanged standalone binary never looks for an npm bundle beside itself", async () => {
@@ -135,4 +136,46 @@ test("an unchanged standalone binary never looks for an npm bundle beside itself
   expect(
     await installedUpdateRestart(link, binary, [f.selected], "archive-build"),
   ).toBeUndefined();
+});
+
+test("probe failures preserve the first stderr line even with malformed stdout", async () => {
+  const f = await fixture();
+  await writeFile(
+    f.next,
+    "#!/usr/bin/env node\nconsole.log('not json'); console.error('specific installed failure\\nsecond detail'); process.exit(1);\n",
+  );
+  await assert.rejects(installedUpdateRestart(f.link, f.old, [f.selected]), {
+    message: "specific installed failure",
+  });
+});
+test("an unreadable service protocol refuses handoff instead of assuming other windows idle", async () => {
+  const f = await fixture();
+  await writeFile(
+    f.next,
+    "#!/usr/bin/env node\nconsole.log(JSON.stringify({error:{code:'local_service_updated'}})); process.exit(1);\n",
+  );
+  await assert.rejects(
+    installedUpdateRestart(f.link, f.old, [f.selected]),
+    /could not confirm that every Session is idle/,
+  );
+});
+
+test("a busy Session in another window holds the idle window's handoff", async () => {
+  const f = await fixture();
+  await writeFile(
+    f.state,
+    JSON.stringify({ "session-original": "idle", "another-window": "running" }),
+  );
+  expect(await installedUpdateRestart(f.link, f.old, [f.selected])).toEqual({
+    kind: "waiting",
+  });
+  await writeFile(
+    f.state,
+    JSON.stringify({ "session-original": "idle", "another-window": "idle" }),
+  );
+  expect(await installedUpdateRestart(f.link, f.old, [f.selected])).toEqual({
+    kind: "restart",
+    launcher: f.next,
+    session: f.selected,
+  });
 });

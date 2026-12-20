@@ -1,3 +1,8 @@
+import {
+  updatePresentation,
+  createUpdateLifecycle,
+  type UpdateLifecycleStore,
+} from "./update-lifecycle.js";
 import { HostColorsContext, useHostColors } from "./button/dialog-surface.js";
 import { LocalStoreSchemaError } from "@fungi.computer/truffle/service";
 import type { createRoot } from "@opentui/react";
@@ -29,7 +34,7 @@ import { CopySurface } from "./button/copy-surface.js";
 import { Placeholder } from "./button/placeholder.js";
 import { Landing, type LandingProps } from "./landing.js";
 import { UpdateToasts } from "./update-toasts.js";
-import type { PaneSessions } from "./button/index.js";
+import { TerminalUpdateContext, type PaneSessions } from "./button/index.js";
 import { createUpdateDraftCheckpointBarrier } from "./update-restart.js";
 
 type FrameProjection = Readonly<{
@@ -46,8 +51,7 @@ type FrameStore = Readonly<{
   read: () => FrameProjection;
   subscribe: (listener: () => void) => () => void;
   update: (projection: FrameProjection) => void;
-  restartUpdate: () => Promise<void>;
-  bindUpdateRestart: (restart: () => Promise<void>) => () => void;
+  lifecycle: UpdateLifecycleStore;
   registerCheckpoint: NonNullable<PaneSessions["registerDraftCheckpoint"]>;
   checkpointDrafts: (addresses: readonly string[]) => void;
 }>;
@@ -55,10 +59,17 @@ const mountedFrames = new WeakMap<ReturnType<typeof createRoot>, FrameStore>();
 
 function MountedFrame({ store }: Readonly<{ store: FrameStore }>) {
   return (
-    <CopySurface>
-      <MountedFrameContent store={store} />
-      <UpdateToasts restart={store.restartUpdate} />
-    </CopySurface>
+    <TerminalUpdateContext.Provider
+      value={{
+        subscribe: store.lifecycle.subscribe,
+        read: () => updatePresentation(store.lifecycle.read()),
+      }}
+    >
+      <CopySurface>
+        <MountedFrameContent store={store} />
+        <UpdateToasts lifecycle={store.lifecycle} />
+      </CopySurface>
+    </TerminalUpdateContext.Provider>
   );
 }
 
@@ -350,33 +361,21 @@ export function renderTuiConnectionRecovery(
 }
 
 /** OpenTUI root.render creates a container; invoke it once per application. */
-function frameStore(root: ReturnType<typeof createRoot>): FrameStore {
+function frameStore(
+  root: ReturnType<typeof createRoot>,
+  lifecycle?: UpdateLifecycleStore,
+): FrameStore {
   const existing = mountedFrames.get(root);
   if (existing !== undefined) return existing;
   let current: FrameProjection = {};
   let mounted = false;
-  let restartUpdate: (() => Promise<void>) | undefined;
   const checkpoints = createUpdateDraftCheckpointBarrier();
   const listeners = new Set<() => void>();
   const store: FrameStore = {
     registerCheckpoint: (session, checkpoint) =>
       checkpoints.register(session.address, checkpoint),
     checkpointDrafts: checkpoints.checkpoint,
-    restartUpdate: async () => {
-      if (restartUpdate === undefined)
-        throw new Error(
-          "Restart is unavailable in this window. Your current draft has not been changed.",
-        );
-      await restartUpdate();
-    },
-    bindUpdateRestart: (restart) => {
-      if (restartUpdate !== undefined)
-        throw new Error("This terminal already owns an update restart action");
-      restartUpdate = restart;
-      return () => {
-        if (restartUpdate === restart) restartUpdate = undefined;
-      };
-    },
+    lifecycle: lifecycle ?? createUpdateLifecycle(),
     read: () => current,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -401,12 +400,18 @@ export function renderTuiConnecting(root: ReturnType<typeof createRoot>): void {
   frameStore(root).update({});
 }
 
-/** The application owns restart; frame transitions never replace its binding. */
-export function bindTuiUpdateRestart(
+/** Install the application's machine before the first frame mounts. */
+export function installTuiUpdateLifecycle(
   root: ReturnType<typeof createRoot>,
-  restart: () => Promise<void>,
-): () => void {
-  return frameStore(root).bindUpdateRestart(restart);
+  lifecycle: UpdateLifecycleStore,
+): void {
+  const existing = mountedFrames.get(root);
+  if (existing !== undefined && existing.lifecycle !== lifecycle)
+    throw new Error("This terminal already owns an update lifecycle");
+  frameStore(root, lifecycle);
+}
+export function readTuiUpdateLifecycle(root: ReturnType<typeof createRoot>) {
+  return frameStore(root).lifecycle.read();
 }
 
 /** Synchronous public checkpoint barrier; never consumes or restores a draft. */

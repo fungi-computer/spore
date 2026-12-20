@@ -3,22 +3,25 @@ import { act } from "react";
 import { testRender } from "@opentui/react/test-utils";
 import { CopySurface } from "../src/button/copy-surface.js";
 import { UpdateToasts, updateToast } from "../src/update-toasts.js";
+import { createUpdateLifecycle } from "../src/update-lifecycle.js";
 import type { UpdateNotification } from "../src/update-notifications.js";
 import { pressDecodedKey } from "./native-readiness.js";
 
 test("available updates keep the shared default duration; restart waits for explicit action", () => {
-  const restart = () => undefined;
-  expect(updateToast({ kind: "available", version: "1.1.0" }, restart)).toEqual(
-    {
-      variant: "info",
-      message: "Fungi 1.1.0 is available: run fungi update",
-    },
-  );
-  expect(updateToast({ kind: "restart", version: "1.1.0" }, restart)).toEqual({
+  const lifecycle = createUpdateLifecycle(() => true);
+  expect(
+    updateToast({ kind: "available", version: "1.1.0" }, lifecycle),
+  ).toMatchObject({
+    variant: "info",
+    message: "Fungi 1.1.0 is available: run fungi update",
+  });
+  expect(
+    updateToast({ kind: "installed", version: "1.1.0" }, lifecycle),
+  ).toMatchObject({
     variant: "info",
     message: "Update installed: restart to update",
     duration: "until-dismissed",
-    action: { label: "Restart to update", run: restart },
+    action: { label: "Restart to update", run: lifecycle.request },
   });
 });
 
@@ -26,6 +29,10 @@ test("update facts use the shared toast and its restart action, then release the
   let notify: ((notice: UpdateNotification) => void) | undefined;
   let closed = false;
   let restarts = 0;
+  const lifecycle = createUpdateLifecycle(() => true);
+  lifecycle.subscribe(() => {
+    if (lifecycle.read().kind === "checking") restarts++;
+  });
   const setup = await testRender(
     <CopySurface>
       <UpdateToasts
@@ -35,9 +42,7 @@ test("update facts use the shared toast and its restart action, then release the
             closed = true;
           };
         }}
-        restart={() => {
-          restarts++;
-        }}
+        lifecycle={lifecycle}
       />
     </CopySurface>,
     { width: 80, height: 20 },
@@ -72,6 +77,7 @@ test("update facts use the shared toast and its restart action, then release the
       await setup.mockMouse.click(x, y);
     });
     expect(restarts).toBe(1);
+    expect(lifecycle.read().kind).toBe("checking");
     await act(async () => {
       await setup.waitForFrame(
         (frame) => !frame.includes("Update installed: restart to"),

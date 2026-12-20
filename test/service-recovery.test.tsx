@@ -1,3 +1,7 @@
+import {
+  createUpdateLifecycle,
+  updatePresentation,
+} from "../src/update-lifecycle.js";
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -18,7 +22,10 @@ import { idleActivity } from "@fungi.computer/parakeet-testing";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { DialogSurface } from "../src/button/dialog-surface.js";
-import type { ServiceRebind } from "../src/button/index.js";
+import {
+  TerminalUpdateContext,
+  type ServiceRebind,
+} from "../src/button/index.js";
 import { useTerminalTheme } from "../src/button/terminal-theme.js";
 import { waitForFrame } from "./native-readiness.js";
 import {
@@ -123,6 +130,7 @@ for (const alive of [true, undefined, false]) {
         controls={controls}
         clock={timer.clock}
         lastReplyAt={1}
+        turnRunning
       />,
       { width: 100, height: 24 },
     );
@@ -156,6 +164,8 @@ function Harness({
   controls,
   clock,
   lastReplyAt,
+  turnRunning,
+  windowCheck,
   onView,
 }: Readonly<{
   rebind: (signal: AbortSignal, restart?: boolean) => Promise<ServiceRebind>;
@@ -163,6 +173,8 @@ function Harness({
   controls: ControlsRef;
   clock: RecoveryClock;
   lastReplyAt?: number;
+  turnRunning?: boolean;
+  windowCheck?: () => Promise<boolean>;
   onView?: (view: ServiceRecoveryView | undefined) => void;
 }>) {
   const [unavailable, setUnavailable] = useState(false);
@@ -171,10 +183,11 @@ function Harness({
   const view = useServiceRecovery({
     observation: unavailable ? "unavailable" : "live",
     reconnect,
-    onObservationUnavailable: undefined,
+    onObservationUnavailable: windowCheck,
     rebindService: rebind,
     clock,
     lastReplyAt,
+    turnRunning,
   });
   onView?.(view);
   return view === undefined ? (
@@ -829,6 +842,145 @@ test("unchanged stopped facts retain the same published view across ticks and pr
     await act(async () => setup.renderOnce());
     expect(latest === stopped).toBe(true);
     expect(setup.captureCharFrame()).toContain("The service stopped");
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+for (const state of ["checking", "externalReplace", "installed"] as const)
+  test(`recovery reads the terminal update lifecycle (${state})`, async () => {
+    const timer = testClock();
+    const controls: ControlsRef = { current: undefined };
+    const lifecycle = createUpdateLifecycle(() => true, timer.clock);
+    lifecycle.send({ type: "noticeInstalled", version: "1.1.0" });
+    if (state === "checking") void lifecycle.request();
+    if (state === "externalReplace")
+      lifecycle.send({
+        type: "observationLost",
+        installedBuildChanged: true,
+        now: 0,
+        version: "1.1.0",
+      });
+    let view: ServiceRecoveryView | undefined;
+    const setup = await testRender(
+      <TerminalUpdateContext.Provider
+        value={{
+          subscribe: lifecycle.subscribe,
+          read: () => updatePresentation(lifecycle.read()),
+        }}
+      >
+        <Harness
+          controls={controls}
+          clock={timer.clock}
+          rebind={() => Promise.resolve({ kind: "unavailable", alive: false })}
+          reconnect={() =>
+            Promise.resolve({ kind: "failed", cause: "offline" })
+          }
+          onView={(next) => {
+            view = next;
+          }}
+        />
+      </TerminalUpdateContext.Provider>,
+      { width: 100, height: 24 },
+    );
+    try {
+      await act(async () => {
+        controls.current?.setUnavailable(true);
+        await setup.renderOnce();
+      });
+      await timer.advance(state === "externalReplace" ? 29_000 : 31_000);
+      await act(() => setup.renderOnce());
+      expect(view?.phase).toBe(state === "installed" ? "stuck" : "restarting");
+      const frame = setup.captureCharFrame();
+      if (state !== "installed") {
+        expect(frame).not.toContain("The service stopped");
+        expect(frame).not.toContain("Restart the service");
+        expect(frame).not.toContain("Reconnecting to the service");
+        expect(frame).toContain(
+          state === "checking" ? "Restarting to update" : "Fungi is updating",
+        );
+      }
+      if (state === "externalReplace") {
+        await timer.advance(2_000);
+        await act(() => setup.renderOnce());
+        expect(view?.phase).toBe("stuck");
+        expect(setup.captureCharFrame()).toContain("The service stopped");
+      }
+    } finally {
+      lifecycle.dispose();
+      act(() => {
+        setup.renderer.destroy();
+      });
+    }
+  });
+test("an idle pane ignores a stale last reply until the loss is one second old", async () => {
+  const timer = testClock();
+  await timer.advance(100_000);
+  const controls: ControlsRef = { current: undefined };
+  let view: ServiceRecoveryView | undefined;
+  const setup = await testRender(
+    <Harness
+      controls={controls}
+      clock={timer.clock}
+      lastReplyAt={1}
+      rebind={() => Promise.resolve({ kind: "unavailable", alive: false })}
+      reconnect={() => Promise.resolve({ kind: "failed", cause: "offline" })}
+      onView={(next) => {
+        view = next;
+      }}
+    />,
+    { width: 100, height: 24 },
+  );
+  try {
+    await act(async () => {
+      controls.current?.setUnavailable(true);
+      await setup.renderOnce();
+    });
+    await timer.advance(999);
+    expect(view).toBeUndefined();
+    await timer.advance(1);
+    expect(view?.phase).toBe("stuck");
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});
+
+test("classifying a lost window stays quiet until classified, bounded by the stuck timeout", async () => {
+  const timer = testClock();
+  const controls: ControlsRef = { current: undefined };
+  const classification = Promise.withResolvers<boolean>();
+  let view: ServiceRecoveryView | undefined;
+  const setup = await testRender(
+    <Harness
+      controls={controls}
+      clock={timer.clock}
+      windowCheck={() => classification.promise}
+      rebind={() => Promise.resolve({ kind: "unavailable", alive: false })}
+      reconnect={() => Promise.resolve({ kind: "failed", cause: "offline" })}
+      onView={(next) => {
+        view = next;
+      }}
+    />,
+    { width: 100, height: 24 },
+  );
+  try {
+    await act(async () => {
+      controls.current?.setUnavailable(true);
+      await setup.renderOnce();
+    });
+    await timer.advance(1_001);
+    expect(view).toBeUndefined();
+    await timer.advance(29_000);
+    expect(view?.phase).toBe("stuck");
+    await act(async () => {
+      classification.resolve(false);
+      await setup.renderOnce();
+    });
+    expect(view?.phase).toBe("stuck");
   } finally {
     act(() => {
       setup.renderer.destroy();

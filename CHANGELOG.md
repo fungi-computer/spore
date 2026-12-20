@@ -1,5 +1,20 @@
 # @fungi.computer/spore
 
+## 0.30.13
+
+### Patch Changes
+
+- Changes since 0.30.12:
+
+  - fix(tui): guard implicit home upgrades with global idleness
+  - fix(tui): preserve update cancellation across notices
+  - fix(tui): wait for every Session before update handoff
+  - fix(tui): coordinate update restarts
+  - fix(tui): make Session status probes read-only
+
+- Updated dependencies
+  - @fungi.computer/truffle@0.25.13
+
 ## 0.30.12
 
 ### Patch Changes

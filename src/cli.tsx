@@ -93,6 +93,7 @@ import {
 } from "@fungi.computer/truffle";
 import {
   createPrivateLocalServiceManager,
+  LocalServiceUpdated,
   LocalServiceUnavailable,
   runPrivateLocalWorkerServer,
   type PrivateLocalServiceSelection,
@@ -849,8 +850,14 @@ export async function runFungiCli(
     )
       throw new Error(`--${flag} is only valid with fungi computer new`);
   // The internal service branches never enter this dispatch. Git's credential
-  // protocol and an explicit stop must not be intercepted by the upgrade.
-  if (command !== "git-credential" && command !== "stop") {
+  // protocol, an explicit stop and read-only Session status must not upgrade.
+  // The updater owns its global idle handoff before any service replacement.
+  if (
+    command !== "git-credential" &&
+    command !== "update" &&
+    command !== "stop" &&
+    !(command === "sessions" && positionals[0] === "status")
+  ) {
     const upgrade = await upgradeLocalHome({
       home,
       spore: fungiVersion,
@@ -1266,6 +1273,31 @@ export async function runFungiCli(
         (await import("./update.js")).runFungiReleaseUpdate;
       await update({
         notify,
+        waitForIdle: linearCli.interactive
+          ? async (wait) => {
+              const work = new AbortController();
+              const prompt = new AbortController();
+              const waiting = wait(work.signal);
+              const cancel = linearCli
+                .select({
+                  message:
+                    "Fungi is updating… Waiting for running turns to finish",
+                  options: [{ value: "cancel", label: "Cancel" }],
+                  signal: prompt.signal,
+                })
+                .then(() => {
+                  work.abort();
+                  return false;
+                });
+              try {
+                return await Promise.race([waiting, cancel]);
+              } finally {
+                work.abort();
+                prompt.abort();
+                await Promise.allSettled([waiting, cancel]);
+              }
+            }
+          : undefined,
         allowDowngrade: arguments_.values["allow-downgrade"] === true,
       });
       return;
@@ -1465,7 +1497,23 @@ export async function runFungiCli(
         "fungi sessions accepts only -C, --last, --errors, or --json as documented",
       );
     const manager = createServiceManager();
-    const allSessions = await manager.discover(invocationRoot);
+    const statusFailure = (cause: unknown): never => {
+      if (
+        action === "status" &&
+        arguments_.values.json === true &&
+        cause instanceof LocalServiceUpdated
+      )
+        stdout.write(
+          JSON.stringify({ error: { code: "local_service_updated" } }) + "\n",
+        );
+      throw cause;
+    };
+    const allSessions = await manager
+      .discover(
+        invocationRoot,
+        action === "status" ? { startIfMissing: false } : undefined,
+      )
+      .catch(statusFailure);
     const discovery = savedConversations(allSessions);
     if (
       discovery.problems.length > 0 &&
@@ -1508,14 +1556,16 @@ export async function runFungiCli(
         throw new Error(
           `No Session matching ${selector ?? "--last"}; run fungi sessions list -C ${invocationRoot}`,
         );
-      const inspected = await manager.inspect(
-        {
-          invocationRoot,
-          sessionId: selected.sessionId,
-          databasePath: selected.databasePath,
-        },
-        { limit: 1 },
-      );
+      const inspected = await manager
+        .inspect(
+          {
+            invocationRoot,
+            sessionId: selected.sessionId,
+            databasePath: selected.databasePath,
+          },
+          { limit: 1, replaceRunning: false },
+        )
+        .catch(statusFailure);
       try {
         const { renderSessionStatus } = await import("./session-inspection.js");
         stdout.write(
@@ -2421,11 +2471,26 @@ if (import.meta.main) {
   // as the npm launcher; Local must never read the TUI source manifest.
   process.env.FUNGI_SPORE_VERSION = fungiVersion;
   try {
-    if (process.argv[2] === "--internal-service-restart") {
+    if (process.argv[2] === "--internal-update-status") {
       const { createPrivateLocalServiceManager } =
         await import("@fungi.computer/truffle/service");
-      const { restartUpdatedFungiService } = await import("./update.js");
-      await restartUpdatedFungiService(createPrivateLocalServiceManager());
+      process.stdout.write(
+        JSON.stringify(
+          await createPrivateLocalServiceManager().prepareUpdate(),
+        ) + "\n",
+      );
+    } else if (process.argv[2] === "--internal-service-restart") {
+      const { createPrivateLocalServiceManager } =
+        await import("@fungi.computer/truffle/service");
+      const { restartUpdatedFungiService, UpdateWaitingForIdle } =
+        await import("./update.js");
+      try {
+        await restartUpdatedFungiService(createPrivateLocalServiceManager());
+      } catch (cause) {
+        if (!(cause instanceof UpdateWaitingForIdle)) throw cause;
+        process.stdout.write(JSON.stringify({ kind: "busy" }) + "\n");
+        process.exitCode = 3;
+      }
     } else if (process.argv[2] === "--internal-service") {
       const { runPrivateLocalServiceProcess } =
         await import("@fungi.computer/truffle/service-process");

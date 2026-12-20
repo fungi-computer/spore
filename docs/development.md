@@ -315,16 +315,33 @@ immediately and every ten minutes, and use a three-second registry deadline. Set
 `"update": "off"` in `~/.config/fungi/tui.json` to disable checks; `"notify"` is
 the default. Failures go to the bounded diagnostic log.
 
-`UpdateToasts` adapts those facts to the shared toast API: an `info` toast with
-`Fungi <version> is available: run fungi update` uses the shared default
-duration; `Update installed: restart to update` remains until dismissed and
-offers **Restart to update**, invoking the supplied restart callback. The
-adapter has no renderer, queue, or duration timer of its own.
+`UpdateToasts` is mounted once in the production frame. It adapts the terminal's
+`update-lifecycle.ts` reducer/store to the shared toast API, with one update
+card. `runSessionApplication` owns the machine and its effects: read-only
+activity checks, waiting for running turns with Cancel, synchronous draft
+checkpoint, and terminal exit. The CLI reads the terminal `handingOff` state
+after cleanup and resumes the exact Session through the installed launcher. The
+new window shows `Updated to <version>` on its first frame.
 
-**Lifecycle integration is pending.** The adapter is not mounted in the terminal
-yet: its restart callback must use the incoming lifecycle owner's
-version-checked ensure path. The standalone update overlay remains deleted.
-Release clients do not automatically replace the running terminal.
+`sessions status --json` only discovers and inspects a running service; it never
+starts or replaces one. The installed launcher also checks service-wide
+idleness, including Sessions open in other windows. A service that cannot
+confirm this is left running. The service owner closes new work admissions only
+after every hosted Agent is idle; replacement rechecks this under the startup
+lock. A moving installation gets one retry. A failed probe or checkpoint keeps
+the window open with its cause and Retry.
+
+Recovery and the status line read the same machine. Checking and handoff show
+`Restarting to update…`; an observed loss while the installed build changed
+shows `Fungi is updating…` for at most 30 seconds before ordinary recovery. Idle
+panes measure loss from disconnection, not the last delivered frame. Release
+clients restart through the person's action. While a requested restart waits for
+any busy Session, the card says `Fungi is updating…` with Cancel. Cancel leaves
+the installed release pending and suppresses automatic retries until the person
+requests a restart. `fungi update` leaves the shared service running while busy
+and reports the pending handoff instead of claiming the service has restarted.
+Loss classification, its expiry deadline, and the service-updated dialog are
+reducer states; selection code owns no parallel lifecycle flags.
 
 ## Published-updater rehearsals
 
