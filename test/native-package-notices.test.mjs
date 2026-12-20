@@ -105,9 +105,9 @@ for (const { name, version, nextVersion, license } of [
   },
   {
     name: "@earendil-works/pi-telemetry",
-    version: "1.5.2",
-    nextVersion: "1.5.3",
-    license: "LICENSE.pi",
+    version: "1.10.0",
+    nextVersion: "1.10.1",
+    license: "LICENSE.pi-1.10.0",
   },
 ]) {
   test(`bundled ${name} uses the exact-version upstream license supplement`, async () => {

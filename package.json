@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.30.9",
+  "version": "0.30.10",
   "private": false,
   "type": "module",
   "bin": {
@@ -43,18 +43,18 @@
     "@fungi.computer/approvals": "0.6.5",
     "@fungi.computer/cairn": "0.1.1",
     "@fungi.computer/cli-version": "0.0.2",
-    "@fungi.computer/computer-contract": "0.6.54",
-    "@fungi.computer/corral": "0.2.67",
+    "@fungi.computer/computer-contract": "0.6.55",
+    "@fungi.computer/corral": "0.2.68",
     "@fungi.computer/gills": "0.4.1",
     "@fungi.computer/lantern": "0.4.11",
     "@fungi.computer/maosaico": "0.3.2",
-    "@fungi.computer/nacre": "0.17.13",
-    "@fungi.computer/parakeet": "0.24.7",
-    "@fungi.computer/shiitake": "0.26.7",
-    "@fungi.computer/shiitake-extensions": "0.17.68",
+    "@fungi.computer/nacre": "0.17.14",
+    "@fungi.computer/parakeet": "0.24.8",
+    "@fungi.computer/shiitake": "0.26.8",
+    "@fungi.computer/shiitake-extensions": "0.17.69",
     "@fungi.computer/stipe": "0.1.3",
-    "@fungi.computer/truffle": "0.25.9",
-    "@fungi.computer/veil": "0.14.5",
+    "@fungi.computer/truffle": "0.25.10",
+    "@fungi.computer/veil": "0.14.6",
     "@fungi.computer/whistle": "0.4.1",
     "@opencode-ai/pty": "0.3.0",
     "@opentui/core": "0.5.10",
@@ -75,7 +75,7 @@
     "write-file-atomic": "8.0.0",
     "ws": "8.18.0",
     "zod": "4.4.3",
-    "@fungi.computer/session-wire": "0.0.63"
+    "@fungi.computer/session-wire": "0.0.64"
   },
   "dependenciesMeta": {
     "@fungi.computer/parakeet": {
@@ -84,10 +84,10 @@
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "1.7.0",
-    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-ai": "1.10.0",
     "@fungi.computer/capnweb": "0.12.0-fungi.1",
-    "@fungi.computer/mule": "0.4.9",
-    "@fungi.computer/parakeet-testing": "0.3.67",
+    "@fungi.computer/mule": "0.4.10",
+    "@fungi.computer/parakeet-testing": "0.3.68",
     "@fungi.computer/sigils": "0.3.4",
     "@fungi.computer/watchdog": "0.2.9",
     "@types/node": "24.13.3",

@@ -13,10 +13,10 @@ Standard MIT permission terms or the offered Apache-2.0 terms accompany those
 declarations; no missing copyright year or holder is fabricated. Review these
 declarations as part of publication approval.
 
-For example, `LICENSE.pi` is the unmodified root license from
-[`earendil-works/pi` v1.5.2](https://github.com/earendil-works/pi/blob/v1.5.2/LICENSE),
-the release used by `@earendil-works/pi-ai@1.5.2`. Its SHA-256 is
-`0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48`. The bundler
+For example, `LICENSE.pi-1.10.0` is the unmodified root license from
+[`earendil-works/pi` v1.10.0](https://github.com/earendil-works/pi/blob/v1.10.0/LICENSE),
+the release used by `@earendil-works/pi-ai@1.10.0`. Its SHA-256 is
+`4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7`. The bundler
 includes this text in `THIRD_PARTY_NOTICES` because the upstream npm package
 declares MIT but does not carry the license file. It does not set the Fungi
 CLI's license.
