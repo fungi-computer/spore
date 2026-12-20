@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.31.2",
+  "version": "0.31.3",
   "private": false,
   "type": "module",
   "bin": {
@@ -49,7 +49,7 @@
     "@fungi.computer/lantern": "0.4.13",
     "@fungi.computer/maosaico": "0.3.3",
     "@fungi.computer/nacre": "0.18.5",
-    "@fungi.computer/parakeet": "0.25.2",
+    "@fungi.computer/parakeet": "0.25.3",
     "@fungi.computer/shiitake": "0.27.2",
     "@fungi.computer/shiitake-extensions": "0.17.76",
     "@fungi.computer/stipe": "0.1.4",
