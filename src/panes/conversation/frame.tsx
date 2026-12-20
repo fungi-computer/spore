@@ -13,7 +13,7 @@ import {
 } from "@fungi.computer/parakeet/headless";
 import { decisionKeys, tuiDraftStorage } from "../../button/index.js";
 import {
-  messageAuthor,
+  messageDisplayAuthor,
   terminalText,
   terminalCellWidth,
   fitFooterCaption,
@@ -228,7 +228,7 @@ export function TuiFrameContent({
       draftIdentity={draftIdentity}
       clients={terminalClients}
       interactionStore={props.interactionStore}
-      authorOf={messageAuthor}
+      authorOf={messageDisplayAuthor}
       onToast={showToast}
     >
       <TuiFrameConversation {...props} session={session} />

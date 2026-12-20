@@ -44,7 +44,14 @@ function user(
 const agentMeta = {
   author: { id: "agent_research", name: "Research agent", kind: "agent" },
 };
-const visitorMeta = { author: { id: "visitor_ada", name: "Ada" } };
+const visitorMeta = {
+  author: {
+    kind: "channel",
+    channel: "visitor",
+    id: "visitor_ada",
+    name: "Ada",
+  },
+};
 
 const glyph = {
   text: "\u{10eeee}\u0305\u0305\u{10eeee}\u0305\u030d\u{10eeee}\u0305\u030e",

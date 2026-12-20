@@ -1,5 +1,27 @@
 # @fungi.computer/spore
 
+## 0.31.4
+
+### Patch Changes
+
+- Changes since 0.31.3:
+
+  - fix(hub): type every Session author so setup completes for the signed-in
+    member
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.46.6
+  - @fungi.computer/nacre@0.18.6
+  - @fungi.computer/session-wire@0.0.72
+  - @fungi.computer/shiitake@0.27.3
+  - @fungi.computer/parakeet@0.25.4
+  - @fungi.computer/truffle@0.26.3
+  - @fungi.computer/corral@0.2.76
+  - @fungi.computer/shiitake-extensions@0.17.77
+
 ## 0.31.3
 
 ### Patch Changes

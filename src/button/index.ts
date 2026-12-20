@@ -356,7 +356,7 @@ export { useQuery } from "@tanstack/react-query";
 
 export { defineIdFamily } from "@fungi.computer/cairn/id";
 /** The host's reading of a message's metadata: who wrote the line. */
-export { messageAuthor } from "@fungi.computer/agar/agents";
+export { messageDisplayAuthor } from "@fungi.computer/agar/agents";
 
 export {
   PaneProvider,
