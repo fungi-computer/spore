@@ -435,7 +435,7 @@ test("provider Enter keeps that provider instead of resetting to the agent model
     await press(setup, "enter");
     await capture(setup, "05-provider-default");
     try {
-      assert.match(setup.captureCharFrame(), /1 ▶ ● Sol/u);
+      assert.match(setup.captureCharFrame(), /2 ▶ ● Sol/u);
       await press(setup, "enter");
       assert.match(setup.captureCharFrame(), /Thinking level for Sol/u);
       await press(setup, "enter");
@@ -455,8 +455,8 @@ test("native model flow applies one supported pair only after the thinking choic
     assert.match(setup.captureCharFrame(), /Choose a provider/u);
     assertOptions(setup, ["Use agent model", "OpenAI", "Fungi"]);
     await press(setup, "enter");
-    assertOptions(setup, ["Sol", "Luna"]);
-    await press(setup, "down");
+    assertOptions(setup, ["Luna", "Sol"]);
+    await press(setup, "up");
     await press(setup, "enter");
     assert.match(setup.captureCharFrame(), /Thinking level for Luna/u);
     assertOptions(setup, ["Model default", "low", "medium"]);
@@ -576,8 +576,7 @@ test("unsigned model selection signs in before saving and keeps the same session
       assert.match(setup.captureCharFrame(), /Fixture API key/u);
       await act(async () => setup.mockInput.typeText("fixture-credential"));
       await press(setup, "enter");
-      assertOptions(setup, ["Sol", "Luna"]);
-      await press(setup, "down");
+      assertOptions(setup, ["Luna", "Sol"]);
       await press(setup, "enter");
       await press(setup, "enter");
       await act(async () => choosing.settled());
