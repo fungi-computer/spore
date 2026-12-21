@@ -1,5 +1,18 @@
 # @fungi.computer/spore
 
+## 0.31.8
+
+### Patch Changes
+
+- Republish current source after an earlier publication advanced npm beyond the
+  source version.
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/shiitake-extensions@0.17.80
+  - @fungi.computer/truffle@0.26.6
+  - @fungi.computer/parakeet@0.25.7
+
 ## 0.31.6
 
 ### Patch Changes
