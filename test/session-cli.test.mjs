@@ -1542,10 +1542,16 @@ test("account failure stays failed through command execution and the native comp
   await withCli(
     async ({ commands, type, submit, input, setup, fixture }) => {
       await act(async () => {
+        const refusal = await commands.execute(
+          { namespace: "account", id: "account" },
+          { origin: "agent" },
+        );
+        assert.equal(refusal.status, "failed");
+        assert.equal(refusal.error.code, "human_confirmation_required");
         const outcome = await commands.execute(
           { namespace: "account", id: "account" },
           {
-            origin: "agent",
+            origin: "programmatic",
           },
         );
         assert.equal(outcome.status, "failed");

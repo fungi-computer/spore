@@ -1,5 +1,29 @@
 # @fungi.computer/spore
 
+## 0.31.13
+
+### Patch Changes
+
+- Changes since 0.31.12:
+
+  - fix(whistle): guard native agent execution and form schemas
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.47.0
+  - @fungi.computer/nacre@0.18.10
+  - @fungi.computer/parakeet@0.25.12
+  - @fungi.computer/shiitake-extensions@0.17.83
+  - @fungi.computer/whistle@0.6.0
+  - @fungi.computer/session-wire@0.0.76
+  - @fungi.computer/shiitake@0.27.7
+  - @fungi.computer/truffle@0.26.9
+  - @fungi.computer/computer-contract@0.6.63
+  - @fungi.computer/corral@0.2.80
+
 ## 0.31.12
 
 ### Patch Changes

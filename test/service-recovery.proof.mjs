@@ -267,17 +267,21 @@ export async function proveServiceRecovery({
       prompt: () => Promise.reject(new Error("Queue commands do not prompt")),
       notify: (notice) => queueNotices.push(notice.message),
     };
-    const runQueueCommand = async (action) => {
+    const runQueueCommand = async (action, origin = "programmatic") => {
       let outcome;
       await act(async () => {
         outcome = await executeAlias(commands, "queue", {
-          origin: "agent",
+          origin,
           arguments: { action },
           interaction: queueInteraction,
         });
       });
       return outcome;
     };
+    const refusal = await runQueueCommand("list", "agent");
+    assert.equal(refusal.status, "failed");
+    assert.equal(refusal.error.code, "human_confirmation_required");
+    assert.deepEqual(queueNotices, []);
     assert.equal((await runQueueCommand("list")).status, "handled");
     assert.match(
       queueNotices[0],

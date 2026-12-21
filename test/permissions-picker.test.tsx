@@ -118,13 +118,20 @@ test.each(["agent", "programmatic"] as const)(
       await renderPermissions();
     await act(async () => {
       // The native pane host scopes { namespace: "tui", id: "permissions" }.
-      expect(await executeAlias(commands, "permissions", { origin })).toEqual({
-        status: "failed",
-        error: {
-          code: "command_failed",
-          message: "Managing permissions needs a person.",
-        },
-      });
+      const outcome = await executeAlias(commands, "permissions", { origin });
+      if (origin === "agent")
+        expect(outcome).toMatchObject({
+          status: "failed",
+          error: { code: "human_confirmation_required" },
+        });
+      else
+        expect(outcome).toEqual({
+          status: "failed",
+          error: {
+            code: "command_failed",
+            message: "Managing permissions needs a person.",
+          },
+        });
     });
     expect(modeChanges).toEqual([]);
     expect(removed).toEqual([]);
