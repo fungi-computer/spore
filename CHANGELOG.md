@@ -1,5 +1,12 @@
 # @fungi.computer/spore
 
+## 0.31.10
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/parakeet@0.25.9
+
 ## 0.31.9
 
 ### Patch Changes
