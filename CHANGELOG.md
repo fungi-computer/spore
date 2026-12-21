@@ -1,5 +1,16 @@
 # @fungi.computer/spore
 
+## 0.31.6
+
+### Patch Changes
+
+- Changes since 0.31.5:
+
+  - fix(tui): retain output from programs that exit immediately
+
+- Updated dependencies
+  - @fungi.computer/parakeet@0.25.6
+
 ## 0.31.5
 
 ### Patch Changes

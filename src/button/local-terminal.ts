@@ -163,6 +163,7 @@ export async function openLocalTerminal(
     },
   });
   let child: Bun.Subprocess | undefined;
+  let verifiedSession = false;
   try {
     child = Bun.spawn([setsid, "--ctty", ...command], {
       terminal: pty,
@@ -177,8 +178,13 @@ export async function openLocalTerminal(
       .number()
       .int()
       .positive()
-      .parse((await new Response(probe.stdout).text()).trim());
-    if (session !== child.pid)
+      .safeParse((await new Response(probe.stdout).text()).trim());
+    await probe.exited;
+    verifiedSession = session.success && session.data === child.pid;
+    // A one-shot program can finish before ps observes its session. Its PTY
+    // output and exit status still belong in the pane. A live child must have
+    // the isolated session verified before we can manage its job groups.
+    if (!verifiedSession && child.exitCode === null)
       throw new Error(
         "Local shell did not acquire an isolated terminal session",
       );
@@ -194,10 +200,11 @@ export async function openLocalTerminal(
     processCleanup ??= (async () => {
       // Job control creates several groups inside this verified PTY session.
       try {
-        await killSessionProcesses(() => terminate(processHandle.pid));
+        if (verifiedSession)
+          await killSessionProcesses(() => terminate(processHandle.pid));
       } finally {
         pty.close();
-        processHandle.kill("SIGKILL");
+        if (processHandle.exitCode === null) processHandle.kill("SIGKILL");
         await processHandle.exited;
         live = false;
       }

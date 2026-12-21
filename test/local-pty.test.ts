@@ -59,6 +59,67 @@ linuxTest(
   },
 );
 
+for (const code of [0, 2])
+  linuxTest(
+    `a program that exits immediately keeps its output and exit code ${String(code)}`,
+    async () => {
+      const terminal = await openLocalTerminal({
+        columns: 80,
+        rows: 12,
+        program: {
+          command: [
+            "/bin/sh",
+            "-c",
+            `printf 'PROGRAM_FINISHED\\n'; exit ${String(code)}`,
+          ],
+          cwd: process.cwd(),
+          env: {},
+        },
+      });
+      try {
+        await until(() => !terminal.read().live);
+        await until(() =>
+          terminal
+            .read()
+            .rows.flat()
+            .map((cell) => cell.text)
+            .join("")
+            .includes("PROGRAM_FINISHED"),
+        );
+        expect(terminal.read().exitCode).toBe(code);
+        expect(await terminal.hasRunningJobs()).toBe(false);
+        await terminal.close();
+        expect(
+          terminal
+            .read()
+            .rows.flat()
+            .map((cell) => cell.text)
+            .join(""),
+        ).toContain("PROGRAM_FINISHED");
+      } finally {
+        await terminal.close();
+      }
+    },
+  );
+
+linuxTest(
+  "an empty program that exits immediately still opens an exited terminal",
+  async () => {
+    const terminal = await openLocalTerminal({
+      columns: 80,
+      rows: 12,
+      program: { command: ["/bin/true"], cwd: process.cwd(), env: {} },
+    });
+    try {
+      await until(() => !terminal.read().live);
+      expect(terminal.read().exitCode).toBe(0);
+      expect(await terminal.hasRunningJobs()).toBe(false);
+    } finally {
+      await terminal.close();
+    }
+  },
+);
+
 linuxTest(
   "the shell inherits the TUI's environment, SSH agent included, minus Fungi's launcher variables",
   async () => {
