@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.31.15",
+  "version": "0.31.16",
   "private": false,
   "type": "module",
   "bin": {

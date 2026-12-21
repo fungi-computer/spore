@@ -149,7 +149,7 @@ stdin when it is omitted.
        fungi login --device [--hub <origin>]
        fungi login --provider <id> [--auth-type oauth|api_key] [--method <id>]
 
-In a terminal, fungi login asks how Shiitake should reach a model: a
+In a terminal, fungi login asks how fungi should reach a model: a
 subscription sign-in (recommended), your Fungi account, or an API key. An
 installed extension can add a subscription sign-in; see fungi extension.
 Without a terminal it starts the Fungi browser sign-in.

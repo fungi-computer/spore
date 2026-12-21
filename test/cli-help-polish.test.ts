@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { runFungiCli } from "../src/cli.js";
 import { helpFor } from "../src/cli-help.js";
+import { vmCommandHelp } from "../src/vm-command.js";
 import { runDoctor } from "../src/doctor.js";
 
 const commands = [
@@ -122,4 +123,16 @@ test("computers without a Team endpoint tells the person how to sign in", async 
   } finally {
     await isolated.cleanup();
   }
+});
+
+test("login help uses the fungi product name", () => {
+  expect(helpFor("login")).toContain("how fungi should reach a model");
+  expect(helpFor("login")).not.toContain("Shiitake");
+});
+
+test("first-run help uses the fungi product name across every command", () => {
+  for (const command of [undefined, ...commands])
+    expect(helpFor(command)).not.toContain("Shiitake");
+  expect(vmCommandHelp).toContain("Open fungi in a Lima Linux VM");
+  expect(vmCommandHelp).not.toContain("Shiitake");
 });

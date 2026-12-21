@@ -9,7 +9,7 @@ export const vmCommandHelp = `Usage: fungi vm [--yolo|--workspace|--read-only] [
        fungi vm stop
        fungi vm rm [--yes]
 
-Open Shiitake in a Lima Linux VM that mounts only this project folder. A new
+Open fungi in a Lima Linux VM that mounts only this project folder. A new
 project's VM is a clone of a base VM prepared once per Spore version from the
 Lima template inside Spore; later runs start it again and open fungi inside
 it, in this folder. The agent can change and run

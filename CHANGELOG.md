@@ -1,5 +1,14 @@
 # @fungi.computer/spore
 
+## 0.31.16
+
+### Patch Changes
+
+- Changes since 0.31.15:
+
+  - fix(tui): use fungi product name in VM first-run help
+  - fix(tui): use fungi branding in standalone sign-in
+
 ## 0.31.15
 
 ### Patch Changes

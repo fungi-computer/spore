@@ -1111,7 +1111,7 @@ export async function runFungiCli(
       home,
     );
   if (command === "login" && io.quiet !== true && linearCli.interactive)
-    linearCli.info("Shiitake · Sign in");
+    linearCli.info("fungi · Sign in");
   if (
     command === "login" &&
     linearCli.interactive &&

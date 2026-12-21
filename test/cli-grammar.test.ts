@@ -1930,3 +1930,28 @@ test("fungi doctor forwards its non-replacing policy to the service manager", as
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("standalone sign-in uses the fungi product name and respects quiet output", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    for (const quiet of [false, true]) {
+      const sink = capture();
+      await runFungiCli(
+        ["login", "--provider", "openai", "--auth-type", "api_key"],
+        {
+          cwd: isolated.home,
+          interactive: true,
+          authOnly: true,
+          quiet,
+          stdout: sink.stdout,
+        },
+        { runAuth: () => Promise.resolve() },
+        isolated.home,
+      );
+      expect(sink.text().includes("fungi · Sign in")).toBe(!quiet);
+      expect(sink.text()).not.toContain("Shiitake");
+    }
+  } finally {
+    await isolated.cleanup();
+  }
+});
