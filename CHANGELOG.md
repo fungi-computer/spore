@@ -1,5 +1,26 @@
 # @fungi.computer/spore
 
+## 0.31.20
+
+### Patch Changes
+
+- Changes since 0.31.19:
+
+  - fix(docs): correct launch availability claims
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.48.1
+  - @fungi.computer/approvals@0.6.10
+  - @fungi.computer/nacre@0.18.12
+  - @fungi.computer/parakeet@0.25.17
+  - @fungi.computer/session-wire@0.0.78
+  - @fungi.computer/shiitake@0.27.9
+  - @fungi.computer/truffle@0.26.13
+  - @fungi.computer/corral@0.2.82
+  - @fungi.computer/shiitake-extensions@0.17.85
+
 ## 0.31.19
 
 ### Patch Changes
