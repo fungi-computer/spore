@@ -32,6 +32,12 @@ export async function proveServiceRecovery({
 }) {
   const failedObservation = Promise.withResolvers();
   const secondFailure = Promise.withResolvers();
+  // Recovery that heals within a second shows nothing, so each loss is held
+  // open, by its replacement watch, until the footer has reported it.
+  const replacementGates = new Map([
+    [2, Promise.withResolvers()],
+    [4, Promise.withResolvers()],
+  ]);
   const commands = createWhistle();
   const mounted = Promise.withResolvers();
   const watchReady = Promise.withResolvers();
@@ -52,7 +58,8 @@ export async function proveServiceRecovery({
       });
     assert.ok(watchAttempts >= attempts, "recovery reopened the observation");
     // Live again: the shared Session query reports a live observation and the
-    // footer has left "failed". Recovery runs on the product's own clock, so poll.
+    // footer has left "reconnecting". Recovery runs on the product's own clock,
+    // so poll.
     for (let attempt = 0; attempt < 400; attempt += 1) {
       const live = queryClient
         .getQueryCache()
@@ -62,7 +69,7 @@ export async function proveServiceRecovery({
             query.state.status !== "error" &&
             query.state.data?.observation === "live",
         );
-      if (live && !setup.captureCharFrame().includes("● failed")) return;
+      if (live && !setup.captureCharFrame().includes("● reconnecting")) return;
       await act(async () => {
         await new Promise((resolve) => globalThis.setTimeout(resolve, 25));
         await setup.renderOnce();
@@ -71,6 +78,18 @@ export async function proveServiceRecovery({
     assert.fail("the recovered observation never went live");
   };
   let watchAttempts = 0;
+  // The footer changes on the product's own clock, after a quiet delay in which
+  // nothing schedules a render, so poll until it reads this.
+  const footerReads = async (status) => {
+    for (let attempt = 0; attempt < 400; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 25));
+        await setup.renderOnce();
+      });
+      if (setup.captureCharFrame().includes(status)) return;
+    }
+    assert.fail(`the footer never read ${status}`);
+  };
   let running;
   let selected;
   // Native frame waits stop at renderer idle; first join the real stream-query error.
@@ -146,6 +165,7 @@ export async function proveServiceRecovery({
       watch: async () => {
         const attempt = ++watchAttempts;
         if (attempt === 3) throw new Error("Controlled reconnect failure");
+        await replacementGates.get(attempt)?.promise;
         const watch = await selected.session.watch();
         const iterator = watch.changes[Symbol.asyncIterator]();
         watchReady.resolve();
@@ -374,19 +394,21 @@ export async function proveServiceRecovery({
       failedObservation,
       new Error("Controlled observation failure"),
     );
-    // The status line has one vocabulary: a lost observation reads "failed";
-    // its cause belongs to inspection, not the footer.
-    await setup.waitForFrame((frame) => frame.includes("● failed"));
+    // A lost watch keeps its last label through a brief disconnect and then
+    // reads "reconnecting"; its cause belongs to inspection, not the footer.
+    await footerReads("● reconnecting");
     // A TUI route lives only as long as its watch, so recovery rebinds the
     // service and then reopens the observation by itself; wait for that.
+    replacementGates.get(2).resolve();
     await recovered(2);
     await failObservation(
       secondFailure,
       new Error("Controlled second observation failure"),
     );
-    await setup.waitForFrame((frame) => frame.includes("● failed"));
+    await footerReads("● reconnecting");
     // The first recovery attempt's reopen is refused (the third watch); the
     // next one succeeds.
+    replacementGates.get(4).resolve();
     await recovered(4);
     await setup.waitForFrame(
       (frame) =>
