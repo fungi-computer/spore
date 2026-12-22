@@ -1,5 +1,6 @@
 import {
   verifyLocalProviderApiKey,
+  subscriptionNeedsSignIn,
   LocalApiKeyRefusal,
   type LocalAuthCliOptions,
 } from "@fungi.computer/truffle/auth";
@@ -116,6 +117,7 @@ export async function runDoctor(options: {
     report("sign-in", false, "Could not read saved login");
   }
   let modelProviderReady = false;
+  let savedSubscription = false;
   try {
     const account = await options.fungiAccount();
     const configured =
@@ -149,20 +151,32 @@ export async function runDoctor(options: {
     try {
       const auth = await options.models.checkAuth(providerId);
       if (auth !== undefined) {
-        const verification =
-          auth.type === "api_key"
-            ? await verifyLocalProviderApiKey(options.models, providerId)
-            : undefined;
-        modelProviderReady = true;
-        report(
-          auth.type === "oauth" && providerId === "openai" ? "ChatGPT" : name,
-          true,
-          auth.type === "oauth"
-            ? "subscription ready"
-            : verification === "limited"
+        const label =
+          auth.type === "oauth" && providerId === "openai" ? "ChatGPT" : name;
+        if (auth.type === "oauth") {
+          if (await subscriptionNeedsSignIn(options.models, providerId))
+            report(label, false, `Sign in again. Run ${login}.`);
+          else {
+            savedSubscription = true;
+            setup(
+              label,
+              "Saved subscription sign-in; not checked with provider",
+            );
+          }
+        } else {
+          const verification = await verifyLocalProviderApiKey(
+            options.models,
+            providerId,
+          );
+          modelProviderReady = true;
+          report(
+            label,
+            true,
+            verification === "limited"
               ? "Limited API key; Models access not verified (HTTP 403)"
               : "API key verified",
-        );
+          );
+        }
       }
     } catch (cause) {
       reportFailure("doctor-provider-auth-check", cause);
@@ -212,7 +226,11 @@ export async function runDoctor(options: {
       ? options.inPane === true
         ? "Ready. Send a message in chat."
         : "Next: run fungi."
-      : `Next: ${login} to connect a model.`,
+      : savedSubscription
+        ? options.inPane === true
+          ? "Saved subscription sign-in. It will be checked when a turn starts."
+          : "Next: run fungi; your saved subscription will be checked when a turn starts."
+        : `Next: ${login} to connect a model.`,
   );
   return passed;
 }

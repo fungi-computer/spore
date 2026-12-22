@@ -8,7 +8,10 @@ import {
   localLoginProviders,
   localPopularProviderIds,
 } from "@fungi.computer/truffle/login";
-import type { LocalAuthModels } from "@fungi.computer/truffle/auth";
+import {
+  subscriptionNeedsSignIn,
+  type LocalAuthModels,
+} from "@fungi.computer/truffle/auth";
 import type { OneShotRunOptions } from "./one-shot-run.js";
 
 /**
@@ -42,12 +45,23 @@ export async function chooseLoginProvider(
       const checked = await models.checkAuth(provider.id, {
         signal: controller.signal,
       });
-      if (checked !== undefined)
-        access.push({
+      if (checked !== undefined) {
+        const credential: ProviderAccess = {
           providerId: provider.id,
           providerName: provider.name,
           type: checked.type,
-        });
+        };
+        if (
+          checked.type === "oauth" &&
+          (await subscriptionNeedsSignIn(
+            models,
+            provider.id,
+            controller.signal,
+          ))
+        )
+          access.push({ ...credential, reauthenticate: true });
+        else access.push(credential);
+      }
     }
     controller.signal.throwIfAborted();
     const selected = await cli.search({

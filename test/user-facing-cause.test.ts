@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { sessionStateLabel } from "../src/panes/conversation/session-state-label.js";
-import { userFacingCause } from "../src/panes/conversation/user-facing-cause.js";
+import {
+  userFacingCause,
+  turnFailureHint,
+} from "../src/panes/conversation/user-facing-cause.js";
 
 test("diagnostic codes never reach the user", () => {
   const sentence =
@@ -93,4 +96,35 @@ test("a bare area:reason code is a plain sentence, never the code", () => {
   expect(userFacingCause("boundary:unheard-of")).toBe(
     "The request did not complete: boundary unheard of.",
   );
+});
+
+for (const provider of ["Anthropic", "OpenAI"]) {
+  test(`${provider} refresh refusal offers login without another failing retry`, () => {
+    const sentence = `Your ${provider} sign-in has expired. Run /login to sign in again.`;
+    const diagnostic = `model:rejected: ${sentence}`;
+    expect(userFacingCause(diagnostic)).toBe(sentence);
+    expect(turnFailureHint(diagnostic, undefined)).toBe(
+      "/login · sign in again",
+    );
+    expect(
+      turnFailureHint(
+        `model:rejected: ${provider} sign-in refresh timed out. Try again.`,
+        undefined,
+      ),
+    ).toContain("/retry");
+    expect(
+      turnFailureHint(
+        `model:rejected: Couldn't reach ${provider} to refresh your sign-in. Check your connection and try again.`,
+        undefined,
+      ),
+    ).not.toContain("/login");
+  });
+}
+
+test("a bare OAuth HTTP refusal does not require replacing a saved login", () => {
+  for (const status of [401, 403]) {
+    const cause = `Couldn't refresh your OpenAI sign-in: the token endpoint returned HTTP ${String(status)}. Try again.`;
+    expect(turnFailureHint(cause, "admission")).toContain("/retry");
+    expect(turnFailureHint(cause, "admission")).not.toContain("/login");
+  }
 });

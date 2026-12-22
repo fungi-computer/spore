@@ -12,6 +12,7 @@ import {
 import type { LandingSummary } from "./landing.js";
 import {
   LocalApiKeyRefusal,
+  subscriptionNeedsSignIn,
   verifyLocalProviderApiKey,
 } from "@fungi.computer/truffle/auth";
 
@@ -43,6 +44,7 @@ export async function readLandingSummary(
   ]);
   let modelAccount: string | undefined;
   let issue: string | undefined;
+  let recovery: string | undefined;
   if (model !== null) {
     const auth = await models.checkAuth(model.providerId);
     if (auth?.type === "api_key") {
@@ -68,7 +70,20 @@ export async function readLandingSummary(
             modelAccount = "Sign-in not verified";
         }
       } else modelAccount = `${name} API key configured`;
-    } else modelAccount = `Signed in with ${model.providerId}`;
+    } else if (
+      await subscriptionNeedsSignIn(models, model.providerId, signal)
+    ) {
+      const provider = models
+        .getProviders()
+        .find((one) => one.id === model.providerId);
+      const name = provider?.name ?? model.providerId;
+      modelAccount = `${name} · Sign in again`;
+      recovery = `${name} sign-in expired. Run /login to sign in again.`;
+    } else
+      modelAccount =
+        auth === undefined
+          ? "Sign in required"
+          : `Signed in with ${model.providerId}`;
   }
   return {
     account:
@@ -83,5 +98,6 @@ export async function readLandingSummary(
             model.reasoning,
           ),
     issue,
+    recovery,
   };
 }

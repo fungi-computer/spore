@@ -1,5 +1,20 @@
 # @fungi.computer/spore
 
+## 0.31.19
+
+### Patch Changes
+
+- Changes since 0.31.18:
+
+  - fix(spore): restore sign-in recovery actions
+  - fix(spore): preserve subscription refusal causes
+  - fix(spore): explain subscription refusals and renew sign-ins
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/parakeet@0.25.16
+  - @fungi.computer/truffle@0.26.12
+
 ## 0.31.18
 
 ### Patch Changes

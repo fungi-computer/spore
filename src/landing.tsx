@@ -44,6 +44,8 @@ export type LandingRenderer = (
 export type LandingSummary = Readonly<{
   account: string | undefined;
   model: string | undefined;
+  /** One actionable line when the selected model's saved sign-in was refused. */
+  recovery?: string | undefined;
   /** A safe, verified cause shown once as a toast, without shifting the rows. */
   issue?: string | undefined;
 }>;
@@ -187,6 +189,11 @@ export function Landing({
                 "Model",
                 summary.model ?? "None yet",
                 summary.model === undefined,
+              )}
+              {summary.recovery === undefined ? null : (
+                <text fg={colors.info} height={1} wrapMode="none">
+                  {terminalText(summary.recovery)}
+                </text>
               )}
             </>
           )}

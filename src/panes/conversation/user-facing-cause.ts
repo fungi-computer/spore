@@ -41,7 +41,8 @@ export function userFacingCause(cause: string | null | undefined): string {
 export function failureNeedsLogin(cause: string): boolean {
   return (
     cause.includes("No signed-in model provider") ||
-    /\b(?:401|403)\b/u.test(cause)
+    cause.includes("sign-in has expired. Run /login to sign in again.") ||
+    (/\bHTTP 401\b/iu.test(cause) && !cause.includes("Couldn't refresh your "))
   );
 }
 

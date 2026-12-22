@@ -1,3 +1,8 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createPrivateCredentialStore } from "@fungi.computer/truffle";
+import { chooseLoginProvider } from "../src/login-provider-picker.js";
 import { expect, test } from "bun:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -222,4 +227,42 @@ test("fungi login keeps a blank key in the prompt and Escape goes back without s
     (cause: unknown) => cause instanceof Error && cause.name === "AbortError",
   );
   expect(shown).not.toContain("login complete");
+});
+
+test("the CLI picker keeps a refused saved subscription visible as Sign in again", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fungi-picker-refused-"));
+  try {
+    const path = join(root, ".config/fungi/credentials.json");
+    const store = createPrivateCredentialStore(path);
+    await store.modify("openai", () =>
+      Promise.resolve({
+        type: "oauth",
+        access: "fixture-access",
+        refresh: "fixture-refresh",
+        expires: 0,
+        fungiSubscriptionRefused: true,
+      }),
+    );
+    const owned = await openPrivateModels(path);
+    const signals = new EventEmitter();
+    const selected = await chooseLoginProvider(
+      {
+        search: ({ choices }) => {
+          expect(choices.find((one) => one.value === "openai")).toMatchObject({
+            value: "openai",
+            group: "Sign in again",
+            description: "Subscription",
+          });
+          return Promise.resolve("openai");
+        },
+      },
+      owned,
+      signals,
+    );
+    expect(selected).toBe("openai");
+    expect(signals.listenerCount("SIGINT")).toBe(0);
+    expect(signals.listenerCount("SIGTERM")).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

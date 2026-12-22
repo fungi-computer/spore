@@ -1,3 +1,10 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  createPrivateCredentialStore,
+  openPrivateModels,
+} from "@fungi.computer/truffle";
 import { localServiceReady } from "./fixtures/local-service-status.js";
 import { expect, test, spyOn } from "bun:test";
 import type { PrivateLocalServiceStatus } from "@fungi.computer/truffle";
@@ -71,7 +78,7 @@ test("doctor gives a retry command when the network request fails", async () => 
 });
 
 for (const providerId of ["openai", "anthropic"]) {
-  test(`doctor recognizes ${providerId} subscription sign-in without requiring Fungi setup`, async () => {
+  test(`doctor reports ${providerId} as saved without claiming provider readiness`, async () => {
     let output = "";
     const passed = await runDoctor({
       localServiceStart: () => Promise.resolve(localServiceReady),
@@ -91,9 +98,14 @@ for (const providerId of ["openai", "anthropic"]) {
       },
     });
     expect(passed).toBe(true);
-    expect(output).toContain("subscription ready");
+    expect(output).toContain(
+      "Saved subscription sign-in; not checked with provider",
+    );
+    expect(output).not.toContain("subscription ready");
     expect(output).not.toContain("run fungi login");
-    expect(output).toContain("Next: run fungi.");
+    expect(output).toContain(
+      "Next: run fungi; your saved subscription will be checked when a turn starts.",
+    );
   });
 }
 
@@ -203,4 +215,47 @@ test("doctor always requests the non-replacing service probe", async () => {
   expect(output).toContain(
     "PASS Local diagnostics: ACTIVE · build older-runnin",
   );
+});
+
+test("doctor names a known-refused subscription without refreshing it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fungi-doctor-refused-"));
+  try {
+    const path = join(root, ".config/fungi/credentials.json");
+    const store = createPrivateCredentialStore(path);
+    await store.modify("openai", () =>
+      Promise.resolve({
+        type: "oauth",
+        access: "fixture-access",
+        refresh: "fixture-refresh",
+        expires: 0,
+        fungiSubscriptionRefused: true,
+      }),
+    );
+    const models = await openPrivateModels(path);
+    const refresh = spyOn(models, "getAuth");
+    let output = "";
+    try {
+      const passed = await runDoctor({
+        models,
+        localServiceStart: () => Promise.resolve(localServiceReady),
+        fungiAccount: () => Promise.resolve(undefined),
+        connect: () => Promise.resolve(true),
+        version: "fixture",
+        inPane: true,
+        write: (text) => {
+          output += text;
+        },
+      });
+      expect(passed).toBe(false);
+      expect(output).toContain("FAIL ChatGPT: Sign in again. Run /login.");
+      expect(output).not.toContain("subscription ready");
+      expect(output).not.toContain("Ready. Send a message");
+      expect(output).not.toContain("fixture-refresh");
+      expect(refresh).not.toHaveBeenCalled();
+    } finally {
+      refresh.mockRestore();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
