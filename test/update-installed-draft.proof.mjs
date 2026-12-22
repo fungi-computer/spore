@@ -1,3 +1,4 @@
+import { proofWorkDir } from "../../../tooling/proof-workdir/proof-workdir.mjs";
 import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import assert from "node:assert/strict";
 import console from "node:console";
@@ -9,7 +10,6 @@ import {
   copyFile,
   cp,
   mkdir,
-  mkdtemp,
   readFile,
   realpath,
   symlink,
@@ -30,7 +30,11 @@ import { createIsolatedCliEnvironment } from "./cli-test-isolation.ts";
 
 const require = createRequire(import.meta.url);
 const repository = resolve(import.meta.dir, "../../..");
-const work = await mkdtemp(join(repository, ".botanical/update-installed-"));
+await using proofWork = await proofWorkDir(
+  join(repository, ".botanical"),
+  "update-installed-",
+);
+const work = proofWork.work;
 const isolated = await createIsolatedCliEnvironment();
 const home = isolated.home;
 const project = join(work, "project");
@@ -702,3 +706,5 @@ try {
     await isolated.cleanup();
   }
 }
+
+proofWork.pass();

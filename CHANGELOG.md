@@ -1,5 +1,29 @@
 # @fungi.computer/spore
 
+## 0.31.21
+
+### Patch Changes
+
+- Changes since 0.31.20:
+
+  - fix(tooling): clean up owned proof work directories
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.0
+  - @fungi.computer/nacre@0.19.0
+  - @fungi.computer/stipe@0.1.5
+  - @fungi.computer/parakeet@0.25.18
+  - @fungi.computer/session-wire@0.0.79
+  - @fungi.computer/shiitake@0.27.10
+  - @fungi.computer/truffle@0.26.14
+  - @fungi.computer/computer-contract@0.6.65
+  - @fungi.computer/shiitake-extensions@0.17.86
+  - @fungi.computer/lantern@0.4.14
+  - @fungi.computer/maosaico@0.3.3
+  - @fungi.computer/corral@0.2.83
+
 ## 0.31.20
 
 ### Patch Changes
