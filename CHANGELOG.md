@@ -1,5 +1,12 @@
 # @fungi.computer/spore
 
+## 0.31.18
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/truffle@0.26.11
+
 ## 0.31.17
 
 ### Patch Changes
