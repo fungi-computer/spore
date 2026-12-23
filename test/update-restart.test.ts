@@ -52,7 +52,8 @@ test("an installed update resumes the exact idle Session through the new launche
 test("an installed update waits for every selected running or queued Session, then restarts once idle", async () => {
   const f = await fixture();
   const other = { invocationRoot: f.root, sessionId: "session-other" };
-  for (const state of ["running", "queued"]) {
+  // The last one is a state that only the newer installed build knows.
+  for (const state of ["running", "queued", "parked"]) {
     await writeFile(
       f.state,
       JSON.stringify({ "session-original": "idle", "session-other": state }),

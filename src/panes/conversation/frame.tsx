@@ -169,6 +169,7 @@ export type TuiFrameProps = Readonly<{
 const statusColors = {
   idle: "success",
   waiting_for_you: "success",
+  unknown: "muted",
   responding: "success",
   sending: "success",
   streaming: "success",
@@ -243,6 +244,7 @@ const busyStatuses = new Set([
   "sending",
   "streaming",
   "thinking",
+  "unknown",
 ]);
 
 /** A footer notice: the dot owns a fixed column, so wrapped text never runs under it. */

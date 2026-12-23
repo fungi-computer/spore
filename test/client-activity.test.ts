@@ -158,6 +158,16 @@ test("Herdr activity only blocks for human-needed attention, not a person's paus
       latestPrompt: undefined,
     });
     assert.equal(states.at(-1), "working");
+    queryClient.setQueryData(sessionQueryOptions(fake.session).queryKey, {
+      observation: "live",
+      snapshot: {
+        ...snapshot,
+        activity: { ...runningActivity(), queue: { state: "unknown" } },
+      },
+      lastReplyAt: 0,
+      latestPrompt: undefined,
+    });
+    assert.equal(states.at(-1), "unknown");
   } finally {
     detach();
     queryClient.clear();

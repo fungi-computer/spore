@@ -19,7 +19,11 @@ export function nextTerminalEscape(
   if (input.interaction !== null) return { kind: "interaction" };
   if (input.cancellationPending || input.status === "cancelling")
     return { kind: "none" };
-  if (["sending", "thinking", "streaming", "retrying"].includes(input.status))
+  if (
+    ["sending", "thinking", "streaming", "retrying", "unknown"].includes(
+      input.status,
+    )
+  )
     return { kind: "active" };
   if (input.notice) return { kind: "notice" };
   return { kind: "none" };

@@ -134,7 +134,10 @@ export function useTerminalCancellation(
       };
       attempt.current = next;
       setPending(true);
-      const activeTurn =
+      // An attempt that names no turn must not take the next one for its own:
+      // that turn's Stop would then be dropped. An unknown state never names it.
+      let keepAttempt =
+        view.status !== "unknown" &&
         view.status !== "idle" &&
         view.status !== "error" &&
         view.status !== "disconnected";
@@ -143,6 +146,7 @@ export function useTerminalCancellation(
         view.cancelRequestTimeoutMs,
       )
         .catch((cause: unknown) => {
+          if (view.commandId === undefined) keepAttempt = false;
           if (attempt.current === next) {
             next.request = Promise.resolve();
             setPending(false);
@@ -150,7 +154,7 @@ export function useTerminalCancellation(
           throw cause;
         })
         .finally(() => {
-          if (!activeTurn && attempt.current === next) {
+          if (!keepAttempt && attempt.current === next) {
             attempt.current = undefined;
             setPending(false);
           }

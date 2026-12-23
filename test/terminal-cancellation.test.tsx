@@ -714,3 +714,73 @@ test("idle Ctrl-C clears a draft before exiting, and idle Esc stays quiet", asyn
     setup.renderer.destroy();
   }
 });
+
+for (const [name, press] of [
+  ["Esc", (controls) => controls.keyboard(false)],
+  ["Ctrl+C", (controls) => controls.keyboard(true)],
+  ["/cancel", (controls) => controls.cancel()],
+] satisfies [
+  string,
+  (controls: ReturnType<typeof useTerminalCancellation>) => Promise<void>,
+][])
+  for (const refused of [true, false])
+    test(`${name} in an unknown state, ${refused ? "refused" : "accepted"}, leaves the next turn its own Stop`, async () => {
+      let controls: ReturnType<typeof useTerminalCancellation> | undefined;
+      let startTurn: (() => void) | undefined;
+      const cancels: string[] = [];
+      const refusal = new Error("No running turn");
+      const failures: unknown[] = [];
+      function Probe() {
+        const [running, setRunning] = useState(false);
+        startTurn = () => {
+          setRunning(true);
+        };
+        controls = useTerminalCancellation({
+          commandId: running ? "real" : undefined,
+          status: running ? "thinking" : "unknown",
+          dismissInteraction: () => false,
+          interaction: null,
+          queued: false,
+          waitingLabel: undefined,
+          cancel: () => {
+            cancels.push(running ? "real" : "unknown");
+            return refused && !running
+              ? Promise.reject(refusal)
+              : Promise.resolve();
+          },
+          cancelWaiting: () => Promise.resolve(),
+          onCancelFailure: (cause) => {
+            failures.push(cause);
+          },
+          exit: undefined,
+        });
+        return <box />;
+      }
+      const setup = await testRender(<Probe />, { width: 40, height: 5 });
+      const current = () => {
+        assert.ok(controls);
+        return controls;
+      };
+      try {
+        await act(async () => {
+          await press(current()).catch((cause: unknown) => {
+            failures.push(cause);
+          });
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(cancels).toEqual(["unknown"]);
+        // Either way the person hears once why nothing was stopped.
+        expect(failures).toEqual(refused ? [refusal] : []);
+        act(() => {
+          startTurn?.();
+        });
+        await act(async () => {
+          await current().cancel();
+        });
+        expect(cancels).toEqual(["unknown", "real"]);
+      } finally {
+        act(() => {
+          setup.renderer.destroy();
+        });
+      }
+    });

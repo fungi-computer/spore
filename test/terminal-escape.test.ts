@@ -26,6 +26,10 @@ test("Esc stops only running work regardless of queued prompts", () => {
       }),
     ).toEqual({ kind: "none" });
   }
+  // A state this version does not know may be a running turn.
+  expect(nextTerminalEscape({ ...idle, status: "unknown" })).toEqual({
+    kind: "active",
+  });
   expect(
     nextTerminalEscape({ ...idle, queued: true, status: "queued" }),
   ).toEqual({ kind: "none" });

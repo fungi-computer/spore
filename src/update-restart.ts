@@ -23,7 +23,8 @@ const statusSchema = z.object({
   schemaVersion: z.literal(2),
   sessionId: z.string().min(1),
   activity: z.object({
-    queue: z.object({ state: z.enum(["idle", "queued", "running"]) }),
+    // The installed build may be newer: any state but idle means wait.
+    queue: z.object({ state: z.string() }),
   }),
 });
 

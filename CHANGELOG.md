@@ -1,5 +1,36 @@
 # @fungi.computer/spore
 
+## 0.31.25
+
+### Patch Changes
+
+- Changes since 0.31.24:
+
+  - fix(tui): let Stop work in a state of the chat it does not know
+  - fix(session-wire): do not read an unknown state of a chat's work as idle
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.4
+  - @fungi.computer/approvals@0.6.12
+  - @fungi.computer/maosaico@0.3.4
+  - @fungi.computer/parakeet@0.26.1
+  - @fungi.computer/session-wire@0.0.83
+  - @fungi.computer/shiitake-extensions@0.17.90
+  - @fungi.computer/shiitake@0.28.1
+  - @fungi.computer/truffle@0.27.1
+  - @fungi.computer/veil@0.14.17
+  - @fungi.computer/nacre@0.19.4
+  - @fungi.computer/computer-contract@0.6.69
+  - @fungi.computer/corral@0.2.87
+
 ## 0.31.24
 
 ### Patch Changes

@@ -119,7 +119,11 @@ for (const finalKind of ["restart"])
       await delay(1);
       assert.deepEqual(events, ["running"]);
       assert.equal(statusChecks, 1);
+      // A state this client does not know is not idle: the terminal stays.
       idle = true;
+      activity("unknown");
+      await delay(20);
+      assert.deepEqual(events, ["running"]);
       activity("idle");
       await app;
       assert.ok(events.includes("new client resumed"));
