@@ -52,9 +52,10 @@ test("a refused saved key is one toast; dismissing it keeps the landing rows and
     expect(before).toContain("/login");
     expect(before).not.toContain("fungi login");
     expect(before.match(/rejected this API key/g)).toHaveLength(1);
-    const accountRow = before
+    const signInRow = before
       .split("\n")
-      .findIndex((line) => line.includes("Account"));
+      .findIndex((line) => line.includes("Not signed in"));
+    expect(signInRow).toBeGreaterThanOrEqual(0);
     await pressDecodedKey(setup, () => {
       setup.mockInput.pressEscape();
     });
@@ -63,8 +64,8 @@ test("a refused saved key is one toast; dismissing it keeps the landing rows and
       (frame) => !frame.includes("rejected this API key"),
     );
     expect(
-      after.split("\n").findIndex((line) => line.includes("Account")),
-    ).toBe(accountRow);
+      after.split("\n").findIndex((line) => line.includes("Not signed in")),
+    ).toBe(signInRow);
     expect(after).toContain("+ New session");
     expect(picked).toEqual([]);
   } finally {

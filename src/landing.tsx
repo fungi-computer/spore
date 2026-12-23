@@ -184,7 +184,13 @@ export function Landing({
             </>
           ) : (
             <>
-              {detail("Account", summary.account ?? "Not signed in", !signedIn)}
+              {signedIn ? (
+                detail("Account", summary.account ?? "Not signed in")
+              ) : (
+                <text fg={colors.info} wrapMode="word">
+                  Not signed in · /login
+                </text>
+              )}
               {detail(
                 "Model",
                 summary.model ?? "None yet",
@@ -211,11 +217,6 @@ export function Landing({
               {terminalText(notice)}
             </text>
           )}
-          {summary !== "loading" && !signedIn ? (
-            <text fg={colors.info} marginTop={1}>
-              Sign in to start: type /login in a conversation.
-            </text>
-          ) : null}
         </box>
         <box flexDirection="column" flexGrow={1} minHeight={0} marginTop={1}>
           {agents.length > 1 ? (

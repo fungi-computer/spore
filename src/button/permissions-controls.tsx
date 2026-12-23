@@ -166,8 +166,8 @@ function PermissionsPicker({
         </text>
       ) : null}
       <Picker
-        descriptionWrap={false}
-        descriptionOverflow="ellipsis"
+        descriptionWrap
+        descriptionLayout="below"
         choices={[
           ...modes.map((choice) => ({
             name: choice.name,

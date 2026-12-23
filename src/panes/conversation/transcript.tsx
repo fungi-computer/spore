@@ -54,7 +54,6 @@ import { TerminalMarkdown } from "../../button/index.js";
 import {
   deletedFolderNotice,
   toolFolderNotice,
-  failureNeedsFolder,
   userFacingCause,
   turnFailureHint,
 } from "./user-facing-cause.js";
@@ -1195,17 +1194,14 @@ function TerminalTranscriptView({
     sessionStatus.commandId ??
     cause;
   const failureToastKey = `turn-failure:${sessionAddress}:${failureKey ?? "none"}`;
-  useEffect(() => {
-    if (cause === undefined || failureNeedsFolder(cause)) return;
-    toast.show({
-      key: failureToastKey,
-      variant: "error",
-      message: "Reply failed",
-    });
-    return () => {
+  // The cause lives in the thread. Explicitly opened provider details use a
+  // toast, which retires when this turn changes or leaves.
+  useEffect(
+    () => () => {
       toast.dismissKey(failureToastKey);
-    };
-  }, [cause, failureToastKey, failedReply?.repeatCount, toast]);
+    },
+    [failureToastKey, toast],
+  );
   const lastDetailsRequest = useRef(detailsRequest);
   useEffect(() => {
     if (lastDetailsRequest.current === detailsRequest) return;

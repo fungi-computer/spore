@@ -20,15 +20,23 @@ import { act } from "react";
 import { createWhistle } from "@fungi.computer/whistle";
 import rawGoalClient from "@fungi.computer/shiitake-extensions/goal/client";
 import { withTerminalGoalHint } from "../src/panes/conversation/goal-client.js";
-import { openPrivateModels } from "../../../runtimes/local/dist/local-models.js";
-import { openPrivateLocalRuntimeHost } from "../../../runtimes/local/dist/private-local-runtime-host.js";
-import {
-  runPrivateLocalService,
-  stopPrivateLocalService,
-} from "../../../runtimes/local/dist/private-local-service-listener.js";
-import { createPrivateLocalServiceManager } from "../../../runtimes/local/dist/private-local-service.js";
-import { serviceDirectory } from "../../../runtimes/local/dist/private-local-service-discovery.js";
 import { captureFrame } from "./frame-capture.ts";
+import { installLocalRuntime } from "./independent-local-runtime.fixture.mjs";
+
+const local = await installLocalRuntime();
+const { openPrivateModels } = await local.load("local-models.js");
+const { openPrivateLocalRuntimeHost } = await local.load(
+  "private-local-runtime-host.js",
+);
+const { runPrivateLocalService, stopPrivateLocalService } = await local.load(
+  "private-local-service-listener.js",
+);
+const { createPrivateLocalServiceManager } = await local.load(
+  "private-local-service.js",
+);
+const { serviceDirectory } = await local.load(
+  "private-local-service-discovery.js",
+);
 
 /** Optional text captures, named to pair with the goal audit's before shots. */
 const out = process.env.GOAL_STATES_CAPTURE_DIR;
@@ -504,6 +512,7 @@ try {
   last.release();
   resumed.release();
   await rm(root, { recursive: true, force: true });
+  await local.close();
   if (previousHome === undefined) delete process.env.HOME;
   else process.env.HOME = previousHome;
 }

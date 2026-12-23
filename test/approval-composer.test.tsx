@@ -907,7 +907,8 @@ for (const width of [80, 60]) {
       width,
     );
     try {
-      expect(view.frame()).toContain("1. Approve once (recommended)");
+      expect(view.frame()).toContain("1. Approve once");
+      expect(view.frame()).not.toContain("(recommended)");
       expect(view.frame()).not.toContain("›");
       for (const line of view.frame().split("\n"))
         expect(line.length).toBeLessThanOrEqual(width);
@@ -916,3 +917,43 @@ for (const width of [80, 60]) {
     }
   });
 }
+
+test("Esc after typing a denial leaves Enter inert until an explicit choice", async () => {
+  const view = await card();
+  try {
+    await view.press("3");
+    await act(async () => {
+      await view.setup.mockInput.typeText("Use the sandbox instead");
+    });
+    await view.press("Esc");
+    await view.press("Enter");
+    expect(view.producer.answers).toEqual([]);
+    expect(view.frame()).toContain("Approve once");
+    await view.press("2");
+    await view.press("Enter");
+    expect(view.producer.answers).toEqual([
+      { recordId: "approval-1", decision: "deny", expectedRevision: 7 },
+    ]);
+  } finally {
+    view.close();
+  }
+});
+
+test("Esc from approval Details also withdraws the selected choice", async () => {
+  const view = await card();
+  try {
+    await view.press("1");
+    await view.press("d");
+    await waitForFrame(view.setup, (frame) => frame.includes("Record"));
+    await view.press("Esc");
+    await view.press("Enter");
+    expect(view.producer.answers).toEqual([]);
+    await view.press("2");
+    await view.press("Enter");
+    expect(view.producer.answers).toEqual([
+      { recordId: "approval-1", decision: "deny", expectedRevision: 7 },
+    ]);
+  } finally {
+    view.close();
+  }
+});

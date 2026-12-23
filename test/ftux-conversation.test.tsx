@@ -14,7 +14,7 @@ import { destroyTestRenderer } from "./native-renderer-cleanup.js";
 
 for (const theme of ["mocha", "latte"] as const) {
   for (const width of [80, 120]) {
-    test(`a failed turn keeps one inline cause after its attention toast is dismissed (${theme}, ${String(width)})`, async () => {
+    test(`a failed turn keeps one thread cause with recovery available and no duplicate toast (${theme}, ${String(width)})`, async () => {
       const cause = "OpenAI rejected the API key (HTTP 401).";
       const fixture = createTuiFixture({
         messages: [
@@ -82,28 +82,14 @@ for (const theme of ["mocha", "latte"] as const) {
           `failure-before-${theme}-${String(width)}`,
         );
         expect(frame.split(cause)).toHaveLength(2);
-        expect(frame).toContain("Reply failed");
+        expect(frame).not.toContain("Reply failed");
         expect(frame).toContain(
           "Keep my whole message visible while the reply fails.",
         );
         expect(frame).not.toContain("Stopped:");
         expect(frame).not.toContain("/continue");
-        await pressDecodedKey(setup, () => {
-          setup.mockInput.pressEscape();
-        });
-        const dismissed = await waitForFrame(
-          setup,
-          (value) =>
-            !value.includes("Reply failed") && value.includes("Ask anything"),
-        );
-        await captureFrame(
-          setup,
-          process.env.TUI_FTUX_CAPTURE_DIR,
-          `failure-dismissed-${theme}-${String(width)}`,
-        );
-        expect(dismissed).toContain(cause);
-        expect(dismissed).toContain("/login · sign in again");
-        expect(dismissed).toContain("Ask anything");
+        expect(frame).toContain("/login · sign in again");
+        expect(frame).toContain("Ask anything");
         const recovery = commands
           .snapshot()
           .slash.filter(

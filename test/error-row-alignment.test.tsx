@@ -8,7 +8,7 @@ import type { SessionSnapshot } from "@fungi.computer/session-wire";
 import { TuiFrame } from "../src/frame.js";
 import { createDesignTuiFixture } from "./design-fixture.js";
 import { captureFrame } from "./frame-capture.js";
-import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
+import { waitForFrame } from "./native-readiness.js";
 
 const zeroUsage = {
   input: 0,
@@ -94,7 +94,7 @@ const failedRunSnapshot: SessionSnapshot = {
 };
 
 for (const width of [80, 160]) {
-  test(`a model error without a reason keeps its reference in the thread after attention is dismissed (${String(width)})`, async () => {
+  test(`a model error without a reason keeps its reference in the thread without duplicate attention (${String(width)})`, async () => {
     const fixture = createDesignTuiFixture({ snapshot: failedRunSnapshot });
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -122,15 +122,7 @@ for (const width of [80, 160]) {
         process.env.TUI_ERROR_ROW_CAPTURE_DIR,
         `error-row-${String(width)}`,
       );
-      await pressDecodedKey(setup, () => {
-        setup.mockInput.pressEscape();
-      });
-      const dismissed = await waitForFrame(
-        setup,
-        (value) => !value.includes("Reply failed"),
-      );
-      expect(dismissed).toContain("Ran script");
-      expect(dismissed).toContain("Internal model error, ref failed.");
+      expect(frame).not.toContain("Reply failed");
     } finally {
       await destroyTestRenderer(setup);
       client.clear();

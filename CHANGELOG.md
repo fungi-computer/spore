@@ -1,5 +1,33 @@
 # @fungi.computer/spore
 
+## 0.31.23
+
+### Patch Changes
+
+- Changes since 0.31.22:
+
+  - fix(approvals): preserve reviewed text and require explicit choices
+  - fix(conversations): keep approvals neutral and align choices
+  - fix(conversations): tighten approvals and empty states
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.2
+  - @fungi.computer/approvals@0.6.11
+  - @fungi.computer/parakeet@0.25.20
+  - @fungi.computer/shiitake-extensions@0.17.88
+  - @fungi.computer/shiitake@0.27.12
+  - @fungi.computer/truffle@0.26.16
+  - @fungi.computer/nacre@0.19.2
+  - @fungi.computer/session-wire@0.0.81
+  - @fungi.computer/computer-contract@0.6.67
+  - @fungi.computer/veil@0.14.15
+  - @fungi.computer/corral@0.2.85
+
 ## 0.31.22
 
 ### Patch Changes

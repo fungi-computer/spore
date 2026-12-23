@@ -39,6 +39,8 @@ export type PickerProps = Readonly<{
   visibleLimit?: number | undefined;
   rowLimit?: number | undefined;
   descriptionWrap?: boolean;
+  /** Draw each explanation below its label. */
+  descriptionLayout?: "auto" | "below";
   /** Fit long single-line descriptions with an ellipsis instead of hiding them. */
   descriptionOverflow?: "hide" | "ellipsis";
   /** Reserve a fixed right-aligned description column for single-line rows. */
@@ -104,6 +106,7 @@ export function Picker({
   visibleLimit,
   rowLimit,
   descriptionWrap = true,
+  descriptionLayout = "auto",
   descriptionOverflow = "hide",
   descriptionWidth,
   searchable = false,
@@ -288,24 +291,31 @@ export function Picker({
     (searchable ? (compact ? 1 : 2) : 0) +
     (compact ? 1 : 2);
   const maxHeight = Math.max(1, terminalHeight - (compact ? 4 : 6) - chrome);
+  const descriptionsVisible =
+    showDescription &&
+    (!compact ||
+      descriptionWidth !== undefined ||
+      descriptionLayout === "below");
+  const descriptionBeside = (
+    labelWidth: number,
+    description: string | undefined,
+  ) =>
+    descriptionLayout !== "below" &&
+    description !== undefined &&
+    (!descriptionWrap ||
+      labelWidth + Bun.stringWidth(description) + 4 <= contentWidth);
   const rowHeight = (row: PickerRow) => {
-    if (!descriptionWrap) return 1;
+    if (!descriptionWrap && descriptionLayout !== "below") return 1;
     if (row.kind !== "choice" && row.kind !== "expand") return 1;
     const label =
       row.kind === "choice"
         ? `${row.index === currentIndex ? "● " : ""}${row.choice.name}`
         : row.label;
     const description =
-      row.kind === "choice" &&
-      showDescription &&
-      (!compact || descriptionWidth !== undefined)
+      row.kind === "choice" && descriptionsVisible
         ? row.choice.description
         : undefined;
-    if (
-      description &&
-      Bun.stringWidth(label) + Bun.stringWidth(description) + 4 <= contentWidth
-    )
-      return 1;
+    if (descriptionBeside(Bun.stringWidth(label), description)) return 1;
     return (
       Math.max(
         1,
@@ -434,9 +444,7 @@ export function Picker({
                   Math.max(0, Math.min(descriptionColumn, contentWidth - 2)),
                 );
           const fullDescription =
-            row.kind === "choice" &&
-            showDescription &&
-            (!compact || descriptionWidth !== undefined)
+            row.kind === "choice" && descriptionsVisible
               ? row.choice.description
               : undefined;
           const labelWidth = Bun.stringWidth(label);
@@ -452,10 +460,7 @@ export function Picker({
                     contentWidth - descriptionColumn - 4
                   ? fullDescription
                   : undefined;
-          const beside =
-            description !== undefined &&
-            (!descriptionWrap ||
-              labelWidth + Bun.stringWidth(description) + 4 <= contentWidth);
+          const beside = descriptionBeside(labelWidth, description);
           return (
             <box
               key={key}
