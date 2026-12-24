@@ -115,9 +115,11 @@ function accessNotice(computer: string, folder: string): string {
 Agents and Apps allowed to run commands on ${computer} will be able to run them
 on this machine, as you, starting in this folder, with your account's access to
 this machine. Their output is not filtered. Files sync both ways between the
-folder and the Computer. The Computer wins: if a file is changed or deleted in
-both places while this machine is offline, the Computer's version is kept and
-your folder's edit is overwritten. Don't edit this folder while it is offline.
+folder and the Computer, within seconds while this command runs.
+The Computer wins: once this command has stopped or this machine is offline, a
+file you change here can be replaced by the Computer's version when it
+reconnects, and your change is lost. Don't edit this folder until it is online
+again.
 Fungi reads no credential stores and passes no environment variables to
 those commands beyond the executable search path.
 `;
@@ -207,7 +209,7 @@ export async function runComputerCommand(
     stdout.write(
       outcome === "detached"
         ? `This machine was detached from ${attached.computerName}; Local forgot the attachment.\n`
-        : `Stopped. ${attached.computerName} keeps its files; re-run attach to reconnect.\n`,
+        : `Stopped. ${attached.computerName} keeps its files; re-run attach to reconnect. Don't edit the folder before that: the Computer's version would replace your changes.\n`,
     );
   } finally {
     signals.off("SIGINT", stop);

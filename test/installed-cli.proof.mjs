@@ -80,8 +80,8 @@ let hookCode;
 let hookModelCalls = 0;
 let escalationCode;
 let escalationModelCalls = 0;
-const escalationStarted = Promise.withResolvers();
 let homeModelCalls = 0;
+let report;
 await mkdir(serviceDirectory, { recursive: true });
 let serviceRun;
 let serviceSettled = false;
@@ -176,15 +176,15 @@ try {
       JSON.stringify(context).includes("Prove the approved Git hook PATH")
     ) {
       escalationModelCalls += 1;
-      escalationStarted.resolve();
-      return escalationModelCalls === 1
+      // One call for the run nobody can answer, two for the attended turn.
+      return escalationModelCalls < 3
         ? {
             held: false,
             reason: "toolUse",
             content: [
               {
                 type: "toolCall",
-                id: "escalated-hook-path-call",
+                id: `escalated-hook-path-call-${escalationModelCalls}`,
                 name: "execute",
                 arguments: { code: escalationCode },
               },
@@ -432,8 +432,9 @@ try {
   assert.equal(git(["status", "--short"], repository), "");
   assert.equal(hookModelCalls, 2);
 
-  // The default flow: Workspace, an escalation request, a person's approval
-  // through the Session's own approval command, then the unsandboxed run.
+  // The default flow, Workspace: `fungi run` cannot ask, so it stops its turn
+  // and says why. A person who opens the folder approves the same command
+  // through the Session's own approval command, then it runs unsandboxed.
   await rm(hookMarker);
   escalationCode = `async () => {
     const request = { command: "git push origin HEAD:refs/heads/escalated" };
@@ -444,7 +445,7 @@ try {
       escape: { justification: "Push the fixture branch and run its hook" },
     });
   }`;
-  const escalated = invoke(
+  const unattended = await invoke(
     [
       "run",
       "--workspace",
@@ -454,9 +455,13 @@ try {
     ],
     { PATH: `${toolchain}:/usr/bin:/bin` },
   );
-  await Promise.race([escalationStarted.promise, escalated]);
-  // The approving client is the same person's client: same toolchain, so it
-  // may join the live Session whose PATH the run captured.
+  assert.equal(unattended.exit, 1, unattended.stdout);
+  assert.match(
+    unattended.stderr,
+    /needs your approval: git push origin HEAD:refs\/heads\/escalated/u,
+  );
+  assert.match(unattended.stderr, /fungi run --yolo/u);
+  assert.equal(escalationModelCalls, 1);
   const approvers = createPrivateLocalServiceManager({
     directory: serviceDirectory,
     executionPath: capturePrivateLocalExecPath(
@@ -464,29 +469,42 @@ try {
       process.cwd(),
     ),
   });
-  const approver = await approvers.connect({ invocationRoot: repository });
+  const approver = await approvers.connect({
+    invocationRoot: repository,
+    mode: "workspace",
+  });
   const approverWatch = await approver.session.watch();
   try {
     const forms = bindSessionExtension(
       approver.session,
       mcpFormApprovalContract,
     );
-    const form = await Promise.race([
-      (async () => {
-        for await (const frame of approverWatch.changes) {
-          if (frame.kind !== "update") continue;
-          const view = forms.view(frame);
-          if (view.status === "running" && view.value?.pending[0] !== undefined)
-            return view.value.pending[0];
-        }
-        throw new Error("Session closed before an approval was requested");
-      })(),
-      escalated.then((early) => {
-        throw new Error(
-          `Run ended without an approval: exit ${String(early.exit)} ${early.stdout} ${early.stderr}`,
-        );
-      }),
-    ]);
+    // The run stopped its turn: nothing waits for an answer behind its exit.
+    let settled = await approver.session.read();
+    for (
+      let attempt = 0;
+      attempt < 100 && settled.activity.queue.state !== "idle";
+      attempt += 1
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      settled = await approver.session.read();
+    }
+    assert.equal(settled.activity.queue.state, "idle");
+    const { commandId } = await approver.session.command({
+      type: "prompt",
+      delivery: "followUp",
+      requestId: "approved-hook-path",
+      text: "Prove the approved Git hook PATH",
+    });
+    const form = await (async () => {
+      for await (const frame of approverWatch.changes) {
+        if (frame.kind !== "update") continue;
+        const view = forms.view(frame);
+        if (view.status === "running" && view.value?.pending[0] !== undefined)
+          return view.value.pending[0];
+      }
+      throw new Error("Session closed before an approval was requested");
+    })();
     assert.equal(form.approval.record.module, "computer");
     assert.equal(form.approval.record.operation, "exec");
     assert.equal(form.approval.canAnswer, true);
@@ -504,17 +522,23 @@ try {
             id: form.id,
             decision: "approve",
             expectedRevision: form.approval.record.revision,
+            fingerprint: form.approval.fingerprint,
           })
       ).kind,
       "answered",
+    );
+    const settlement = await approver.session.readSettlement(commandId, {
+      timeoutMs: 30_000,
+    });
+    assert.equal(settlement?.terminal.outcome, "completed");
+    assert.match(
+      JSON.stringify((await approver.session.read()).messages.at(-1)),
+      /ESCALATION_PROOF_OK/u,
     );
   } finally {
     await approverWatch.close();
     await approver.close();
   }
-  const escalatedResult = await escalated;
-  assert.equal(escalatedResult.exit, 0, escalatedResult.stderr);
-  assert.match(escalatedResult.stdout, /ESCALATION_PROOF_OK/u);
   assert.equal(
     await readFile(hookMarker, "utf8"),
     "fixture-pnpm",
@@ -530,21 +554,15 @@ try {
     ]),
     git(["rev-parse", "HEAD"], repository),
   );
-  assert.equal(escalationModelCalls, 2);
-  process.stdout.write(
-    JSON.stringify(
-      {
-        measurements,
-        loadBefore,
-        loadAfter: loadavg(),
-        ownerClosed: true,
-        homeDirectTools: { read: "passed", apply_patch: "passed" },
-        provider: "deterministic fixture; no live model call",
-      },
-      null,
-      2,
-    ) + "\n",
-  );
+  assert.equal(escalationModelCalls, 3);
+  report = {
+    measurements,
+    loadBefore,
+    loadAfter: loadavg(),
+    ownerClosed: true,
+    homeDirectTools: { read: "passed", apply_patch: "passed" },
+    provider: "deterministic fixture; no live model call",
+  };
 } catch (cause) {
   failure = cause;
 }
@@ -585,3 +603,5 @@ if (failure !== undefined || cleanupFailures.length > 0)
     failure === undefined ? cleanupFailures : [failure, ...cleanupFailures],
     "Installed CLI proof or cleanup failed",
   );
+// The in-process service logs to this stdout too, so the result is its last line.
+process.stdout.write(`${JSON.stringify(report)}\n`);

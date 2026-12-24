@@ -41,3 +41,48 @@ test("a wrapped footer row keeps its dot in a fixed column", async () => {
     });
   }
 });
+
+function FooterLine({
+  title,
+  detail,
+}: Readonly<{ title: string; detail: string }>) {
+  const presentation = useTerminalTheme("mocha");
+  return (
+    <TerminalClientRows
+      rows={[{ id: "loop", title, detail, tone: "running" }]}
+      presentation={presentation}
+      compactWidth={78}
+    />
+  );
+}
+
+test.each([
+  ["Loop · active · Water the beds", "Water the beds", "Water the beds"],
+  ["Loop · active · Water the b…", "Water the beds", "Water the b…"],
+  ["Loop stopped", "Water the beds", "Loop stopped · Water the beds"],
+  ["Goal paused · Water", "Water the beds", "Water · Water the beds"],
+])(
+  "a one-line footer row says its task once: %s",
+  async (title, detail, end) => {
+    const setup = await testRender(
+      <FooterLine title={title} detail={detail} />,
+      {
+        width: 80,
+        height: 2,
+      },
+    );
+    try {
+      await act(async () => {
+        await setup.renderOnce();
+      });
+      const line = setup.captureCharFrame().split("\n")[0]?.trimEnd() ?? "";
+      expect(line.endsWith(end)).toBe(true);
+      if (!end.includes(detail) || end === detail)
+        expect(line.split("Water").length).toBe(2);
+    } finally {
+      act(() => {
+        setup.renderer.destroy();
+      });
+    }
+  },
+);

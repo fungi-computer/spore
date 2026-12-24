@@ -1,4 +1,4 @@
-import { assistantTextBlocks } from "@fungi.computer/mule/assistant-text";
+import { lastAnswerText } from "@fungi.computer/mule/assistant-text";
 import { terminalText } from "./button/terminal-text.js";
 import process from "node:process";
 import { StringDecoder } from "node:string_decoder";
@@ -105,11 +105,6 @@ export async function readOneShotPrompt(
   return prompt;
 }
 
-function assistantText(message: SessionMessage["value"]): string {
-  if (message.role !== "assistant") return "";
-  return assistantTextBlocks(message.content).join("");
-}
-
 function frameMessages(frame: SessionFrame): readonly SessionMessage[] {
   if (
     frame.kind === "heartbeat" ||
@@ -166,7 +161,11 @@ function throwOneShotFailures(failures: readonly Error[]): void {
   if (failures.length === 0) return;
   const firstFailure = failures[0];
   if (failures.length === 1 && firstFailure !== undefined) throw firstFailure;
-  throw new AggregateError(failures, "fungi run failed");
+  // The first failure ended the run, so its reason is the one a person needs.
+  throw new AggregateError(
+    failures,
+    firstFailure?.message ?? "fungi run failed",
+  );
 }
 
 function writeOutput(output: Output, text: string): Promise<void> {
@@ -215,9 +214,9 @@ async function closeObservedWatch(
 }
 
 type SettlementState = Readonly<{
-  readonly correlatedSequence: number | undefined;
-  readonly finalAssistant: SessionMessage | undefined;
-  readonly terminal: SessionTerminal | undefined;
+  /** This command's messages and every user message, by sequence. */
+  messages: ReadonlyMap<number, SessionMessage>;
+  terminal: SessionTerminal | undefined;
 }>;
 
 function reduceSettlementState(
@@ -225,33 +224,33 @@ function reduceSettlementState(
   frame: SessionFrame,
   commandId: string,
 ): SettlementState {
-  let correlatedSequence = state.correlatedSequence;
-  let finalAssistant = state.finalAssistant;
-  for (const message of frameMessages(frame)) {
-    if (
-      message.commandId === commandId &&
-      message.value.role === "user" &&
-      (correlatedSequence === undefined ||
-        message.sequence < correlatedSequence)
-    ) {
-      correlatedSequence = message.sequence;
-      finalAssistant = undefined;
-    }
-    if (
-      correlatedSequence !== undefined &&
-      message.value.role === "assistant" &&
-      message.commandId === commandId &&
-      message.sequence > correlatedSequence &&
-      (finalAssistant === undefined ||
-        message.sequence > finalAssistant.sequence)
-    )
-      finalAssistant = message;
-  }
+  const messages = new Map(state.messages);
+  for (const message of frameMessages(frame))
+    if (message.commandId === commandId || message.value.role === "user")
+      messages.set(message.sequence, message);
   let terminal = state.terminal;
   for (const candidate of frameTerminals(frame)) {
     if (candidate.commandId === commandId) terminal = candidate;
   }
-  return { correlatedSequence, finalAssistant, terminal };
+  return { messages, terminal };
+}
+
+/** The answer after this command's own prompt; undefined when none was stored. */
+function settledAnswer(
+  { messages }: SettlementState,
+  commandId: string,
+): string | undefined {
+  const ordered = [...messages.values()].sort(
+    (a, b) => a.sequence - b.sequence,
+  );
+  const prompt = ordered.findIndex(
+    ({ value, commandId: of }) => of === commandId && value.role === "user",
+  );
+  if (prompt === -1) return undefined;
+  const after = ordered.slice(prompt + 1).map(({ value }) => value);
+  return after.some(({ role }) => role === "assistant")
+    ? lastAnswerText(after)
+    : undefined;
 }
 
 function throwIfRequested(cancellation: CancellationState): void {
@@ -262,12 +261,8 @@ async function consumeSessionSettlement(
   changes: AsyncIterator<SessionFrame>,
   commandId: string,
   cancellation: CancellationState,
-): Promise<SessionMessage> {
-  let state: SettlementState = {
-    correlatedSequence: undefined,
-    finalAssistant: undefined,
-    terminal: undefined,
-  };
+): Promise<string> {
+  let state: SettlementState = { messages: new Map(), terminal: undefined };
   for await (const frame of { [Symbol.asyncIterator]: () => changes }) {
     throwIfRequested(cancellation);
     if (
@@ -287,9 +282,10 @@ async function consumeSessionSettlement(
           ? userFacingCause(terminal.diagnostic)
           : `fungi run ${terminal.outcome}`,
       );
-    if (state.finalAssistant === undefined)
+    const answer = settledAnswer(state, commandId);
+    if (answer === undefined)
       throw new Error("fungi run settled without a durable assistant result");
-    return state.finalAssistant;
+    return answer;
   }
   throw new Error(
     cancellation.requested
@@ -403,16 +399,31 @@ export async function runOneShot(
         }),
       );
       throwIfRequested(cancellation);
-      const finalAssistant = yield* Effect.tryPromise({
-        try: () =>
-          consumeSessionSettlement(changes, accepted.commandId, cancellation),
+      const answer = yield* Effect.tryPromise({
+        try: async () => {
+          try {
+            return await consumeSessionSettlement(
+              changes,
+              accepted.commandId,
+              cancellation,
+            );
+          } catch (cause) {
+            // Nobody will answer, so do not leave the turn waiting behind this
+            // exit. The service takes this stop only while the watch is open.
+            if (cause instanceof OneShotApprovalRequired) {
+              startSessionAbort();
+              await cancellation.abortPromise;
+            }
+            throw cause;
+          }
+        },
         catch: (cause) => oneShotFailure(cause, "fungi run failed"),
       });
       yield* Effect.tryPromise({
         try: () =>
           writeOutput(
             stdout,
-            `${stdout.isTTY === true ? terminalText(assistantText(finalAssistant.value)) : assistantText(finalAssistant.value)}\n`,
+            `${stdout.isTTY === true ? terminalText(answer) : answer}\n`,
           ),
         catch: (cause) => oneShotFailure(cause, "fungi run output failed"),
       });
@@ -421,8 +432,6 @@ export async function runOneShot(
   try {
     await runTuiEffect(program, { signal: abortController.signal });
   } catch (cause) {
-    // Nobody will answer, so do not leave the turn waiting behind this exit.
-    if (cause instanceof OneShotApprovalRequired) startSessionAbort();
     failures.unshift(
       cancellation.requested
         ? new Error("fungi run cancelled")

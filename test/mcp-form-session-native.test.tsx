@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { act } from "react";
+import { setTimeout as delay } from "node:timers/promises";
 import { testRender } from "@opentui/react/test-utils";
 import { createRoot } from "@opentui/react";
 import { createQueryClient } from "@fungi.computer/agar/query";
@@ -58,14 +59,38 @@ function form(
         by: null,
         reason: null,
         requestedAt: 100,
-        expiresAt: 1000,
+        expiresAt: Date.now() + 3_600_000,
         updatedAt: 100,
       },
       canAnswer: true,
+      fingerprint,
       inputJson: "{}",
       canSetAutoApprove: false,
     },
   };
+}
+
+const fingerprint = "f".repeat(64);
+const heading = "Research Agent wants to use computer.exec";
+
+/** Press the card's own button the way a person does, once it can be pressed. */
+async function press(
+  setup: Awaited<ReturnType<typeof testRender>>,
+  ...keys: ("card" | "left" | "enter" | "escape" | "tab")[]
+) {
+  for (const key of keys)
+    await pressDecodedKey(setup, () => {
+      if (key === "card") setup.mockInput.pressTab({ shift: true });
+      else if (key === "left") setup.mockInput.pressArrow("left");
+      else if (key === "enter") setup.mockInput.pressEnter();
+      else if (key === "escape") setup.mockInput.pressEscape();
+      else setup.mockInput.pressTab();
+    });
+}
+const settle = () => act(async () => delay(550));
+async function approve(setup: Awaited<ReturnType<typeof testRender>>) {
+  await settle();
+  await press(setup, "card", "left", "enter");
 }
 
 /** Faithful Session projection/command seam, not an attachment-authority fake. */
@@ -174,7 +199,7 @@ test("a watched canonical approval displays ledger facts and answers with its re
     await waitForFrame(
       setup,
       (frame) =>
-        frame.includes("Allow computer · exec?") &&
+        frame.includes(heading) &&
         frame.includes("Approve") &&
         frame.includes("Deny"),
     );
@@ -182,23 +207,7 @@ test("a watched canonical approval displays ledger facts and answers with its re
     expect(frame).toContain("Research Agent");
     expect(frame).not.toContain("4321 bytes");
     expect(frame).not.toContain("SHA-256");
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("d");
-    });
-    const details = await waitForFrame(setup, (value) =>
-      value.includes("SHA-256"),
-    );
-    expect(details).toContain("4,321 bytes");
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("d");
-    });
-    expect(producer.calls).toEqual([]);
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("1");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
-    });
+    await approve(setup);
     expect(producer.calls).toEqual([
       {
         extensionId: "botanical-local-mcp-form",
@@ -207,6 +216,7 @@ test("a watched canonical approval displays ledger facts and answers with its re
           id: "host-minted-1",
           decision: "approve",
           expectedRevision: 7,
+          fingerprint,
         },
       },
     ]);
@@ -225,17 +235,10 @@ for (const action of ["deny", "escape"]) {
       act(() => {
         producer.publish([form("host-minted-2")]);
       });
-      await waitForFrame(setup, (frame) =>
-        frame.includes("Allow computer · exec?"),
-      );
-      if (action === "deny")
-        await pressDecodedKey(setup, () => {
-          setup.mockInput.pressKey("2");
-        });
-      await pressDecodedKey(setup, () => {
-        if (action === "deny") setup.mockInput.pressEnter();
-        else setup.mockInput.pressEscape();
-      });
+      await waitForFrame(setup, (frame) => frame.includes(heading));
+      await press(setup, "card");
+      if (action === "deny") await press(setup, "enter", "enter");
+      else await press(setup, "escape");
       expect(producer.calls).toEqual(
         action === "escape"
           ? []
@@ -247,6 +250,7 @@ for (const action of ["deny", "escape"]) {
                   id: "host-minted-2",
                   decision: "deny",
                   expectedRevision: 7,
+                  fingerprint,
                 },
               },
             ],
@@ -271,15 +275,8 @@ for (const [reason, words] of [
       act(() => {
         producer.publish([form("refused-form")]);
       });
-      await waitForFrame(setup, (frame) =>
-        frame.includes("Allow computer · exec?"),
-      );
-      await pressDecodedKey(setup, () => {
-        setup.mockInput.pressKey("1");
-      });
-      await pressDecodedKey(setup, () => {
-        setup.mockInput.pressEnter();
-      });
+      await waitForFrame(setup, (frame) => frame.includes(heading));
+      await approve(setup);
       const frame = await waitForFrame(setup, (frame) => frame.includes(words));
       expect(frame).not.toContain("approved successfully");
       expect(producer.calls).toHaveLength(1);
@@ -287,6 +284,7 @@ for (const [reason, words] of [
         id: "refused-form",
         decision: "approve",
         expectedRevision: 7,
+        fingerprint,
       });
     } finally {
       await close();
@@ -294,31 +292,23 @@ for (const [reason, words] of [
   });
 }
 
-test("Esc steps back once from the Deny line, then postpones, through the terminal's own keymap", async () => {
+test("Esc steps back once from the reason, then gives the keys to the message, through the terminal's own keymap", async () => {
   const { producer, setup, close } = await mount();
   try {
     act(() => {
       producer.publish([form("two-escapes")]);
     });
-    await waitForFrame(setup, (frame) =>
-      frame.includes("Allow computer · exec?"),
-    );
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("3");
-    });
+    await waitForFrame(setup, (frame) => frame.includes(heading));
+    await press(setup, "card", "enter");
     await waitForFrame(setup, (frame) => frame.includes("Esc back"));
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEscape();
-    });
-    // One Esc is one step: back to the options, still asking.
+    await press(setup, "escape");
+    // One Esc is one step: back to the buttons, still asking.
     const back = await waitForFrame(setup, (frame) =>
-      frame.includes("Esc later"),
+      frame.includes("Esc message"),
     );
     expect(back).toContain("Approve once");
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEscape();
-    });
-    await waitForFrame(setup, (frame) => frame.includes("Ask anything"));
+    await press(setup, "escape");
+    await waitForFrame(setup, (frame) => frame.includes("Shift+Tab answer"));
     expect(producer.calls).toEqual([]);
     expect(producer.fixture.cancelCalls()).toEqual([]);
   } finally {
@@ -332,17 +322,13 @@ test("a withdrawn form closes without a redundant or stale answer command", asyn
     act(() => {
       producer.publish([form("withdrawn")]);
     });
-    await waitForFrame(setup, (frame) =>
-      frame.includes("Allow computer · exec?"),
-    );
+    await waitForFrame(setup, (frame) => frame.includes(heading));
     act(() => {
       producer.publish([]);
     });
     await waitForFrame(
       setup,
-      (frame) =>
-        frame.includes("Ask anything") &&
-        !frame.includes("Allow computer · exec?"),
+      (frame) => frame.includes("Ask anything") && !frame.includes(heading),
     );
     expect(producer.calls).toEqual([]);
   } finally {
@@ -366,16 +352,12 @@ test("a replaced pending id cannot answer its successor", async () => {
         frame.includes("Replacement form") && !frame.includes("Earlier form"),
     );
     expect(producer.calls).toEqual([]);
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("1");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
-    });
+    await approve(setup);
     expect(producer.calls[0]?.input).toEqual({
       id: "new",
       decision: "approve",
       expectedRevision: 7,
+      fingerprint,
     });
     expect(producer.calls).toHaveLength(1);
   } finally {
@@ -383,7 +365,7 @@ test("a replaced pending id cannot answer its successor", async () => {
   }
 });
 
-test("appending a pending form preserves the current human selection and drains source order", async () => {
+test("a second form only changes the number, and gets its own half second", async () => {
   const { producer, setup, close } = await mount();
   const first = form("first", "First form");
   const second = form("second", "Second form");
@@ -392,29 +374,38 @@ test("appending a pending form preserves the current human selection and drains 
       producer.publish([first]);
     });
     await waitForFrame(setup, (frame) => frame.includes("First form"));
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("2");
-    });
+    await settle();
+    await press(setup, "card", "left");
     act(() => {
       producer.publish([first, second]);
     });
-    await waitForFrame(
-      setup,
-      (frame) => frame.includes("First form") && !frame.includes("Second form"),
-    );
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
-    });
+    const both = await waitForFrame(setup, (frame) => frame.includes("1 of 2"));
+    expect(both).toContain("First form");
+    expect(both).not.toContain("Second form");
+    // Two quick presses: the second must not reach the card that takes its place.
+    await press(setup, "enter", "enter");
     await waitForFrame(setup, (frame) => frame.includes("Second form"));
     expect(producer.calls.map((call) => call.input)).toEqual([
-      { id: "first", decision: "deny", expectedRevision: 7 },
+      { id: "first", decision: "approve", expectedRevision: 7, fingerprint },
     ]);
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEscape();
+  } finally {
+    await close();
+  }
+});
+
+test("typing while a card waits, and from the card itself, reaches the message whole", async () => {
+  const { producer, setup, close } = await mount();
+  try {
+    act(() => {
+      producer.publish([form("typing")]);
     });
-    expect(producer.calls.map((call) => call.input)).toEqual([
-      { id: "first", decision: "deny", expectedRevision: 7 },
-    ]);
+    await waitForFrame(setup, (frame) => frame.includes(heading));
+    await settle();
+    await act(async () => setup.mockInput.typeText("1 file "));
+    await press(setup, "card", "left");
+    await act(async () => setup.mockInput.typeText("is wrong"));
+    await waitForFrame(setup, (frame) => frame.includes("1 file is wrong"));
+    expect(producer.calls).toEqual([]);
   } finally {
     await close();
   }
@@ -428,20 +419,13 @@ test("losing an answer response is an unconfirmed outcome, never success or auto
     act(() => {
       producer.publish([form("unconfirmed")]);
     });
-    await waitForFrame(setup, (frame) =>
-      frame.includes("Allow computer · exec?"),
-    );
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("1");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
-    });
+    await waitForFrame(setup, (frame) => frame.includes(heading));
+    await approve(setup);
     await waitForFrame(
       setup,
       (frame) =>
         frame.includes("Couldn't send your answer.") &&
-        frame.includes("not have been recorded."),
+        frame.includes("It may not have been"),
     );
     expect(producer.calls).toHaveLength(1);
   } finally {
@@ -455,9 +439,7 @@ test("closing the client releases its watch without answering through a dead att
     act(() => {
       producer.publish([form("closing")]);
     });
-    await waitForFrame(setup, (frame) =>
-      frame.includes("Allow computer · exec?"),
-    );
+    await waitForFrame(setup, (frame) => frame.includes(heading));
     await close();
     expect(producer.calls).toEqual([]);
     expect(producer.fixture.closeCalls()).toBe(1);
@@ -482,39 +464,32 @@ test("a read-only Session view never offers or sends an approval", async () => {
     );
     expect(frame).not.toContain("Approve");
     expect(frame).not.toContain("Deny");
-    expect(frame).not.toContain("Allow computer");
+    expect(frame).not.toContain(heading);
     expect(producer.calls).toEqual([]);
   } finally {
     await close();
   }
 });
 
-test("a dismissed presentation leaves the record pending and a new revision can be answered", async () => {
+test("a card that was left stays pending, and a new revision is answered as itself", async () => {
   const { producer, setup, close } = await mount();
   try {
     act(() => {
       producer.publish([form("same", "Revision seven", 7)]);
     });
     await waitForFrame(setup, (frame) => frame.includes("Revision seven"));
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEscape();
-    });
-    await waitForFrame(setup, (frame) => !frame.includes("Revision seven"));
+    await press(setup, "card", "escape");
     expect(producer.calls).toEqual([]);
     act(() => {
       producer.publish([form("same", "Revision eight", 8)]);
     });
     await waitForFrame(setup, (frame) => frame.includes("Revision eight"));
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("1");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
-    });
+    await approve(setup);
     expect(producer.calls[0]?.input).toEqual({
       id: "same",
       decision: "approve",
       expectedRevision: 8,
+      fingerprint,
     });
     expect(producer.calls).toHaveLength(1);
   } finally {
@@ -530,15 +505,8 @@ test("a submitted-only result is unconfirmed, never a completed approval", async
     act(() => {
       producer.publish([form("unconfirmed-submit")]);
     });
-    await waitForFrame(setup, (frame) =>
-      frame.includes("Allow computer · exec?"),
-    );
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressKey("1");
-    });
-    await pressDecodedKey(setup, () => {
-      setup.mockInput.pressEnter();
-    });
+    await waitForFrame(setup, (frame) => frame.includes(heading));
+    await approve(setup);
     await waitForFrame(setup, (frame) =>
       frame.includes("Couldn't send your answer."),
     );

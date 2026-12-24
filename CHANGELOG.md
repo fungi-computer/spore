@@ -1,5 +1,59 @@
 # @fungi.computer/spore
 
+## 0.32.0
+
+### Minor Changes
+
+- Changes since 0.31.27:
+
+  - fix(spore): say why fungi run stopped when a command needs approval
+  - fix(spore): say a running loop's task once in the terminal footer
+  - feat(approvals): say the size of a request too long to show
+  - fix(hub): send no holder invite while its credit is switched off
+  - fix(parakeet): keep the complete input under details
+  - fix(shiitake): end a cut answer at the model's longest answer
+  - fix(parakeet): let the first click into Grove approve
+  - fix(mule): end a cut answer in time and hand it over whole
+  - fix(computer): save an attached folder while no command runs
+  - fix(parakeet): press a card's buttons with their numbers, and move with j
+    and k
+  - fix(grove): answer from the closed row in the approvals tab
+  - fix(parakeet): answer an approval with one press, and never by accident
+  - fix(tui): tell a signed-in person how to choose a team address
+  - fix(approvals): keep approve on the closed card
+  - fix(parakeet): keep an arriving approval from taking a person's keys
+  - fix(parakeet): give answers on a phone 44 px rows and their full text
+  - feat(approvals): show the whole request above the message box
+  - feat(approvals): bind every answer to what the person was shown
+  - fix(computer): ask before every file an owner's stop would lose
+  - feat(spore): route board and copy shortcuts through whistle
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.50.0
+  - @fungi.computer/approvals@0.7.0
+  - @fungi.computer/computer-contract@0.7.0
+  - @fungi.computer/nacre@0.20.0
+  - @fungi.computer/parakeet@0.28.0
+  - @fungi.computer/session-wire@0.0.86
+  - @fungi.computer/shiitake-extensions@0.18.0
+  - @fungi.computer/shiitake@0.30.0
+  - @fungi.computer/truffle@0.28.0
+  - @fungi.computer/veil@0.15.2
+  - @fungi.computer/whistle@0.7.0
+  - @fungi.computer/corral@0.2.90
+
 ## 0.31.27
 
 ### Patch Changes

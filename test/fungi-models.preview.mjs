@@ -135,7 +135,7 @@ try {
     },
     body: JSON.stringify({
       count: 1,
-      amountUsd: "25",
+      amountUsd: "1",
       maxUses: 1,
       expiresInDays: 1,
     }),

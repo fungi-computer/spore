@@ -1,6 +1,5 @@
 import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
 import { expect, test } from "bun:test";
-import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   chmod,
@@ -9,7 +8,6 @@ import {
   mkdtemp,
   readFile,
   rm,
-  stat,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -29,9 +27,9 @@ import { programPanes } from "../src/panes/terminal/index.js";
 import { createTuiFixture } from "./fixture.js";
 import { pressDecodedKey } from "./native-readiness.js";
 
-// Extension manifest and actual bin/fairy-ring-tui are copied verbatim from
-// Fairy Ring fab467eefaedea455a7d6650ed97d25bdb31d15a; host.mjs is
-// formatted for this repository. Set FAIRY_RING_BIN and FAIRY_RING_EXTENSION
+// The retained extension declares the ordinary dashboard program, fairy-ring tui.
+// Its Agent host tools are read-only; the dashboard has no permission-mode flag.
+// Set FAIRY_RING_BIN and FAIRY_RING_EXTENSION
 // together for the same product path with the frozen actual Rust UI. Both
 // modes shadow its executable through a disposable PATH and HOME; no real
 // account or Keychain operation is admitted.
@@ -79,7 +77,7 @@ const vetoPane: PaneKindEntry = {
 };
 test.skipIf(process.platform !== "darwin")(
   real
-    ? "installed Fairy Ring opens its real read-only UI through the Mac PaneKit"
+    ? "installed Fairy Ring opens its real dashboard through the Mac PaneKit"
     : "contributed Fairy Ring launcher opens, receives focus/input/paste, resizes and closes/reopens on Mac",
   async () => {
     const scratch = await mkdtemp(join(tmpdir(), "fungi-fairy-pane-"));
@@ -124,35 +122,11 @@ test.skipIf(process.platform !== "darwin")(
         await writeFile(
           stub,
           `#!/bin/sh
-test "$1" = tui && test "$2" = --read-only || exit 9
+test "$#" -eq 1 && test "$1" = tui || exit 9
 printf '%s\\n' "$$" > "$HOME/fairy-ring-core-pid"
 exec "$(dirname "$0")/fairy-ring-core" "$@" 2>"$HOME/fairy-core-stderr"
 `,
           { mode: 0o700 },
-        );
-        await mkdir(join(home, ".claude"));
-        await writeFile(
-          join(home, ".claude/.credentials.json"),
-          JSON.stringify({
-            claudeAiOauth: {
-              accessToken: "sk-ant-oat01-SYNTHETIC-ONLY",
-              refreshToken: "sk-ant-ort01-SYNTHETIC-ONLY",
-              expiresAt: 1,
-              scopes: ["user:inference"],
-              subscriptionType: "max",
-            },
-          }),
-        );
-        await writeFile(
-          join(home, ".claude.json"),
-          JSON.stringify({
-            numStartups: 7,
-            oauthAccount: {
-              emailAddress: "synthetic@example.test",
-              organizationUuid: "org-synthetic",
-              organizationName: "Synthetic Org",
-            },
-          }),
         );
         await writeFile(
           join(bin, "fungi"),
@@ -167,7 +141,7 @@ printf '%s\\n' '{"schemaVersion":1,"signedIn":true,"hub":"https://synthetic.inva
         await writeFile(
           stub,
           `#!/bin/sh
-test "$1" = tui && test "$2" = --read-only || exit 9
+test "$#" -eq 1 && test "$1" = tui || exit 9
 stty -echo
 printf 'FAIRY_SYNTHETIC pid=%s\\n' "$$"
 printf 'FAIRY_STTY:'; stty size
@@ -285,9 +259,7 @@ done
         await key("ARROW_DOWN");
         await key("RETURN");
         return frame((text) =>
-          text.includes(
-            real ? "read-only observation" : "FAIRY_SYNTHETIC pid=",
-          ),
+          text.includes(real ? "q quit" : "FAIRY_SYNTHETIC pid="),
         );
       };
       await frame((text) => text.includes("Ask anything"));
@@ -299,52 +271,13 @@ done
         : Number(/FAIRY_SYNTHETIC pid=(\d+)/u.exec(first)?.[1]);
       expect(pid).toBeGreaterThan(0);
       if (real) {
-        const credentialBefore = await readFile(
-          join(home, ".claude/.credentials.json"),
-        );
-        const identityBefore = await readFile(join(home, ".claude.json"));
-        await frame(
-          (text) =>
-            text.includes("synthetic@example.test") &&
-            text.includes("Moss Team") &&
-            text.includes("not added"),
-        );
-        await key("r");
-        await frame(
-          (text) =>
-            text.includes("read-only observation") &&
-            text.includes("synthetic@example.test"),
-        );
-        await activeSetup.mockInput.pasteBracketedText("pasted");
+        await frame((text) => text.includes("q quit"));
         activeSetup.resize(90, 26);
-        const resized = await frame((text) =>
-          text.includes("read-only observation"),
-        );
+        const resized = await frame((text) => text.includes("q quit"));
         expect(resized.split("\n")).toHaveLength(27);
         expect(resized.split("\n")[0]).toHaveLength(90);
         await key("q");
         await frame((text) => text.includes("Fairy Ring exited (0)"));
-        expect(
-          (await readFile(join(home, ".claude/.credentials.json"))).equals(
-            credentialBefore,
-          ),
-        ).toBe(true);
-        expect(
-          (await readFile(join(home, ".claude.json"))).equals(identityBefore),
-        ).toBe(true);
-        await assert.rejects(stat(join(home, ".local/share/fairy-ring")), {
-          code: "ENOENT",
-        });
-        const argv = (await readFile(join(home, "fungi-argv"), "utf8"))
-          .trim()
-          .split("\n");
-        expect(argv.length).toBeGreaterThan(0);
-        expect(
-          argv.every(
-            (value, index) =>
-              value === (index % 2 === 0 ? "account" : "--json"),
-          ),
-        ).toBe(true);
       } else {
         const firstSized = await frame((text) =>
           /FAIRY_STTY:\d+ \d+/u.test(text),
@@ -399,10 +332,7 @@ done
       }
       await command("Close pane");
       await frame(
-        (text) =>
-          !text.includes(
-            real ? "read-only observation" : "FAIRY_SYNTHETIC pid=",
-          ),
+        (text) => !text.includes(real ? "q quit" : "FAIRY_SYNTHETIC pid="),
       );
       const end = Date.now() + 5000;
       while (Date.now() < end) {

@@ -346,7 +346,7 @@ export {
   loadMcpApprovalSource,
   type McpApprovalSource,
 } from "./mcp-approval-source.js";
-export { useMcpFormApprovalSource } from "./mcp-form-approval.js";
+export { McpFormApprovals } from "./mcp-form-approval.js";
 export { SlashCompletionList } from "./slash-completion.js";
 export { CopySurface } from "./copy-surface.js";
 export { toolCodeQuery } from "./tool-code-query.js";
@@ -372,7 +372,7 @@ export { z } from "zod";
 
 export { Picker } from "./picker.js";
 export { AwaitingDecisionBox, DecisionBox } from "./decision-box.js";
-export { decisionKeys } from "./decision-keys.js";
+export { ApprovalBox, isPrintableKey } from "./approval-box.js";
 export {
   ModalDetails,
   ModalHeader,

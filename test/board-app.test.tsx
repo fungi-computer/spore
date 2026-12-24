@@ -1,3 +1,11 @@
+import {
+  createWhistle,
+  createWhistleKeymapAdapter,
+} from "@fungi.computer/whistle";
+import { registerLeader } from "@opentui/keymap/addons";
+import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
+import { TerminalCommands } from "../src/button/terminal-commands.js";
+import { contributeTerminalExitCommands } from "../src/button/terminal-exit.js";
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { act } from "react";
@@ -232,22 +240,41 @@ async function mount(
   const { controller, calls } = fixed(board);
   const opened: { agentId: string; sessionId: string }[] = [];
   let quit = 0;
+  const commands = createWhistle();
+  const exit = contributeTerminalExitCommands(commands, {
+    exit: undefined,
+    ctrlC: () => {
+      quit += 1;
+      return Promise.resolve();
+    },
+  });
   const setup = await testRender(
-    <BoardApp
-      controller={controller}
-      title="launch"
-      theme={options.theme}
-      open={(target) => {
-        opened.push(target);
-        return Promise.resolve(undefined);
-      }}
-      quit={() => {
-        quit += 1;
-      }}
-    />,
+    <TerminalCommands.Provider value={commands}>
+      <BoardApp
+        controller={controller}
+        title="launch"
+        theme={options.theme}
+        open={(target) => {
+          opened.push(target);
+          return Promise.resolve(undefined);
+        }}
+        quit={() => {
+          quit += 1;
+        }}
+      />
+    </TerminalCommands.Provider>,
     options,
   );
-  closers.push(() => destroyTestRenderer(setup));
+  const keymap = createDefaultOpenTuiKeymap(setup.renderer);
+  const leader = registerLeader(keymap, { trigger: "ctrl+k" });
+  const adapter = createWhistleKeymapAdapter(keymap, commands, "keyboard");
+  closers.push(async () => {
+    adapter.cleanup();
+    leader();
+    exit.dispose();
+    await destroyTestRenderer(setup);
+    commands.close();
+  });
   await act(async () => setup.renderOnce());
   return { setup, calls, opened, quits: () => quit };
 }
@@ -396,6 +423,13 @@ test("keys flip lanes and shipped items, refresh, and quit", async () => {
     setup.mockInput.pressKey("q");
   });
   expect(quits()).toBe(1);
+  await pressDecodedKey(setup, () => {
+    setup.mockInput.pressEscape();
+  });
+  await pressDecodedKey(setup, () => {
+    setup.mockInput.pressKey("c", { ctrl: true });
+  });
+  expect(quits()).toBe(3);
 });
 
 test("a failed read says so instead of drawing a calm board", async () => {

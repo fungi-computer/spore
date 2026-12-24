@@ -1,3 +1,11 @@
+import {
+  createWhistle,
+  createWhistleKeymapAdapter,
+} from "@fungi.computer/whistle";
+import { registerLeader } from "@opentui/keymap/addons";
+import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
+import { TerminalCommands } from "../src/button/terminal-commands.js";
+import { pressDecodedKey } from "./native-readiness.js";
 import { expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import { testRender } from "@opentui/react/test-utils";
@@ -138,5 +146,46 @@ test("Alt+C copies the handoff URL while the paste-code input keeps its own typi
     act(() => {
       setup.renderer.destroy();
     });
+  }
+});
+
+test("Alt+C copies selected text through the terminal command layer", async () => {
+  const commands = createWhistle();
+  const setup = await testRender(
+    <TerminalCommands.Provider value={commands}>
+      <CopySurface>
+        <CopySurface>
+          <text id="line" selectable>
+            selected text
+          </text>
+        </CopySurface>
+      </CopySurface>
+    </TerminalCommands.Provider>,
+    { width: 72, height: 20 },
+  );
+  const keymap = createDefaultOpenTuiKeymap(setup.renderer);
+  const leader = registerLeader(keymap, { trigger: "ctrl+k" });
+  const adapter = createWhistleKeymapAdapter(keymap, commands, "keyboard");
+  const copied = spyOn(setup.renderer, "copyToClipboardOSC52").mockReturnValue(
+    true,
+  );
+  try {
+    await act(async () => setup.renderOnce());
+    const line = setup.renderer.root.findDescendantById("line");
+    if (!line) throw new Error("Missing selectable text");
+    setup.renderer.startSelection(line, 0, 0);
+    setup.renderer.updateSelection(line, 7, 0, { finishDragging: true });
+    await pressDecodedKey(setup, () => {
+      setup.mockInput.pressKey("c", { meta: true });
+    });
+    expect(copied.mock.calls[0]?.[0]).toBe("selected");
+  } finally {
+    copied.mockRestore();
+    adapter.cleanup();
+    leader();
+    act(() => {
+      setup.renderer.destroy();
+    });
+    commands.close();
   }
 });

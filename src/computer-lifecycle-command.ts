@@ -57,7 +57,7 @@ function stopRefusal(kind: string, name: string): string {
     return `You can't stop ${name}. Only its creator or a Team owner can.`;
   if (kind === "busy")
     return `${name} is starting or finishing an operation. Try again in a moment.`;
-  return `The Hub could not confirm ${name} stopped. Run fungi computer info ${name}, then try again.`;
+  return `The Hub could not confirm ${name} stopped. It stays on while some of its files can't be saved; the Computers page shows which. Run fungi computer info ${name}, then try again.`;
 }
 
 /** The Hub's refusal of a delete, in plain words that name the cause. */

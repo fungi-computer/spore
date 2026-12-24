@@ -1,5 +1,8 @@
+import { HostColorsContext } from "../button/dialog-surface.js";
+import { TerminalCommands } from "../button/terminal-commands.js";
+import { KeyHintsContext } from "../shell/which-key.js";
 import { useKeyboard, useTerminalDimensions } from "@opentui/react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { fitFooterCaption } from "../button/footer-layout.js";
 import { terminalText } from "../button/terminal-text.js";
 import { useTerminalTheme } from "../button/terminal-theme.js";
@@ -159,15 +162,50 @@ export function BoardApp({
   const selected =
     rows.find((row) => row.id === selectedId) ?? rows[0] ?? undefined;
 
+  const commands = useContext(TerminalCommands);
+  const pendingHints = useContext(KeyHintsContext);
+  useEffect(() => {
+    if (!commands) return;
+    const action = (
+      id: string,
+      title: string,
+      key: string,
+      handler: () => void,
+    ) => ({
+      id,
+      title,
+      category: "Board",
+      handler,
+      projections: {
+        palette: {},
+        bindings: {
+          values: [key, "<leader>" + key, ...(id === "quit" ? ["escape"] : [])],
+        },
+      },
+    });
+    const lease = commands.contribute({
+      sourceId: "board",
+      namespace: "board",
+      commands: [
+        action("quit", "Quit Board", "q", quit),
+        action("lanes", "Toggle all lanes", "a", () => {
+          controller.toggle("lanes");
+        }),
+        action("shipping", "Toggle shipped items", "s", () => {
+          controller.toggle("shipping");
+        }),
+        action("refresh", "Refresh Board", "r", () => {
+          controller.refresh();
+        }),
+      ],
+    });
+    return () => {
+      lease.dispose();
+    };
+  }, [commands, controller, quit]);
+
   useKeyboard((key) => {
-    if (
-      key.name === "q" ||
-      key.name === "escape" ||
-      (key.ctrl && key.name === "c")
-    ) {
-      quit();
-      return;
-    }
+    if (key.defaultPrevented) return;
     if (key.name === "up" || key.name === "down") {
       const index = selected === undefined ? 0 : rows.indexOf(selected);
       const next =
@@ -185,9 +223,6 @@ export function BoardApp({
       if (target !== undefined) void open(target).then(setMessage);
       return;
     }
-    if (key.name === "a") controller.toggle("lanes");
-    else if (key.name === "s") controller.toggle("shipping");
-    else if (key.name === "r") controller.refresh();
   });
 
   const compact = view?.compact ?? false;
@@ -345,6 +380,9 @@ export function BoardApp({
       >
         {lines.map(drawLine)}
       </scrollbox>
+      <HostColorsContext.Provider value={colors}>
+        {pendingHints}
+      </HostColorsContext.Provider>
       <box
         flexDirection="row"
         paddingX={1}

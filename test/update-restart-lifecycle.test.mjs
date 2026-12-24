@@ -1,3 +1,4 @@
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
 import { test } from "bun:test";
 import { setTimeout, clearTimeout } from "node:timers";
 import { setTimeout as delay } from "node:timers/promises";
@@ -112,7 +113,7 @@ for (const finalKind of ["restart"])
         },
       },
     );
-    const timeout = setTimeout(() => exit?.(), 2_500);
+    const timeout = setTimeout(() => exit?.(), hangLimitMs);
     try {
       while (controls === undefined) await delay(1);
       assert.equal(await controls.onObservationUnavailable(), false);

@@ -1,3 +1,4 @@
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
 import { captureFrame } from "./frame-capture.js";
 import { executeAlias, waitForCommandGraph } from "./command-selection.js";
 import assert from "node:assert/strict";
@@ -54,7 +55,7 @@ async function pressDecodedKey(setup, press) {
   setup.renderer.keyInput.prependListener("keypress", handler);
   const timeout = setTimeout(
     () => decoded.reject(new Error("Key was not decoded")),
-    2000,
+    hangLimitMs,
   );
   try {
     await act(async () => {
@@ -2252,7 +2253,7 @@ for (const deferredNotifications of [false, true]) {
         const timeout = setTimeout(
           () =>
             streaming.reject(new Error("Fixture streaming was not observed")),
-          2000,
+          hangLimitMs,
         );
         const notifications = [];
         if (deferredNotifications)

@@ -1,3 +1,4 @@
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -281,9 +282,15 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
               );
             expect(approvals.has(pending.approval.record.recordId)).toBe(false);
             approvals.add(pending.approval.record.recordId);
+            const { fingerprint } = pending.approval;
+            if (fingerprint == null)
+              throw new Error(
+                "The approval came without the fingerprint of what it showed",
+              );
             const answered = await forms.call("answer", {
               id: pending.id,
               expectedRevision: pending.approval.record.revision,
+              fingerprint,
               decision: step.decision,
             });
             expect(answered).toMatchObject({
@@ -294,7 +301,8 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
           const { terminal } = await waitForAgentSettlement(
             session,
             accepted.commandId,
-            15_000,
+            // The longest settlement wait the Session protocol accepts.
+            30_000,
             new AbortController().signal,
           );
           expect(terminal.outcome).toBe("completed");
@@ -398,5 +406,7 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
         }
       }
     },
+    // All its turns together take 47 s on a full factory, close to one limit.
+    3 * hangLimitMs,
   );
 }

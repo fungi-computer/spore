@@ -37,6 +37,20 @@ function rowColor(
 }
 
 /**
+ * Whether a title already ends with its detail, whole or cut with "…": one
+ * footer line then says it once. A running loop's title ends with its task.
+ */
+const titleSaysDetail = ({
+  title,
+  detail,
+}: Pick<RowV1, "title" | "detail">) => {
+  const last = title.split(" · ").at(-1) ?? "";
+  return last.length > 1 && last.endsWith("…")
+    ? detail?.startsWith(last.slice(0, -1)) === true
+    : detail === last;
+};
+
+/**
  * Both pinned and committed rows use the shared data grammar. Every row
  * reserves the shared left gutter -- blank when it carries no tone -- so a
  * row's text starts in the same column as its toned siblings, and lines up
@@ -104,7 +118,9 @@ export function TerminalClientRows({
                 : row.inspection === undefined
                   ? fitFooterCaption(
                       terminalText(
-                        [row.title, row.detail].filter(Boolean).join(" · "),
+                        [row.title, titleSaysDetail(row) ? "" : row.detail]
+                          .filter(Boolean)
+                          .join(" · "),
                       ),
                       Math.max(0, compactWidth - sigilGutterTotalWidth),
                     )

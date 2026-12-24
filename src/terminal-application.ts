@@ -1,6 +1,8 @@
+import { TerminalCommands } from "./button/terminal-commands.js";
 import { createCliRenderer, resolveRenderLib } from "@opentui/core";
 import {
   registerModBindings,
+  registerEnabledFields,
   registerLeader,
   registerEscapeClearsPendingSequence,
   registerBackspacePopsPendingSequence,
@@ -295,6 +297,7 @@ export async function openTerminalApplication(
                   const nativeKeymap = createDefaultOpenTuiKeymap(renderer);
                   const detach = [
                     nameAltPunctuation(renderer.keyInput),
+                    registerEnabledFields(nativeKeymap),
                     registerModBindings(nativeKeymap),
                     registerLeader(nativeKeymap, { trigger: "ctrl+k" }),
                     registerEscapeClearsPendingSequence(nativeKeymap),
@@ -313,7 +316,17 @@ export async function openTerminalApplication(
                       registerLayer: (layer) =>
                         nativeKeymap.registerLayer({
                           bindings: layer.bindings,
-                          commands: layer.commands,
+                          // Whistle reads availability at execution. Yield unavailable keys
+                          // to the focused control before OpenTUI consumes the event.
+                          commands: layer.commands.map((command) => ({
+                            ...command,
+                            enabled: () =>
+                              commands
+                                .snapshot()
+                                .bindings.find(
+                                  (row) => row.commandId === command.name,
+                                )?.availability.status === "available",
+                          })),
                           target: renderer.root,
                           priority: 100,
                         }),
@@ -353,7 +366,11 @@ export async function openTerminalApplication(
                     createElement(
                       KeyHintsContext.Provider,
                       { value: hints },
-                      node,
+                      createElement(
+                        TerminalCommands.Provider,
+                        { value: commands },
+                        node,
+                      ),
                     ),
                   ),
                 );

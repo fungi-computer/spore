@@ -106,7 +106,7 @@ test("top-level help lists login once and names the printed version", () => {
   expect(help).not.toContain("git init");
 });
 
-test("computers without a Team endpoint tells the person how to sign in", async () => {
+test("computers without a Team address says how to choose one, signed in or not", async () => {
   const { createIsolatedCliEnvironment } =
     await import("./cli-test-isolation.js");
   const isolated = await createIsolatedCliEnvironment();
@@ -118,7 +118,7 @@ test("computers without a Team endpoint tells the person how to sign in", async 
         {},
         isolated.home,
       ),
-      /Sign in to Fungi first with fungi login/u,
+      /^Error: This folder has no Team address yet\..*fungi account teams lists your Team IDs; if you are not signed in, run fungi login first\.$/u,
     );
   } finally {
     await isolated.cleanup();

@@ -75,6 +75,7 @@ export function Field({
           }}
           backgroundColor={colors.selection}
           focusedBackgroundColor={colors.selection}
+          placeholderColor={colors.selectionForeground}
           textColor={colors.selectionForeground}
           focusedTextColor={colors.selectionForeground}
           cursorColor={colors.accent}

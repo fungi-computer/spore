@@ -1,10 +1,12 @@
-import { useKeyboard, useRenderer } from "@opentui/react";
+import { TerminalCommands } from "./terminal-commands.js";
+import { useRenderer } from "@opentui/react";
 import {
   createContext,
   createElement,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   type ReactNode,
 } from "react";
 import { createSelectionCopy } from "./selection-copy.js";
@@ -67,15 +69,45 @@ function CopyHost({ children }: Readonly<{ children: ReactNode }>) {
     });
     copy(selected);
   };
-  useKeyboard((key) => {
-    if ((key.meta || key.option) && key.name === "c") {
-      const selected = renderer.getSelection()?.getSelectedText();
-      if (selected) {
-        key.preventDefault();
-        copy(selected);
-      }
-    }
-  });
+  const commands = useContext(TerminalCommands);
+  // A workspace can be mounted inside the login frame. Only the outer
+  // surface contributes the terminal-wide shortcut.
+  const nested = useCopyAction() !== undefined;
+  const latest = useRef(copy);
+  latest.current = copy;
+  useEffect(() => {
+    if (!commands || nested) return;
+    const selected = () => renderer.getSelection()?.getSelectedText();
+    const lease = commands.contribute({
+      sourceId: "terminal-selection",
+      namespace: "selection",
+      commands: [
+        {
+          id: "copy",
+          title: "Copy selection",
+          category: "Advanced",
+          projections: {
+            bindings: { values: ["alt+c", "<leader>c"] },
+            palette: {},
+          },
+          availability: () =>
+            selected()
+              ? { status: "available" }
+              : {
+                  status: "unavailable",
+                  reason: "Select terminal text first.",
+                },
+          handler: () => {
+            const text = selected();
+            if (text) latest.current(text);
+          },
+        },
+      ],
+    });
+    return () => {
+      lease.dispose();
+    };
+  }, [renderer, commands, nested]);
   return createElement(
     CopyContext.Provider,
     { value: copy },

@@ -115,6 +115,8 @@ function fakeSession(
     abort: () => {
       abortCalls += 1;
       if (abortFailure) throw new Error("abort failed");
+      // The Local service forgets this client once its watch is closed.
+      if (watchClosed > 0) throw new Error("Command error response is invalid");
       return Promise.resolve();
     },
     watch: () => {
@@ -568,6 +570,38 @@ test("normal completion never aborts the accepted Session", async () => {
   await run;
   assert.deepEqual(output, ["normal output\n"]);
   assert.equal(fake.abortCalls, 0);
+});
+
+test("an answer that the credit cut in parts prints whole", async () => {
+  const fake = fakeSession();
+  const output: string[] = [];
+  const run = runOneShot(fake.session, {
+    prompt: "prompt from stdin",
+    requestId: "request-1",
+    stdout: outputSink(output),
+  });
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const first = assistant(2, '{"sites":');
+  assert.equal(first.value.role, "assistant");
+  fake.emit(
+    idleFrame([
+      user(1),
+      {
+        ...first,
+        value: {
+          ...first.value,
+          stopReason: "length",
+          modelFailure: {
+            provider: "@fungi",
+            cause: { code: "insufficient_credit" },
+          },
+        },
+      },
+      assistant(3, "3}"),
+    ]),
+  );
+  await run;
+  assert.deepEqual(output, ['{"sites":3}\n']);
 });
 
 test("a commentary and final answer pair prints once", async () => {
@@ -1102,6 +1136,8 @@ test("abort failure is retained with the initiating cancellation", async () => {
     run,
     (cause) =>
       cause instanceof AggregateError &&
+      // A person reads why the run ended, not that two things failed.
+      cause.message === "fungi run cancelled" &&
       cause.errors.some(
         (error) => error instanceof Error && error.message === "abort failed",
       ),

@@ -2,6 +2,7 @@ import { test } from "bun:test";
 import { mkdir } from "node:fs/promises";
 import process from "node:process";
 import { act } from "react";
+import { setTimeout as delay } from "node:timers/promises";
 import { testRender } from "@opentui/react/test-utils";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import {
@@ -48,6 +49,7 @@ const view = {
     updatedAt: 100,
   },
   canAnswer: true,
+  fingerprint: "f".repeat(64),
   inputJson: "{}",
   canSetAutoApprove: false,
 };
@@ -72,7 +74,7 @@ for (const theme of ["latte", "mocha"] as const)
             kind: "exec",
             argv: ["git", "add", "hello.js"],
             command: "git add hello.js",
-            cwd: "/home/levi/src/garden",
+            cwd: "/home/you/garden",
             justification: "Stage the changes for the next commit",
             prefix: ["git", "add"],
             alwaysAllowCoverage:
@@ -112,27 +114,37 @@ for (const theme of ["latte", "mocha"] as const)
             `after-${String(width)}-${theme}-${state}`,
           );
         };
-        const press = async (key: string) => {
-          await pressDecodedKey(setup, () => {
-            if (key === "Enter") setup.mockInput.pressEnter();
-            else if (key === "Down") setup.mockInput.pressArrow("down");
-            else setup.mockInput.pressKey(key);
-          });
+        const press = async (...keys: string[]) => {
+          for (const key of keys)
+            await pressDecodedKey(setup, () => {
+              if (key === "Enter") setup.mockInput.pressEnter();
+              else if (key === "Card")
+                setup.mockInput.pressTab({ shift: true });
+              else if (key === "Left") setup.mockInput.pressArrow("left");
+              else if (key === "Right") setup.mockInput.pressArrow("right");
+              else setup.mockInput.pressEscape();
+            });
         };
         try {
           await act(async () => setup.renderOnce());
           await waitForFrame(setup, (frame) => frame.includes("Approve once"));
+          await act(async () =>
+            setup.mockInput.typeText("Also check the pond"),
+          );
           await shot("approval");
-          await press("2");
+          await press("Card");
+          await shot("approval-card-has-keys");
           await press("Enter");
+          await waitForFrame(setup, (frame) => frame.includes("Why not?"));
+          await shot("approval-why-not");
+          await press("Esc", "Right", "Enter");
+          await shot("approval-details");
+          await press("Right", "Enter");
           await waitForFrame(setup, (frame) => frame.includes("Back"));
-          await shot("approval-confirm");
-          await pressDecodedKey(setup, () => {
-            setup.mockInput.pressEscape();
-          });
-          await waitForFrame(setup, (frame) => frame.includes("Approve once"));
+          await shot("approval-always-allow");
+          await press("Esc", "Left");
+          await act(async () => delay(550));
           refuse = true;
-          await press("1");
           await press("Enter");
           await waitForFrame(setup, (frame) =>
             frame.includes("This request changed"),

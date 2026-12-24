@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { act } from "react";
 import { sigilGutterText } from "../src/button/index.js";
 import {
@@ -16,7 +17,8 @@ test("a question takes over an empty composer; Esc is Later, never an answer", a
     const [color] = asks;
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
-    const taken = await page.frame("1. Blue (recommended)");
+    await page.frame("1. Blue (recommended)");
+    const taken = await page.cardKeys();
     expect(taken).toContain("Which color should we use?");
     expect(taken).toContain("4. Other…");
     expect(taken).toContain("Esc later");
@@ -59,7 +61,7 @@ test("a question sits above a non-empty draft without taking the keys from it", 
     expect(waiting).toContain(waitingStatus);
     // The draft has the keys, so the card says which key gives them back.
     expect(waiting).toContain("Shift+Tab answer");
-    expect(waiting).not.toContain("Enter choose");
+    expect(waiting).not.toContain("Enter confirm");
     await page.type("!");
     await page.frame("Keep this draft!");
     expect(page.question.answers()).toEqual([]);
@@ -76,6 +78,32 @@ test("a question sits above a non-empty draft without taking the keys from it", 
   }
 });
 
+test("1 and Enter right as a card appears go to the message; after a second they answer the card", async () => {
+  const [color] = asks;
+  if (color === undefined) throw new Error("Missing fixture");
+  for (const wait of [false, true]) {
+    const page = await mount(100, 30);
+    try {
+      await act(page.question.ask.bind(null, color));
+      await page.frame("1. Blue (recommended)");
+      if (wait) await page.cardKeys();
+      await page.key("1");
+      if (!wait) {
+        // Typed in time, the message keeps the keys for good.
+        await act(async () => delay(1_100));
+        expect(await page.frame("Shift+Tab answer")).toContain("› 1");
+      }
+      await page.key("RETURN");
+      if (wait) await page.gone("1. Blue");
+      expect(page.question.answers()).toEqual(
+        wait ? [{ selected: ["Blue"] }] : [],
+      );
+    } finally {
+      await page.close();
+    }
+  }
+});
+
 test("Alt+Up gives a card the keys back even with a draft, and Later keeps the draft", async () => {
   const page = await mount(100, 30);
   try {
@@ -86,7 +114,7 @@ test("Alt+Up gives a card the keys back even with a draft, and Later keeps the d
     await page.frame("Shift+Tab answer");
     // Hand the keys to the card, then postpone it with Esc.
     await page.key("TAB", { shift: true });
-    await page.frame("Enter choose");
+    await page.frame("Enter confirm");
     await page.key("ESCAPE");
     const parked = await page.gone("1. Blue");
     expect(parked).toContain("Keep this draft");
@@ -113,6 +141,7 @@ test("slash completion shows beside a pending card once the composer has the key
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
     await page.frame("1. Blue (recommended)");
+    await page.cardKeys();
     await page.key("TAB");
     await page.type("/");
     const completion = await page.frame("/help");
@@ -130,7 +159,8 @@ test("Tab moves between the card and the composer, which stays usable beside a p
     const [color] = asks;
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
-    const card = await page.frame("Tab message");
+    await page.frame("1. Blue (recommended)");
+    const card = await page.cardKeys();
     expect(card).toContain("1. Blue (recommended)");
     expect(card).toContain("Ask anything");
     await page.key("TAB");
@@ -156,6 +186,7 @@ test("typing jumps to the Other line, Esc steps back keeping the text, Enter sen
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
     await page.frame("1. Blue (recommended)");
+    await page.cardKeys();
     await page.type("Mauve");
     const typed = await page.frame("Mauve");
     expect(typed).toContain("Enter send · Esc back");
@@ -179,7 +210,8 @@ test("a multiple question toggles with Space and needs one pick", async () => {
     const ship = asks[2];
     if (ship === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, ship));
-    const open = await page.frame("[ ] Blue");
+    await page.frame("[ ] Blue");
+    const open = await page.cardKeys();
     expect(open).toContain("Space toggle");
     await page.key("RETURN");
     expect(page.question.answers()).toEqual([]);
@@ -204,6 +236,7 @@ test("the marker counts every waiting decision and Later keeps them all", async 
     await act(page.question.ask.bind(null, ...asks.slice(0, 2)));
     const first = await page.frame("1 of 2");
     expect(first).toContain("Which color should we use?");
+    await page.cardKeys();
     await page.key("ESCAPE");
     const second = await page.frame("2 of 2");
     expect(second).toContain("Where should the notes live?");
@@ -223,6 +256,7 @@ test("Esc reaches the question through the terminal's own keymap: back once, the
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
     await page.frame("1. Blue (recommended)");
+    await page.cardKeys();
     await page.key("4");
     await page.frame("Esc back");
     await page.key("ESCAPE");
@@ -274,6 +308,7 @@ test("j and k move like the arrows, Space picks, and any other letter starts the
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
     await page.frame("1. Blue (recommended)");
+    await page.cardKeys();
     // Nothing is picked before a move, so Space sends nothing.
     await page.key(" ");
     expect(page.question.answers()).toEqual([]);
@@ -293,6 +328,7 @@ test("j and k move like the arrows, Space picks, and any other letter starts the
     if (color === undefined) throw new Error("Missing fixture");
     await act(second.question.ask.bind(null, color));
     await second.frame("1. Blue (recommended)");
+    await second.cardKeys();
     // A letter other than j and k starts the type-it answer with that letter.
     await second.type("x");
     const typed = await second.frame("Enter send · Esc back");
@@ -310,6 +346,7 @@ test("while a real dialog is open the card names no key, even with the keys on t
     if (color === undefined) throw new Error("Missing fixture");
     await act(page.question.ask.bind(null, color));
     await page.frame("1. Blue (recommended)");
+    await page.cardKeys();
     // Tab hands the keys to the composer: the card names the key that returns them.
     await page.key("TAB");
     const handed = await page.frame("Shift+Tab answer");

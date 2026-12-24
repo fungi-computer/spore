@@ -23,7 +23,6 @@ function Box({
   return (
     <DecisionBox
       view={decisionView(fixture.state, fixture.prompt, {
-        kind: fixture.kind,
         position: fixture.position,
         total: fixture.total,
       })}
@@ -32,7 +31,7 @@ function Box({
       surface={colors.surface}
       width={width}
       rows={height}
-      active
+      onTake={() => undefined}
       hasKeys
       paused={false}
     />
@@ -46,7 +45,6 @@ for (const [width, height] of [
   for (const fixture of awaitingFixtures)
     test(`the terminal composer draws exactly decisionView for ${fixture.name} at ${String(width)}x${String(height)}`, async () => {
       const view = decisionView(fixture.state, fixture.prompt, {
-        kind: fixture.kind,
         position: fixture.position,
         total: fixture.total,
       });
@@ -80,7 +78,10 @@ for (const [width, height] of [
           from = at + shown.length;
         }
         for (const hint of view.hints.slice(0, 1))
-          expect(frame).toContain(hint.keys);
+          expect(frame).toContain(
+            // A cramped terminal draws the arrows instead of naming them.
+            width <= 60 ? hint.keys.replace(" or arrows", "/↑↓") : hint.keys,
+          );
         const lit = lines.filter((line) => line.startsWith("›"));
         expect(lit).toHaveLength(1);
         expect(lit[0]).toContain(

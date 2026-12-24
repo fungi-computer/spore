@@ -1687,7 +1687,7 @@ export async function runFungiCli(
       endpoint ?? (await readProjectMcpConnection(invocationRoot))?.endpoint;
     if (selected === undefined)
       throw new Error(
-        `Sign in to Fungi first with fungi login, then select this project’s Team endpoint with fungi mcp use <url> (or pass --fungi-mcp <url> to ${usage}).`,
+        `This folder has no Team address yet. Run fungi mcp use https://fungi.computer/api/teams/<team ID>/mcp, or pass --fungi-mcp <url> to ${usage}. fungi account teams lists your Team IDs; if you are not signed in, run fungi login first.`,
       );
     return selected;
   };

@@ -1,3 +1,4 @@
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
 import assert from "node:assert/strict";
 import process from "node:process";
 import { clearTimeout, setImmediate, setTimeout } from "node:timers";
@@ -86,7 +87,7 @@ for (const deferredNotifications of [false, true]) {
                         "Expected Session Query notification was not delivered",
                       ),
                     ),
-                  2000,
+                  hangLimitMs,
                 );
               }),
             ]);

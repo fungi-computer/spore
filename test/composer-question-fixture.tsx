@@ -26,7 +26,7 @@ import { TuiFrame } from "../src/frame.js";
 import { createRoot } from "@opentui/react";
 import { openTerminalApplication } from "../src/terminal-application.js";
 import { renderTuiConversation } from "../src/frame-renderer.js";
-import { pressDecodedKey } from "./native-readiness.js";
+import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
 import { createTuiFixture } from "./fixture.js";
 import { captureFrame } from "./frame-capture.js";
 import { destroyTestRenderer } from "./native-renderer-cleanup.js";
@@ -250,6 +250,9 @@ function questionSession(fixture: ReturnType<typeof createTuiFixture>) {
   };
 }
 
+const cardTakesKeys = (setup: Parameters<typeof waitForFrame>[0]) =>
+  waitForFrame(setup, (frame) => !frame.includes("Shift+Tab answer"), 5_000);
+
 export async function mount(
   width: number,
   height: number,
@@ -276,6 +279,8 @@ export async function mount(
     act(async () => setup.waitForFrame((value) => value.includes(text)));
   const gone = async (text: string) =>
     act(async () => setup.waitForFrame((value) => !value.includes(text)));
+  /** A card that appears takes the keys only after its first second. */
+  const cardKeys = () => cardTakesKeys(setup);
   const key = async (
     name: string,
     modifiers?: { meta?: boolean; shift?: boolean },
@@ -302,6 +307,7 @@ export async function mount(
     question,
     frame,
     gone,
+    cardKeys,
     key,
     type,
     shot,
@@ -354,6 +360,7 @@ export async function mountInApplication() {
     setup,
     fixture,
     question,
+    cardKeys: () => cardTakesKeys(setup),
     key,
     frame: async (text: string) =>
       act(async () => setup.waitForFrame((value) => value.includes(text))),

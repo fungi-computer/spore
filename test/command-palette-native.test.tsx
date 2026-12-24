@@ -89,6 +89,7 @@ for (const [width, height] of [
       const ids = catalog.palette.map((row) => row.command.id);
       expect(ids).toContain("new");
       expect(ids).toContain("theme");
+      expect(ids).toContain("copy");
       expect(ids).not.toContain("help");
       expect(ids).not.toContain("keys");
       expect(ids).not.toContain("account");

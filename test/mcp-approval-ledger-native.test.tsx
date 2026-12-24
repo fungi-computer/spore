@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { DatabaseSync } from "node:sqlite";
 import { act } from "react";
+import { setTimeout as delay } from "node:timers/promises";
 import { testRender } from "@opentui/react/test-utils";
 import { RpcStub, RpcTarget } from "@fungi.computer/capnweb";
 import {
@@ -35,12 +36,14 @@ class LedgerRpcHost extends RpcTarget {
   }
 }
 
+const started = Date.now();
+
 /** A manual-approval home using the owner's ordinary policy interface. */
 function manualLedger(database: DatabaseSync, home: "team" | "oyster") {
   const ledger = new ApprovalLedger({
     owner: fromNodeSqlite(database),
     home: { kind: home, id: `${home}:renderer` },
-    now: () => 100,
+    now: () => started,
   });
   const member: ApprovalAnswerer = {
     kind: "human",
@@ -110,7 +113,7 @@ for (const { decision, revokeMembership } of [
           reversibility: "reversible",
           authorityFence: "grant:renderer",
           idempotencyKey: "turn:renderer/tool:one",
-          inputJson: '{"secret":"NEVER_RENDER_LEDGER_INPUT"}',
+          inputJson: '{"secret":"SHOWN_LEDGER_INPUT"}',
         },
         applyHost,
       );
@@ -137,43 +140,31 @@ for (const { decision, revokeMembership } of [
       );
       try {
         await act(async () => setup.renderOnce());
-        const frame = await setup.waitForFrame(
-          (value) =>
-            value.includes("Allow computer · exec?") &&
-            value.includes("Approve once"),
+        const frame = await setup.waitForFrame((value) =>
+          value.includes("Approve once"),
         );
-        const normalized = frame.replace(/\s+/gu, " ");
-        expect(normalized).toContain("1. Approve once");
-        expect(normalized).not.toContain("›");
-        expect(normalized).toContain("2. Deny");
-        expect(normalized).not.toContain("Always allow");
-        expect(frame).toContain("Research Agent");
+        expect(frame).toContain("Research Agent wants to use computer.exec");
+        expect(frame).not.toContain("Always allow");
         expect(frame).not.toContain("agent:research");
         expect(frame).not.toContain("session:research");
         expect(frame).not.toContain("SHA-256");
-        expect(frame).not.toContain("NEVER_RENDER_LEDGER_INPUT");
+        // The exact input is what the person decides about.
+        expect(frame).toContain("Secret");
+        expect(frame).toContain("SHOWN_LEDGER_INPUT");
         expect(frame).not.toContain("NEVER_RENDER_LEDGER_OUTPUT");
-        await pressDecodedKey(setup, () => {
-          setup.mockInput.pressKey("d");
-        });
-        const details = await setup.waitForFrame((value) =>
-          value.includes("agent:research"),
-        );
-        expect(details).toContain("session:research");
-        expect(details).toContain("SHA-256");
-        await pressDecodedKey(setup, () => {
-          setup.mockInput.pressKey("d");
-        });
         expect(writes).toBe(0);
+        await act(async () => delay(550));
         // Oyster re-resolves live membership for every answer. The displayed
         // snapshot can still be answerable when that membership disappears.
         if (revokeMembership) currentMember = false;
-        await pressDecodedKey(setup, () => {
-          setup.mockInput.pressKey(decision === "deny" ? "2" : "1");
-        });
-        await pressDecodedKey(setup, () => {
-          setup.mockInput.pressEnter();
-        });
+        for (const key of decision === "deny"
+          ? ["card", "enter", "enter"]
+          : ["card", "left", "enter"])
+          await pressDecodedKey(setup, () => {
+            if (key === "card") setup.mockInput.pressTab({ shift: true });
+            else if (key === "left") setup.mockInput.pressArrow("left");
+            else setup.mockInput.pressEnter();
+          });
         if (revokeMembership) {
           await setup.waitForFrame((value) =>
             value.includes(
@@ -187,11 +178,19 @@ for (const { decision, revokeMembership } of [
             "Approval read requires a current member",
           );
         } else {
+          // The answer crosses the RPC and is hashed before the ledger has it.
+          const settled = decision === "approve" ? "applied" : "denied";
+          for (
+            let attempt = 0;
+            attempt < 200 && ledger.get(pending.recordId)?.state !== settled;
+            attempt++
+          )
+            await act(async () => delay(10));
           expect(
             await control.get({ recordId: pending.recordId }),
           ).toMatchObject({
             record: {
-              state: decision === "approve" ? "applied" : "denied",
+              state: settled,
               by: { kind: "human", memberId: "member:renderer" },
             },
             canAnswer: false,

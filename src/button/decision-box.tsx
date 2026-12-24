@@ -34,11 +34,6 @@ export type DecisionBoxProps = Readonly<{
   /** The surface the box is drawn on. */
   surface: TuiPresentation["colors"]["background"];
   /**
-   * Whether this box can take key presses now: it holds the keys, the pane has
-   * focus and no dialog is open over it.
-   */
-  active: boolean;
-  /**
    * Whether the card, not the composer, holds the keys. It stays true while a
    * dialog is open or the pane is unfocused: the highlight follows who holds
    * the keys, `active` only whether a press would land.
@@ -47,7 +42,9 @@ export type DecisionBoxProps = Readonly<{
   /** No press lands anywhere (unfocused pane or an open dialog): the hint row names no key. */
   paused: boolean;
   /** Tab hands the keys to the composer below, which stays visible and usable. */
-  onLeave?: (() => void) | undefined;
+  onLeave?: ((back: boolean) => void) | undefined;
+  /** A click asks for the keys. */
+  onTake?: (() => void) | undefined;
   /**
    * Esc can reach the terminal's global cancel binding before this box; the
    * frame calls this to give it to the decision's own rules instead.
@@ -80,12 +77,13 @@ export function DecisionBox({
   width,
   rows,
   surface,
-  active,
   hasKeys,
   paused,
   onLeave,
+  onTake,
   escapeRef,
 }: DecisionBoxProps) {
+  const active = hasKeys && !paused;
   const box = useRef<import("@opentui/core").BoxRenderable>(null);
   const inner = Math.max(1, width - 2);
   const narrow = width <= narrowWidth;
@@ -119,9 +117,9 @@ export function DecisionBox({
         event.preventDefault();
         dispatch({ type: "details" });
       }
-    } else if (name === "tab" && !event.shift && onLeave !== undefined) {
+    } else if (name === "tab" && onLeave !== undefined) {
       event.preventDefault();
-      onLeave();
+      onLeave(event.shift);
     } else if (
       name === "up" ||
       name === "down" ||
@@ -158,29 +156,33 @@ export function DecisionBox({
     else if (name === "escape") {
       event.preventDefault();
       dispatch({ type: "escape" });
-    } else if (name === "tab" && !event.shift && onLeave !== undefined) {
+    } else if (name === "tab" && onLeave !== undefined) {
       event.preventDefault();
-      onLeave();
+      onLeave(event.shift);
     } else if (name === "up" || name === "down") {
       event.preventDefault();
       dispatch({ type: "move", delta: name === "up" ? -1 : 1 });
     }
   };
   // The composer below stays usable: Tab goes there, and the hint says so.
-  const moved = view.hints.map((hint) =>
-    hint.keys === "↑↓" ? { ...hint, keys: "↑↓/jk" } : hint,
-  );
   // While the composer has the keys the card's own keys do nothing, so its
   // hint row names the one that matters instead. While a dialog is open or the
   // pane is unfocused no key lands for either owner, so the row rests and
   // names none.
+  const short = (text: string) =>
+    narrow ? text.replace(" or arrows", "/↑↓") : text;
+  const own = view.hints.map((hint) => ({
+    ...hint,
+    keys: short(hint.keys),
+    label: short(hint.label),
+  }));
   const hints: readonly KeyHint[] = paused
     ? []
     : !hasKeys
       ? [{ keys: "Shift+Tab", label: "answer", priority: 0 }]
       : onLeave === undefined || view.detailsOpen
-        ? moved
-        : [...moved, { keys: "Tab", label: "message", priority: 2 }];
+        ? own
+        : [...own, { keys: "Tab", label: "message", priority: 2 }];
   const compact = rows < 30;
   const content = {
     title: view.title,
@@ -260,6 +262,7 @@ export function DecisionBox({
           // Unlit rows show the box's own surface, not a second layer of it.
           backgroundColor={lit ? colors.selection : "transparent"}
           onMouseDown={() => {
+            onTake?.();
             dispatch({ type: "pick", number: entry.index + 1 });
           }}
         >

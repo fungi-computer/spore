@@ -257,7 +257,7 @@ test("fungi computer stop keeps the files and names why a stop was refused", asy
     ],
     [
       "uncertain",
-      "The Hub could not confirm cedar stopped. Run fungi computer info cedar, then try again.",
+      "The Hub could not confirm cedar stopped. It stays on while some of its files can't be saved; the Computers page shows which. Run fungi computer info cedar, then try again.",
     ],
   ] as const;
   for (const [kind, sentence] of cases) {

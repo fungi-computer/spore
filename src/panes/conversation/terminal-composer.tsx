@@ -4,7 +4,7 @@ import {
   usePaneKit,
   usePanePaste,
 } from "../../button/index.js";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, type RefObject } from "react";
 import type { TuiPresentation } from "../../button/index.js";
 import type { TerminalInputHandoff } from "../../button/index.js";
 
@@ -14,6 +14,12 @@ export type TerminalComposerProps = Readonly<{
   onSubmit: () => void;
   onKeyDown?: (event: KeyEvent) => void;
   focused: boolean;
+  /** The native editor, so a letter typed elsewhere can be handed to it. */
+  editorRef: RefObject<TextareaRenderable>;
+  /** A paste while another part has the keys still belongs to the draft. */
+  takesPaste: () => boolean;
+  /** The draft took such a paste. */
+  onPasteTaken: () => void;
   readOnly?: boolean;
   inputHandoff?: TerminalInputHandoff | undefined;
   maxHeight: number;
@@ -27,12 +33,14 @@ export function TerminalComposer({
   onSubmit,
   onKeyDown,
   focused,
+  editorRef: editor,
+  takesPaste,
+  onPasteTaken,
   readOnly = false,
   inputHandoff,
   maxHeight,
   colors,
 }: TerminalComposerProps) {
-  const editor = useRef<TextareaRenderable>(null);
   const { rendering } = usePaneKit();
   useEffect(() => {
     if (editor.current && editor.current.plainText !== value) {
@@ -55,7 +63,8 @@ export function TerminalComposer({
   const active = useNativeFocus(editor, { enabled: focused, deliver });
   usePanePaste((event) => {
     const current = editor.current;
-    if (!active || current === null) return;
+    if (current === null || (!active && !takesPaste())) return;
+    if (!active) onPasteTaken();
     if (readOnly) {
       event.preventDefault();
       return;

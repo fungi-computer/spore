@@ -41,7 +41,7 @@ async function runProof(env, timeout, args = []) {
 test("installed CLI completes its service, recovery, files and hook proof", async () => {
   const child = await runProof({}, 120_000);
   assert.equal(child.status, 0, `signal=${child.signal}\n${child.stderr}`);
-  const result = JSON.parse(child.stdout);
+  const result = JSON.parse(child.stdout.trimEnd().split("\n").at(-1));
   assert.equal(result.ownerClosed, true);
   assert.deepEqual(result.homeDirectTools, {
     read: "passed",

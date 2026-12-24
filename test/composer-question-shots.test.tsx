@@ -27,6 +27,7 @@ for (const theme of ["latte", "mocha"] as const)
             throw new Error("Missing fixtures");
           await act(page.question.ask.bind(null, color));
           await page.frame("Blue (recommended)");
+          await page.cardKeys();
           await page.shot(name("single"));
           await page.key("ARROW_DOWN");
           await page.shot(name("single-second"));
@@ -37,6 +38,8 @@ for (const theme of ["latte", "mocha"] as const)
           await page.gone("Blue (recommended)");
           await act(page.question.ask.bind(null, ship));
           await page.frame("[ ] Blue");
+          await page.cardKeys();
+          await page.key("ARROW_DOWN");
           await page.key(" ");
           await page.key("ARROW_DOWN");
           await page.key("ARROW_DOWN");
@@ -45,6 +48,7 @@ for (const theme of ["latte", "mocha"] as const)
           await page.key("ESCAPE");
           await act(page.question.ask.bind(null, ship, color, storage));
           await page.frame("of 3");
+          await page.cardKeys();
           await page.shot(name("queue-2of3"));
           await page.key("ESCAPE");
           await page.frame("Alt+↑ answer");
@@ -52,6 +56,7 @@ for (const theme of ["latte", "mocha"] as const)
           await page.key("ARROW_UP", { meta: true });
           await page.frame("Esc later");
           page.question.failAnswers(true);
+          await page.key("ARROW_DOWN");
           await page.key(" ");
           await page.key("RETURN");
           await page.frame("did not answer");

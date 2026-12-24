@@ -30,7 +30,7 @@ export async function runBoardProgram(
     createRenderer: createCliRenderer,
     createRoot,
     createWhistle,
-    enableKeymap: false,
+    enableKeymap: true,
   });
   if (application === undefined) throw new Error("A terminal is required");
   // This program has no composer to hand early typing to; its keys are its own.

@@ -1,3 +1,4 @@
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
 import { expect, test } from "bun:test";
 import { RGBA, parseKeypress, type KeyEvent } from "@opentui/core";
 import { terminalPalette } from "@fungi.computer/stipe";
@@ -45,7 +46,7 @@ async function pressEsc(setup: Setup) {
   setup.renderer.keyInput.prependListener("keypress", onKey);
   const timer = setTimeout(() => {
     decoded.reject(new Error("Esc was not decoded"));
-  }, 2_000);
+  }, hangLimitMs);
   try {
     await act(async () => {
       setup.mockInput.pressEscape();

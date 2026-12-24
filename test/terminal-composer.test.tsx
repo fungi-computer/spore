@@ -1,9 +1,30 @@
 import { expect, test } from "bun:test";
 import { TextareaRenderable, type Renderable } from "@opentui/core";
 import { testPaneRender } from "./pane-render.js";
-import { act, useState } from "react";
-import { TerminalComposer } from "../src/panes/conversation/terminal-composer.js";
+import { act, useRef, useState } from "react";
+import {
+  TerminalComposer as NativeComposer,
+  type TerminalComposerProps,
+} from "../src/panes/conversation/terminal-composer.js";
 import { useTerminalTheme } from "../src/button/terminal-theme.js";
+
+/** The composer as the conversation draws it when nothing else is on screen. */
+function TerminalComposer(
+  props: Omit<
+    TerminalComposerProps,
+    "editorRef" | "takesPaste" | "onPasteTaken"
+  >,
+) {
+  const editorRef = useRef<TextareaRenderable>(null);
+  return (
+    <NativeComposer
+      {...props}
+      editorRef={editorRef}
+      takesPaste={() => false}
+      onPasteTaken={() => undefined}
+    />
+  );
+}
 
 function findEditor(node: Renderable): TextareaRenderable | undefined {
   if (node instanceof TextareaRenderable) return node;

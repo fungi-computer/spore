@@ -5,13 +5,29 @@ import {
   failureNeedsLogin,
 } from "./user-facing-cause.js";
 import { withTerminalGoalHint } from "./goal-client.js";
-import { ScrollBoxRenderable } from "@opentui/core";
+import type {
+  KeyEvent,
+  ScrollBoxRenderable,
+  TextareaRenderable,
+} from "@opentui/core";
 import {
+  cardKeysDelay,
   useApprovalAwaiting,
   formatContextUsage,
   formatModelWithLevel,
 } from "@fungi.computer/parakeet/headless";
-import { decisionKeys, tuiDraftStorage } from "../../button/index.js";
+import {
+  ApprovalBox,
+  isPrintableKey,
+  tuiDraftStorage,
+} from "../../button/index.js";
+import {
+  giveKeys,
+  noKeyPanels,
+  questionArrived,
+  settleKeys,
+} from "./key-owner.js";
+import type { HeldKeys, KeyOwner } from "./key-owner.js";
 import {
   messageDisplayAuthor,
   terminalText,
@@ -97,7 +113,7 @@ import {
 import {
   homeFolder,
   MAX_APPROVAL_DENIAL_NOTE_LENGTH,
-  useMcpFormApprovalSource,
+  McpFormApprovals,
   type McpApprovalSource,
 } from "../../button/index.js";
 import { SlashCompletionList } from "../../button/index.js";
@@ -382,50 +398,20 @@ function TuiFrameConversation({
   const asksForDecision = (row: (typeof allAttention)[number]["row"]) =>
     row.actions?.some((action) => action.awaiting !== undefined) === true;
   const attentionRows = allAttention.filter(({ row }) => !asksForDecision(row));
-  const inspectionActive = useRef(false);
   const [attentionKey, setAttentionKey] = useState<string | null>(null);
-  const [attentionFocused, setAttentionFocused] = useState(false);
+  // The one part of this conversation that has the keys, and nothing else says so.
+  const [heldKeys, setHeldKeys] = useState<HeldKeys>({
+    owner: "message",
+    panels: noKeyPanels,
+  });
+  const take = (to: KeyOwner) => {
+    setHeldKeys((held) => giveKeys(held, to));
+  };
   const attentionIndex = Math.max(
     0,
     attentionRows.findIndex((item) => item.key === attentionKey),
   );
   const selectedAttention = attentionRows[attentionIndex];
-  const showingAttention = attentionFocused && selectedAttention !== undefined;
-  useEffect(() => {
-    if (attentionRows.length === 0) setAttentionFocused(false);
-  }, [attentionRows.length]);
-  usePaneKeyboard((event) => {
-    if (dialog.isOpen || !focused || inspectionActive.current) return false;
-    if (event.name === "up" && event.meta && selectedAttention !== undefined) {
-      setAttentionFocused(true);
-      return true;
-    }
-    if (!showingAttention) return false;
-    if (event.name === "escape" || (event.name === "down" && event.meta)) {
-      setAttentionFocused(false);
-      return true;
-    }
-    if (event.name === "up" || event.name === "down") {
-      const next =
-        attentionRows[
-          (attentionIndex +
-            (event.name === "up" ? -1 : 1) +
-            attentionRows.length) %
-            attentionRows.length
-        ];
-      if (next !== undefined) setAttentionKey(next.key);
-      return true;
-    }
-    if (event.name === "return") {
-      const action = selectedAttention.row.actions?.[0];
-      if (action !== undefined) {
-        setAttentionFocused(false);
-        void rowActions.execute(selectedAttention.entryId, action);
-      }
-      return true;
-    }
-    return false;
-  });
   const serviceRecovery = useServiceRecovery({
     observation: sessionStatus.observation.status,
     reconnect: sessionStatus.reconnect,
@@ -578,7 +564,33 @@ function TuiFrameConversation({
             (row) =>
               row.id === inspection.rowId && row.inspection !== undefined,
           );
-  inspectionActive.current = inspectedRow !== undefined;
+  // A card sits above the composer, never over it. Who has the keys is settled
+  // while rendering, so no key can land on a part that just lost them.
+  const takeover = slash.awaiting.current;
+  const approvals = slash.interactions.approvals;
+  const approval = approvals.current;
+  const keys = settleKeys(heldKeys, {
+    approvals: approvals.cards.map(({ key }) => key),
+    approval: approval?.key,
+    question: takeover?.key,
+    requests: slash.interactions.awaiting.requests,
+    plan: inspectedRow === undefined ? undefined : inspection,
+    attention: selectedAttention !== undefined,
+    draft: composer.draft !== "",
+  });
+  if (keys !== heldKeys) setHeldKeys(keys);
+  const { owner, arriving } = keys;
+  useEffect(() => {
+    if (arriving !== true) return;
+    const timer = setTimeout(() => {
+      setHeldKeys(questionArrived);
+    }, cardKeysDelay);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [arriving, takeover?.key]);
+  const paused = !focused || dialog.isOpen;
+  const showingAttention = owner === "attention";
   const inspectionScroll = useRef<ScrollBoxRenderable>(null);
   const inspectionRows = inspectedRow?.inspection?.rows;
   const [inspectionContent, setInspectionContent] = useState<
@@ -620,31 +632,78 @@ function TuiFrameConversation({
   ]
     .filter(Boolean)
     .join(" · ");
-  const inspectionHints = "↑/↓ scroll · Esc back to draft";
+  const inspectionHints =
+    owner === "plan" && !paused ? "↑/↓ scroll · Esc close" : "";
+  const editor = useRef<TextareaRenderable>(null);
+  /** Hand a letter typed on a card or a panel to the message, nothing lost. */
+  const typeMessage = (event: KeyEvent) => {
+    take("message");
+    editor.current?.focus();
+    editor.current?.handleKeyPress(event);
+  };
   usePaneKeyboard((event) => {
-    if (
-      !focused ||
-      dialog.isOpen ||
-      slash.interactions.open !== undefined ||
-      inspectedRow === undefined
-    )
-      return false;
-    if (event.name === "escape") {
-      store.inspect(undefined);
+    if (paused || slash.interactions.open !== undefined) return false;
+    const { name } = event;
+    if (name === "up" && event.meta) {
+      if (slash.awaiting.total > 0) store.awaiting.focus();
+      else if (selectedAttention !== undefined) take("attention");
+      else return false;
       return true;
     }
-    const direction =
-      event.name === "up" || event.name === "pageup"
-        ? -1
-        : event.name === "down" || event.name === "pagedown"
-          ? 1
-          : 0;
-    if (direction === 0) return false;
-    inspectionScroll.current?.scrollBy(
-      direction,
-      event.name.startsWith("page") ? "viewport" : "step",
-    );
-    return true;
+    if (owner !== "attention" && owner !== "plan") return false;
+    if (name === "tab") {
+      take(event.shift && approval !== undefined ? "approval" : "message");
+      return true;
+    }
+    if (owner === "plan") {
+      if (name === "escape") {
+        store.inspect(undefined);
+        return true;
+      }
+      if (/^(?:up|down|pageup|pagedown)$/u.test(name)) {
+        inspectionScroll.current?.scrollBy(
+          name.endsWith("up") ? -1 : 1,
+          name.startsWith("page") ? "viewport" : "step",
+        );
+        return true;
+      }
+    } else if (selectedAttention !== undefined) {
+      if (name === "escape" || (name === "down" && event.meta)) {
+        take("message");
+        return true;
+      }
+      if (name === "up" || name === "down") {
+        const next =
+          attentionRows[
+            (attentionIndex + (name === "up" ? -1 : 1) + attentionRows.length) %
+              attentionRows.length
+          ];
+        if (next !== undefined) setAttentionKey(next.key);
+        return true;
+      }
+      if (name === "return") {
+        const action = selectedAttention.row.actions?.[0];
+        if (action !== undefined) {
+          take("message");
+          void rowActions.execute(selectedAttention.entryId, action);
+        }
+        return true;
+      }
+    }
+    if (
+      !event.ctrl &&
+      !event.meta &&
+      !event.option &&
+      !event.super &&
+      !event.hyper &&
+      name !== "return" &&
+      isPrintableKey(event)
+    ) {
+      event.preventDefault();
+      typeMessage(event);
+      return true;
+    }
+    return false;
   });
   // The host's append-only startup failures retain their separate identities.
   const initialErrorsSeen = useRef(0);
@@ -658,37 +717,6 @@ function TuiFrameConversation({
     if (initialCommandNotice !== undefined)
       toast.show({ variant: "info", message: initialCommandNotice });
   }, [initialCommandNotice, toast]);
-  // A waiting decision sits above the composer, never over it. Who has the
-  // keys is decided when a card arrives (a draft being typed keeps them) and
-  // again whenever the person asks to answer (Alt+Up, /answer, a row's action),
-  // which hands them to the card. Tab and Shift+Tab swap them after that.
-  // It is derived while rendering, so a draft never loses the keys for a frame.
-  const takeover = slash.awaiting.current;
-  const takeoverKey = takeover?.key;
-  const requests = slash.interactions.awaiting.requests;
-  const [owner, setOwner] = useState(() => ({
-    key: takeoverKey,
-    requests,
-    composer: takeoverKey !== undefined && composer.draft !== "",
-  }));
-  let keys = owner;
-  if (owner.key !== takeoverKey || owner.requests !== requests) {
-    keys = {
-      key: takeoverKey,
-      requests,
-      // Only a card's arrival can leave the keys with a draft.
-      composer:
-        owner.requests === requests &&
-        takeoverKey !== undefined &&
-        composer.draft !== "",
-    };
-    setOwner(keys);
-  }
-  const composerKeys = keys.composer;
-  const cardHasKeys = takeover !== undefined && !composerKeys;
-  const giveKeys = (to: "card" | "composer") => {
-    setOwner({ ...keys, composer: to === "composer" });
-  };
   // Esc may arrive through the terminal's cancel binding; the decision gets it.
   const decisionEscape = useRef<(() => void) | undefined>(undefined);
   const escapeDecision = () => {
@@ -697,28 +725,15 @@ function TuiFrameConversation({
     escape();
     return true;
   };
-  usePaneKeyboard((event) => {
-    if (dialog.isOpen || !focused || inspectionActive.current) return false;
-    if (event.name === "up" && event.meta && slash.awaiting.total > 0) {
-      slash.store.awaiting.focus();
-      return true;
-    }
-    return false;
-  });
   const approvalWidth = width - 2;
   const awaitingApproval = {
     store: slash.store,
-    enabled: focused,
     home: homeFolder(),
     width: approvalWidth,
     noteLimit: MAX_APPROVAL_DENIAL_NOTE_LENGTH,
     onFailure: reportApprovalFailure,
   };
   useApprovalAwaiting({ ...awaitingApproval, source: mcpApprovals });
-  useApprovalAwaiting({
-    ...awaitingApproval,
-    source: useMcpFormApprovalSource({ session, enabled: focused }),
-  });
   useInteractionDialog({
     dialog,
     colors,
@@ -786,9 +801,8 @@ function TuiFrameConversation({
     interaction: rowActions.selecting
       ? "actions"
       : dialog.isOpen ||
-          cardHasKeys ||
+          owner !== "message" ||
           slash.interactions.open !== undefined ||
-          inspectedRow !== undefined ||
           slash.open
         ? "prompt"
         : null,
@@ -828,7 +842,7 @@ function TuiFrameConversation({
       escapeDecision() ||
       ((slash.open ||
         slash.interactions.open !== undefined ||
-        inspectedRow !== undefined) &&
+        owner === "plan") &&
         slashRef.current.dismiss()),
   });
   // The failure stays on screen after a sign-in; the sign-in decides whether
@@ -905,7 +919,9 @@ function TuiFrameConversation({
     )
     .sort((a, b) => a.chip.order - b.chip.order || a.entryOrder - b.entryOrder);
   const waitingOnAnswer =
-    (allAttention.length > 0 || slash.awaiting.total > 0) &&
+    (allAttention.length > 0 ||
+      slash.awaiting.total > 0 ||
+      approvals.cards.length > 0) &&
     (displayedState.kind === "idle" ||
       displayedState.kind === "waiting_for_you");
   // A host-owned selection wins; without one, the last reply names the model.
@@ -995,14 +1011,38 @@ function TuiFrameConversation({
           emptyState={emptyState}
           detailsRequest={detailsRequest}
           groupRequest={groupRequest}
-          inputEnabled={focused && !dialog.isOpen && inspectedRow === undefined}
+          inputEnabled={!paused && owner !== "plan"}
           presentation={presentation}
           sessionAddress={session.address}
           terminalWidth={width}
         />
       </SignInRequiredContext.Provider>
       <box flexShrink={0}>
-        {slash.open && !dialog.isOpen && !cardHasKeys ? (
+        <McpFormApprovals session={session} awaiting={awaitingApproval} />
+        {approval === undefined ? null : (
+          <ApprovalBox
+            key={approval.key}
+            card={approval}
+            position={approvals.position}
+            total={approvals.cards.length}
+            colors={colors}
+            surface={surface}
+            width={width - 2 * inset}
+            rows={height}
+            hasKeys={owner === "approval"}
+            paused={paused}
+            onMove={store.approvals.move}
+            onTake={() => {
+              take("approval");
+            }}
+            onLeave={(back) => {
+              take(back && takeover !== undefined ? "question" : "message");
+            }}
+            onType={typeMessage}
+            escapeRef={decisionEscape}
+          />
+        )}
+        {slash.open && !dialog.isOpen && owner === "message" ? (
           <SlashCompletionList
             slash={slash}
             colors={colors}
@@ -1023,14 +1063,14 @@ function TuiFrameConversation({
             surface={surface}
             width={width - 2 * inset}
             rows={height}
-            {...decisionKeys({
-              focused,
-              dialogOpen: dialog.isOpen,
-              cardHasKeys,
-            })}
-            escapeRef={cardHasKeys ? decisionEscape : undefined}
-            onLeave={() => {
-              giveKeys("composer");
+            hasKeys={owner === "question"}
+            paused={paused}
+            escapeRef={owner === "question" ? decisionEscape : undefined}
+            onTake={() => {
+              take("question");
+            }}
+            onLeave={(back) => {
+              take(back && approval !== undefined ? "approval" : "message");
             }}
           />
         )}
@@ -1044,9 +1084,18 @@ function TuiFrameConversation({
             ›{" "}
           </text>
           <TerminalComposer
-            focused={
-              focused && !dialog.isOpen && !showingAttention && !cardHasKeys
+            editorRef={editor}
+            focused={!paused && owner === "message"}
+            takesPaste={() =>
+              !paused &&
+              (owner === "plan" ||
+                owner === "attention" ||
+                (owner === "approval" &&
+                  approval?.snapshot().state.step !== "why-not"))
             }
+            onPasteTaken={() => {
+              take("message");
+            }}
             readOnly={composer.recallState.kind === "recalling"}
             inputHandoff={inputHandoff}
             maxHeight={maxRows}
@@ -1054,20 +1103,17 @@ function TuiFrameConversation({
             onKeyDown={(event) => {
               const current = slashRef.current;
               if (
-                takeover !== undefined &&
+                (approval !== undefined || takeover !== undefined) &&
                 event.name === "tab" &&
                 event.shift &&
                 !event.ctrl &&
                 !event.meta
               ) {
                 event.preventDefault();
-                giveKeys("card");
+                take(approval === undefined ? "question" : "approval");
                 return;
               }
               if (
-                focused &&
-                !dialog.isOpen &&
-                !showingAttention &&
                 !current.open &&
                 event.name === "up" &&
                 event.eventType === "press" &&
@@ -1262,6 +1308,9 @@ function TuiFrameConversation({
             flexDirection="column"
             flexShrink={1}
             height={inspectionBodyHeight + 1}
+            onMouseDown={() => {
+              take("plan");
+            }}
           >
             <box
               flexDirection="row"
