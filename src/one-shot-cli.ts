@@ -69,7 +69,7 @@ export async function runOneShotCli(
         options.reasoning !== undefined
       )
         throw new Error(
-          "Session model selection requires the shared Local preference contract",
+          "fungi run does not take --model, --provider or --reasoning. It uses the Agent's own model.",
         );
       const manager = dependencies.createServiceManager();
       const signals = options.signals ?? process;

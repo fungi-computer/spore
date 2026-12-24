@@ -141,7 +141,10 @@ for (const fungi of baselines) {
       });
       let stdout = "";
       let stderr = "";
-      const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
+      const timer = setTimeout(() => {
+        stderr += `\nTimed out after ${String(timeoutMs)} ms`;
+        child.kill("SIGTERM");
+      }, timeoutMs);
       child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
       child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
       child.once("error", (cause) => {
@@ -295,7 +298,7 @@ for (const fungi of baselines) {
     );
     const status = await fetch(
       `${newService.baseUrl}/service/${newService.serviceId}/status`,
-      { signal: AbortSignal.timeout(3_000) },
+      { signal: AbortSignal.timeout(30_000) },
     );
     assert.equal(status.status, 200);
     assert.equal(

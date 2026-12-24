@@ -74,7 +74,7 @@ test("slash model saves update one mounted frame without duplicate commands", as
           },
           prepareClientExtensions: noOpClientExtensions,
           createServiceManager: () => ({
-            models: async () => models,
+            models: async () => ({ models, failures: [] }),
             auth: async () => configuredModelAccess(models),
             connect: async () => ({
               agentId: "agent-fixture",

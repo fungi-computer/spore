@@ -30,7 +30,7 @@ const source: TuiModelSource = {
     scope: "user",
     policy: { loginAllowed: () => true },
   },
-  models: () => Promise.resolve([]),
+  models: () => Promise.resolve({ models: [], failures: [] }),
   modelPreference: {
     read: () =>
       Promise.resolve({ providerId: "openai", modelId: "next-model" }),

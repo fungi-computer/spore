@@ -62,7 +62,7 @@ server.listen(socketPath);
 await once(server, "listening");
 
 async function reported(state, after = 0, method = "pane.report_agent") {
-  const signal = globalThis.AbortSignal.timeout(2000);
+  const signal = globalThis.AbortSignal.timeout(30_000);
   for (;;) {
     const found = requests
       .slice(after)

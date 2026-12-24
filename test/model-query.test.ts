@@ -23,7 +23,7 @@ function modelSource(identity: string): TuiModelSource {
       scope: "user",
       policy: { loginAllowed: () => true },
     },
-    models: () => Promise.resolve([]),
+    models: () => Promise.resolve({ models: [], failures: [] }),
     effectiveModel: () =>
       Promise.resolve({
         agentName: "Shiitake",
@@ -75,29 +75,32 @@ test("Local model reads refresh through Agar's client instead of inheriting its 
   const source: TuiModelSource = {
     ...base,
     models: () =>
-      Promise.resolve([
-        {
-          providerId: "fungi",
-          providerName: "Fungi",
-          id: `model-${String(revision)}`,
-          name: "Fixture",
-          reasoning: [],
-        },
-      ]),
+      Promise.resolve({
+        failures: [],
+        models: [
+          {
+            providerId: "fungi",
+            providerName: "Fungi",
+            id: `model-${String(revision)}`,
+            name: "Fixture",
+            reasoning: [],
+          },
+        ],
+      }),
     effectiveModel: async (signal) => ({
       ...(await base.effectiveModel(signal)),
       modelId: `model-${String(revision)}`,
     }),
   };
   try {
-    expect((await client.query(modelCatalogQuery(source)))[0]?.id).toBe(
+    expect((await client.query(modelCatalogQuery(source))).models[0]?.id).toBe(
       "model-0",
     );
     expect((await client.query(effectiveModelQuery(source))).modelId).toBe(
       "model-0",
     );
     revision = 1;
-    expect((await client.query(modelCatalogQuery(source)))[0]?.id).toBe(
+    expect((await client.query(modelCatalogQuery(source))).models[0]?.id).toBe(
       "model-1",
     );
     expect((await client.query(effectiveModelQuery(source))).modelId).toBe(

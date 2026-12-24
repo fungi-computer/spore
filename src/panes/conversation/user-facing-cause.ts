@@ -42,6 +42,7 @@ export function failureNeedsLogin(cause: string): boolean {
   return (
     cause.includes("No signed-in model provider") ||
     cause.includes("sign-in has expired. Run /login to sign in again.") ||
+    cause.includes("Sign in to Fungi again") ||
     (/\bHTTP 401\b/iu.test(cause) && !cause.includes("Couldn't refresh your "))
   );
 }
@@ -50,11 +51,25 @@ export function failureNeedsLogin(cause: string): boolean {
 export function turnFailureHint(
   cause: string,
   failure: string | undefined,
+  /** Whether the model that would answer now still lacks a sign-in. */
+  signInRequired = true,
 ): string {
   if (failureNeedsFolder(cause)) return "";
-  if (cause.includes("No signed-in model provider"))
-    return "/login · connect a model";
-  if (failureNeedsLogin(cause)) return "/login · sign in again";
+  if (failureNeedsLogin(cause)) {
+    if (cause.includes("No signed-in model provider"))
+      return signInRequired
+        ? "/login · connect a model"
+        : "/retry · or type a new instruction";
+    // A saved API key can be present and still refused.
+    return signInRequired
+      ? "/login · sign in again"
+      : "/retry · or /login · sign in again";
+  }
+  // Asking the same account again cannot work before its limit resets.
+  if (cause.includes("usage limit reached"))
+    return "/model · choose another model · /login · use another account";
+  if (cause.includes("Add credits to "))
+    return "/retry after adding credit · /model · choose another model";
   return failure === "admission"
     ? "/retry · or edit and submit the draft"
     : "/retry · /continue · or type a new instruction";

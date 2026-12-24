@@ -40,7 +40,6 @@ for (const width of [80, 160])
       loop: {
         loopId: "sigil-gutter",
         origin: "human",
-        expiresAt: null,
         prompt: "Keep watching the build",
         mode: "self_paced",
         cron: null,

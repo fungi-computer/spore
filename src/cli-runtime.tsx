@@ -55,6 +55,7 @@ import {
   type SelectedSessionDependencies,
 } from "./selected-session.js";
 import type { TuiSessionMount } from "./session-navigation.js";
+import { refreshingModelAccount } from "./button/model-query.js";
 import { validateTuiSelection } from "./session-navigation.js";
 import type { TuiCliOptions } from "./tui-cli-contract.js";
 
@@ -275,7 +276,10 @@ export async function runTuiCli(
       });
       const serviceManager = dependencies.createServiceManager();
       const accountContext: ModelAccountContext = {
-        owner: localAccountOwner(serviceManager, dependencies.loginProviders),
+        owner: refreshingModelAccount(
+          localAccountOwner(serviceManager, dependencies.loginProviders),
+          terminal.queryClient,
+        ),
         host: "local",
         scope: "user",
         policy: { loginAllowed },

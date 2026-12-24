@@ -1,9 +1,30 @@
 import { useEffect, useRef } from "react";
 import {
   contributeSessionCommands,
+  type ModelAccountContext,
   type ParakeetSession,
 } from "@fungi.computer/parakeet/headless";
 import type { WhistleRuntime } from "@fungi.computer/whistle";
+
+/** Where a provider shows a subscription's remaining allowance. */
+const usageUrls = new Map([["openai", "https://chatgpt.com/settings/usage"]]);
+
+/** Subscriptions among this person's logins; a Fungi Team pays with credit. */
+async function subscribedProviders(
+  account: ModelAccountContext | undefined,
+  signal: AbortSignal,
+) {
+  const access = (await account?.owner.access(signal)) ?? [];
+  return access
+    .filter(
+      ({ type, providerId }) => type === "oauth" && providerId !== "fungi",
+    )
+    .map(({ providerId, providerName }) => ({
+      providerId,
+      name: providerName,
+      usageUrl: usageUrls.get(providerId),
+    }));
+}
 
 /**
  * A selected Session owns its host commands: Session reading, the queue,
@@ -14,6 +35,8 @@ export function useSessionControls(
   input: Readonly<{
     session: ParakeetSession;
     commands: Pick<WhistleRuntime, "contribute">;
+    /** This person's model logins; undefined when the host has none. */
+    account: ModelAccountContext | undefined;
     resume: (() => void | Promise<void>) | undefined;
     create: (() => void | Promise<void>) | undefined;
     onForked: ((sessionId: string) => void | Promise<void>) | undefined;
@@ -32,6 +55,8 @@ export function useSessionControls(
       sourceId: "tui-session",
       namespace: "session",
       sessionResumeAvailable: available,
+      subscriptions: (signal) =>
+        subscribedProviders(view.current.account, signal),
       sessionResume: async () => {
         if (selected()) await view.current.resume?.();
       },

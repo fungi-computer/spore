@@ -121,7 +121,7 @@ for (const [providerId, status, preferenceProviderId, expected] of [
                   },
                 ],
               }),
-              models: async () => [],
+              models: async () => ({ models: [], failures: [] }),
               auth: async () => {
                 if (status === "auth unavailable")
                   throw new Error("Local account status unavailable");

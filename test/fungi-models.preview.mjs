@@ -332,14 +332,16 @@ try {
         initialTheme: "terminal",
         modelSource: {
           identity: host.databasePath,
-          models: async () =>
-            models.getModels("fungi").map((m) => ({
+          models: async () => ({
+            failures: [],
+            models: models.getModels("fungi").map((m) => ({
               providerId: m.provider,
               providerName: "Fungi",
               id: m.id,
               name: m.name,
               reasoning: [],
             })),
+          }),
           effectiveModel: (signal) => host.effectiveModel(sessionId, signal),
           modelPreference: session.modelPreference,
         },

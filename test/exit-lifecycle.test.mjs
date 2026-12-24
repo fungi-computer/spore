@@ -39,7 +39,7 @@ test("external renderer destruction closes the client without destroying twice",
             closes++;
           },
         }),
-        models: async () => [],
+        models: async () => ({ models: [], failures: [] }),
       }),
       loadThemePreference: async () => ({ theme: "terminal" }),
       renderConnecting: () => undefined,
@@ -89,7 +89,7 @@ for (const signal of ["SIGHUP", "SIGTERM"]) {
               closes++;
             },
           }),
-          models: async () => [],
+          models: async () => ({ models: [], failures: [] }),
         }),
         loadThemePreference: async () => ({ theme: "terminal" }),
         renderConnecting: () => undefined,
@@ -363,7 +363,7 @@ test("an unavailable stream on the same protocol keeps ordinary reconnect availa
   let reconnectHandled;
   // Decode eagerly so reconnect's error boundary cannot swallow a stale shape.
   const serviceStatus = liveServiceStatusSchema.parse({
-    protocol: 6,
+    protocol: 7,
     version: "b".repeat(64),
     serviceId: localServiceIds.service.generate(),
     pid: 1,

@@ -32,6 +32,7 @@ let project: string;
 let store: string;
 let source: string;
 let owner: LocalExtensions;
+let publishVersion: (version: string) => Promise<void>;
 
 beforeAll(async () => {
   scratch = await realpath(await mkdtemp(join(tmpdir(), "fungi-ext-skills-")));
@@ -46,10 +47,6 @@ beforeAll(async () => {
     mkdir(join(work, "skills", "greeter"), { recursive: true }),
     mkdir(join(work, "skills", "closer"), { recursive: true }),
   ]);
-  await writeFile(
-    join(work, "package.json"),
-    `${JSON.stringify({ name: "fungi-acme", version: "1.0.0", private: true, fungi: { id: "acme-tools", skills: "./skills" } })}\n`,
-  );
   for (const name of ["greeter", "closer"])
     await writeFile(
       join(work, "skills", name, "SKILL.md"),
@@ -63,9 +60,16 @@ beforeAll(async () => {
     );
   git(scratch, "init", "-q", "--bare", "-b", "main", bare);
   git(work, "init", "-q", "-b", "main");
-  git(work, "add", "-A");
-  git(work, "commit", "-qm", "acme");
-  git(work, "push", "-q", bare, "HEAD:main");
+  publishVersion = async (version) => {
+    await writeFile(
+      join(work, "package.json"),
+      `${JSON.stringify({ name: "fungi-acme", version, private: true, fungi: { id: "acme-tools", skills: "./skills" } })}\n`,
+    );
+    git(work, "add", "-A");
+    git(work, "commit", "-qm", version);
+    git(work, "push", "-q", bare, "HEAD:main");
+  };
+  await publishVersion("1.0.0");
   source = `git+file://${bare}#main`;
   owner = localExtensions({ home });
 });
@@ -349,4 +353,27 @@ test("enable skills and disable skills toggle them for the folder's Agent", asyn
   expect(await enabledSkills()).toEqual(["acme-tools"]);
   await run("disable");
   expect(await enabledSkills()).toEqual([]);
+});
+
+test("adding a newer version names where the old one stays and how to update it", async () => {
+  expect(await add({ skills: true })).not.toContain("older version");
+  await owner.enableProject(project, "acme-tools");
+  await publishVersion("1.1.0");
+  const output = await add({ skills: false });
+  expect(output).toContain(
+    `An older version stays in use here until you update it:
+  1.0.0 in project ${project}
+    fungi extension enable project acme-tools -C ${project}
+  1.0.0 skills for the Agent in ${store}
+    fungi extension disable skills acme-tools ${store} && fungi extension enable skills acme-tools ${store}
+`,
+  );
+  // The printed command is the one that works.
+  await runFungiCli(
+    ["extension", "enable", "project", "acme-tools", "-C", project],
+    { cwd: home, stdout: { write: () => true } },
+    {},
+    home,
+  );
+  expect(await add({ skills: false })).not.toContain(`in project ${project}`);
 });

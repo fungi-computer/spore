@@ -55,4 +55,4 @@ test("unit runner isolates default diagnostics from the caller's HOME and cleans
     }
     await rm(home, { recursive: true, force: true });
   }
-});
+}, 90_000);

@@ -3,7 +3,10 @@ import { terminalText } from "./button/terminal-text.js";
 import process from "node:process";
 import { StringDecoder } from "node:string_decoder";
 import { replayKey } from "@fungi.computer/cairn";
+import { mcpFormApprovalContract } from "@fungi.computer/truffle";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type {
   Accepted,
   PromptCommand,
@@ -129,6 +132,32 @@ function frameTerminals(frame: SessionFrame): readonly SessionTerminal[] {
   return frame.kind === "reset" ? frame.baseline.terminals : frame.terminals;
 }
 
+const decodeApprovals = Schema.decodeUnknownOption(
+  mcpFormApprovalContract.projection.schema,
+);
+
+/** The question a frame shows to a person; `fungi run` has nobody to ask. */
+function frameApproval(frame: SessionFrame) {
+  if (frame.kind !== "reset" && frame.kind !== "update") return undefined;
+  const { extensions } = frame.kind === "reset" ? frame.baseline : frame;
+  const slot = extensions[mcpFormApprovalContract.id];
+  if (slot?.status !== "running") return undefined;
+  return Option.getOrUndefined(decodeApprovals(slot.value))?.pending[0];
+}
+
+/** The Agent needs a decision, so an unattended run cannot continue. */
+class OneShotApprovalRequired extends Error {
+  override readonly name = "OneShotApprovalRequired";
+  constructor(pending: NonNullable<ReturnType<typeof frameApproval>>) {
+    const { review, approval } = pending;
+    super(
+      review === undefined
+        ? `This run stopped because the Agent asked for approval: ${approval.record.description.title} fungi run cannot ask you. Open fungi in this folder to answer.`
+        : `This run stopped because a command needs your approval: ${review.command}\nfungi run cannot ask you. Open fungi in this folder to answer, or allow every command with: fungi run --yolo`,
+    );
+  }
+}
+
 function oneShotFailure(cause: unknown, message: string): Error {
   return cause instanceof Error ? cause : new Error(message, { cause });
 }
@@ -247,6 +276,8 @@ async function consumeSessionSettlement(
       frame.kind === "tool_output"
     )
       continue;
+    const approval = frameApproval(frame);
+    if (approval !== undefined) throw new OneShotApprovalRequired(approval);
     state = reduceSettlementState(state, frame, commandId);
     const terminal = state.terminal;
     if (terminal === undefined) continue;
@@ -291,12 +322,7 @@ export async function runOneShot(
     abortController.abort();
   };
   const startSessionAbort = () => {
-    if (
-      !cancellation.requested ||
-      !abortOnSignal ||
-      !cancellation.accepted ||
-      cancellation.abortStarted
-    )
+    if (!abortOnSignal || !cancellation.accepted || cancellation.abortStarted)
       return;
     cancellation.abortStarted = true;
     try {
@@ -395,6 +421,8 @@ export async function runOneShot(
   try {
     await runTuiEffect(program, { signal: abortController.signal });
   } catch (cause) {
+    // Nobody will answer, so do not leave the turn waiting behind this exit.
+    if (cause instanceof OneShotApprovalRequired) startSessionAbort();
     failures.unshift(
       cancellation.requested
         ? new Error("fungi run cancelled")

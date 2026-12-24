@@ -714,7 +714,7 @@ test("rejects launch-time model selection before fresh, latest, or picked Sessio
         { createServiceManager: () => manager },
       ),
     ),
-    /Session model selection requires the shared Local preference contract/u,
+    /fungi does not take --model, --provider or --reasoning/u,
   );
   assert.equal(connections, 0);
 
@@ -738,7 +738,7 @@ test("rejects launch-time model selection before fresh, latest, or picked Sessio
           },
         ),
       ),
-      /Session model selection requires the shared Local preference contract/u,
+      /fungi does not take --model, --provider or --reasoning/u,
     );
     assert.equal(resumes, 0);
     assert.equal(pickerRenders, 0);
@@ -884,7 +884,7 @@ test("runTuiCli does not open a Session after its renderer dies during startup",
             sessions: [],
             problems: [],
           }),
-          models: async () => [],
+          models: async () => ({ models: [], failures: [] }),
           connect: async () => ({
             sandboxStatus: async () => ({
               mode: "full-access",
@@ -1124,7 +1124,10 @@ async function withCli(
               sessions: [],
               problems: [],
             }),
-            models: async () => preferences.listModels?.() ?? [],
+            models: async () => ({
+              models: (await preferences.listModels?.()) ?? [],
+              failures: [],
+            }),
             auth,
             connect: async () => {
               await beforeFrame?.(setup);

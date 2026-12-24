@@ -72,7 +72,19 @@ export function useModelControls({
           sourceId: "tui-session",
           namespace: "session",
           models: settings.models,
-          refreshModels: source.models,
+          failures: settings.failures,
+          refreshModels: async (signal, providerId) => {
+            const { models, failures } = await source.models(signal);
+            const failure = failures.find(
+              (one) => one.providerId === providerId,
+            );
+            if (
+              failure !== undefined &&
+              !models.some((one) => one.providerId === providerId)
+            )
+              throw new Error(failure.message);
+            return models;
+          },
           effectiveModel: source.effectiveModel,
         },
       ),
@@ -81,6 +93,7 @@ export function useModelControls({
     commands,
     preference,
     settings?.models,
+    settings?.failures,
     source?.account,
     source?.effectiveModel,
   ]);
@@ -93,16 +106,26 @@ export function useModelControls({
       : { provider: effective.providerId, model: effective.modelId };
   // The same observation the footer's model selection reads; shares its cache.
   const effectiveModel = useQuery(effectiveModelQuery(source));
+  // While the service still answers, nobody knows whether a sign-in is missing.
+  const modelPending = source !== undefined && effectiveModel.isPending;
   const signInRequired =
     selectedModel === undefined ||
     effectiveModel.data?.credential.kind === "missing" ||
     loginNotice !== undefined;
   const selectedReasoning = effective?.reasoning;
+  // Whose login pays: a sign-in, a saved key, or the shell variable it came from.
+  const credential = effectiveModel.data?.credential;
+  const selectedAccount =
+    credential === undefined || credential.kind === "missing"
+      ? undefined
+      : credential.source;
   return {
     loginNotice,
     selectedModel,
     selectedReasoning,
+    selectedAccount,
     refresh,
     signInRequired,
+    modelPending,
   };
 }

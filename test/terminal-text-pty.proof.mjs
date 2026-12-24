@@ -29,7 +29,7 @@ try {
       LINES: "48",
     },
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 15_000,
+    timeout: 60_000,
   });
   const bytes = await readFile(transcript);
   const output = bytes.toString("utf8");

@@ -121,17 +121,18 @@ resume), or reopen the latest with --last.
 ${sessionOptions}
 `,
     sessions: `Usage: fungi sessions list [-C dir]
-       fungi sessions resume <number|session-id|prefix> [-C dir]
-       fungi sessions resume --last [-C dir]
+       fungi sessions resume <number|session-id|prefix> [options]
+       fungi sessions resume --last [options]
        fungi sessions show <id>|--last [-C dir] [--errors] [--json]
        fungi sessions status [id|--last] [-C dir] [--json]
        fungi sessions watch <id>|--last [-C dir] [--errors] [--json]
 
 List the same recent-first Sessions as the TUI picker. Resume by the number,
 full Session ID, or a unique ID prefix shown in the list; --last chooses the
-latest. Show and watch inspect at most 100 messages through the authenticated
-Local service. Status prints a stable schemaVersion 2 state for automation;
-without an ID it selects the latest Session in this project.
+latest. Resume takes the options in fungi help resume. Show and watch inspect
+at most 100 messages through the authenticated Local service. Status prints a
+stable schemaVersion 2 state for automation; without an ID it selects the
+latest Session in this project.
 `,
     run: `Usage: fungi run [prompt] [options]
 

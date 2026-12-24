@@ -83,8 +83,9 @@ const modelSource = {
       label: "Sign in to Fungi",
     }),
   models: () =>
-    Promise.resolve(
-      [
+    Promise.resolve({
+      failures: [],
+      models: [
         ["anthropic", "Anthropic", "claude-sonnet-5", "Claude Sonnet 5"],
         ["fungi", "Fungi", "@fungi/luna", "Luna"],
         ["openai", "OpenAI", "gpt-6-sol", "GPT-6 Sol"],
@@ -96,7 +97,7 @@ const modelSource = {
         name: name ?? "",
         reasoning: ["low", "medium", "high"] as const,
       })),
-    ),
+    }),
   modelPreference: {
     read: () => Promise.resolve(null),
     set: () => Promise.resolve(),

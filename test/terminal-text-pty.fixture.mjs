@@ -129,7 +129,7 @@ try {
               close: () => Promise.resolve(),
             };
           },
-          models: async () => [],
+          models: async () => ({ models: [], failures: [] }),
         };
         return manager;
       },

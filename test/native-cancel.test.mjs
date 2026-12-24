@@ -169,7 +169,7 @@ for (const deferredNotifications of [false, true]) {
                   },
                   close: async () => undefined,
                 }),
-                models: async () => [],
+                models: async () => ({ models: [], failures: [] }),
               }),
               createWhistle: () => commands,
               enableKeymap: true,

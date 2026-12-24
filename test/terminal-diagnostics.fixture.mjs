@@ -107,7 +107,7 @@ async function runSession() {
               databasePath: join(home, "agent.sqlite"),
               close: async () => undefined,
             }),
-            models: async () => [],
+            models: async () => ({ models: [], failures: [] }),
           }),
           createRenderer: async () => {
             setup = await createTestRenderer({

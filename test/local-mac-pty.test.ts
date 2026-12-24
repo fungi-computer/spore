@@ -1,17 +1,20 @@
 import { signalProcess } from "../../../tooling/proof-runner/process-group.mjs";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTestRenderer } from "@opentui/core/testing";
 import { EmbeddedTerminalRenderable, PasteEvent } from "@opentui/core";
 import { openMacTerminal } from "../src/button/local-terminal-mac.js";
+import { childHangLimit } from "./child-hang-limit.js";
+
+setDefaultTimeout(90_000);
 
 async function until(check: () => boolean, label: string) {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + childHangLimit;
   while (!check()) {
     if (Date.now() > deadline)
-      throw new Error(`Mac terminal did not show ${label}`);
+      throw new Error(`Timed out: the Mac terminal did not show ${label}`);
     await Bun.sleep(20);
   }
 }

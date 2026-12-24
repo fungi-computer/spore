@@ -88,7 +88,7 @@ export function validateTuiSelection(options: TuiCliOptions): void {
     options.reasoning !== undefined
   )
     throw new Error(
-      "Session model selection requires the shared Local preference contract",
+      "fungi does not take --model, --provider or --reasoning. Open the chat, then choose with /model and /thinking.",
     );
 }
 

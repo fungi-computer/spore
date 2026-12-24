@@ -1,6 +1,10 @@
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { LocalExtensions } from "@fungi.computer/truffle/extensions";
+import { quote } from "shell-quote";
+import type {
+  LocalExtensions,
+  OlderExtensionUse,
+} from "@fungi.computer/truffle/extensions";
 import type { LocalProgram } from "./panes/terminal/index.js";
 
 export const extensionCommandHelp = `Usage: fungi extension add <git-url | npm-spec | path> [--skills | --no-skills]
@@ -21,7 +25,9 @@ capabilities the extension declares; that Agent uses them from its next start.
 itself, for you on this machine; it then shows in fungi login and /login as
 "from <id>", and applies the next time Fungi opens its models.
 Installed extensions are trusted code that runs as you. A Git source is pinned
-to the commit it resolved; run add again to update.
+to the commit it resolved. Run add again to install a newer version: folders and
+Agents that already use it stay on their version, and add prints the command
+that updates each one.
 An extension may ship skills. add lists them and asks whether to add them for
 this folder's Agent (--skills says yes and --no-skills says no, without asking).
 Skills are read in place from the installed extension, show as "from <id>", and
@@ -61,6 +67,23 @@ async function agentStore(cwd: string, named: string | undefined) {
   return join(stores, only.name);
 }
 
+/** Where an older version stays, with the exact command that moves it. */
+function olderUseLine({ version, use }: OlderExtensionUse, id: string) {
+  const command = (...parts: string[]) =>
+    quote(["fungi", "extension", ...parts]);
+  switch (use.kind) {
+    case "project":
+      return `  ${version} in project ${use.folder}\n    ${command("enable", "project", id, "-C", use.folder)}`;
+    case "agent":
+      return `  ${version} for the Agent in ${use.store}\n    ${command("enable", "agent", id, use.store)}`;
+    case "skills":
+      // Enabling skills keeps the version already in use, so turn them off first.
+      return `  ${version} skills for the Agent in ${use.store}\n    ${command("disable", "skills", id, use.store)} && ${command("enable", "skills", id, use.store)}`;
+    case "logins":
+      return `  ${version} for your model sign-ins\n    ${command("enable", "logins", id)}`;
+  }
+}
+
 /** `fungi extension`: the install and activation owner's typed operations. */
 export async function runExtensionCommand(
   input: ExtensionCommandInput,
@@ -76,6 +99,12 @@ export async function runExtensionCommand(
           `Declares: ${installed.capabilities.join(", ") || "no Agent capabilities"}; programs: ${installed.terminals.join(", ") || "none"}.\n` +
           `Enable it with fungi extension enable project ${installed.id} or fungi extension enable agent ${installed.id}.\n`,
       );
+      if (installed.olderUses.length > 0)
+        stdout.write(
+          `An older version stays in use here until you update it:\n${installed.olderUses
+            .map((older) => `${olderUseLine(older, installed.id)}\n`)
+            .join("")}`,
+        );
       if (installed.logins.length > 0)
         stdout.write(
           `Model logins (${String(installed.logins.length)}): ${installed.logins.join(", ")}. Let it fill them with fungi extension enable logins ${installed.id}.\n`,

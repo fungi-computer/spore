@@ -78,7 +78,7 @@ const serviceRun = runPrivateLocalService(
       },
       models,
     ),
-  () => Promise.resolve([]),
+  () => Promise.resolve({ models: [], failures: [] }),
 );
 const commands = createWhistle();
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

@@ -15,7 +15,7 @@ test("mounted account dispatch does not reconnect or close client resources", as
     .interaction;
   const service = {
     discover: async () => ({ agents: [], sessions: [], problems: [] }),
-    models: async () => [],
+    models: async () => ({ models: [], failures: [] }),
     connect: async () => {
       events.push("connect");
       return {
@@ -57,7 +57,10 @@ test("mounted account dispatch does not reconnect or close client resources", as
         return commands;
       },
       renderConnecting: () => undefined,
-      createQueryClient: () => ({ clear: () => undefined }),
+      createQueryClient: () => ({
+        clear: () => undefined,
+        invalidateQueries: async () => undefined,
+      }),
       createRenderer: async () => ({
         destroy: () => {
           events.push("renderer-close");

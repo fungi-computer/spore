@@ -229,15 +229,18 @@ try {
   }
   const localEntry = import.meta.resolve("@fungi.computer/truffle");
   await mock.module(new URL("./local-models.js", localEntry).href, () => ({
-    listPrivateModels: () => [
-      {
-        providerId: model.provider,
-        providerName: "Fixture",
-        id: model.id,
-        name: model.name,
-        reasoning: [],
-      },
-    ],
+    listPrivateModels: () => ({
+      failures: [],
+      models: [
+        {
+          providerId: model.provider,
+          providerName: "Fixture",
+          id: model.id,
+          name: model.name,
+          reasoning: [],
+        },
+      ],
+    }),
     openPrivateModels: async () => ({
       getModel: () => model,
       getProvider: () => ({ id: model.provider, name: "Fixture" }),

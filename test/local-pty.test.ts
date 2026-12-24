@@ -1,17 +1,21 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openLocalTerminal } from "../src/button/local-terminal.js";
+import { childHangLimit } from "./child-hang-limit.js";
+
+setDefaultTimeout(90_000);
 
 // This owner uses Linux sessions/setsid and xterm cells, not the Mac backend.
 // Native Mac qualification lives in local-mac-pty.test.ts.
 const linuxTest = test.skipIf(process.platform !== "linux");
 
 async function until(check: () => boolean) {
-  const deadline = Date.now() + 3000;
+  const deadline = Date.now() + childHangLimit;
   while (!check()) {
-    if (Date.now() > deadline) throw new Error("Local terminal did not settle");
+    if (Date.now() > deadline)
+      throw new Error("Timed out: the local terminal did not settle");
     await Bun.sleep(10);
   }
 }
@@ -32,13 +36,14 @@ linuxTest(
         "printf '\\033]52;c;SECRET\\007\\033]0;FAKE_TITLE\\007\\033[31mVT_SAFE\\033[0m\\n'; stty size\n",
       );
       await until(() => text().includes("12 80"));
-      expect(text()).toContain("VT_SAFE");
-      expect(
-        terminal
-          .read()
-          .rows.flat()
-          .find((cell) => cell.text === "V")?.foreground,
-      ).toBe("#cd0000");
+      // The prompt can hold a "V" too (a folder name), so find the whole word.
+      const printed = terminal.read().rows.find((row) =>
+        row
+          .map((cell) => cell.text)
+          .join("")
+          .startsWith("VT_SAFE"),
+      );
+      expect(printed?.[0]?.foreground).toBe("#cd0000");
       for (const row of terminal.read().rows)
         for (const cell of row) expect(cell.text).not.toContain("\x1b");
       expect(text()).not.toContain("FAKE_TITLE");

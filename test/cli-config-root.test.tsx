@@ -23,6 +23,7 @@ import { createPrivateLocalServiceManager } from "@fungi.computer/truffle/servic
 import { createTestRenderer } from "@opentui/core/testing";
 import { createWhistle } from "@fungi.computer/whistle";
 import { createWhistleInteractionHost } from "@fungi.computer/whistle/interaction";
+import { finishedChild } from "./child-hang-limit.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 import * as Effect from "effect/Effect";
 import { runFungiCli, type TuiAuthCall } from "../src/cli.js";
@@ -503,19 +504,15 @@ test("a rejected terminal stop restores HOME before the next CLI subprocess", as
         env: isolated.env,
         stdout: "pipe",
         stderr: "pipe",
-        timeout: 10_000,
       },
     );
-    const [stderr] = await Promise.all([
-      new Response(child.stderr).text(),
-      new Response(child.stdout).text(),
-    ]);
+    const { exitCode, stderr } = await finishedChild(child);
     expect({
       home: process.env.HOME,
       fixtureRetained: await Bun.file(
         join(fixture_.b, ".fungi", "extensions", "installed.json"),
       ).exists(),
-      exitCode: await child.exited,
+      exitCode,
     }).toMatchObject({
       home: nextHome,
       fixtureRetained: false,

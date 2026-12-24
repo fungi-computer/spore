@@ -10,7 +10,7 @@ it("shows only the Agent's own activity in the status line", () => {
     [{ kind: "idle" }, "idle"],
     [{ kind: "thinking" }, "thinking"],
     [{ kind: "responding" }, "streaming"],
-    [{ kind: "running_tool", tool: "Local_Computer.exec" }, "running a tool"],
+    [{ kind: "running_tool", tool: "Local_Computer.exec" }, "executing"],
     [{ kind: "waiting_for_you" }, "idle"],
     [{ kind: "cancelling" }, "cancelling"],
     [{ kind: "compacting", trigger: "manual" }, "thinking"],
@@ -42,7 +42,7 @@ it("shows the occupant's phase without substituting a queued-message label", () 
     [null, "idle"],
     [{ phase: "thinking" }, "thinking"],
     [{ phase: "streaming" }, "streaming"],
-    [{ phase: "running_tool" }, "running a tool"],
+    [{ phase: "running_tool" }, "executing"],
     [{ phase: "waiting_on_you" }, "waiting on you"],
     [{ phase: "cancelling" }, "cancelling"],
   ] as const) {

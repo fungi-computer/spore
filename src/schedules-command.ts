@@ -45,10 +45,12 @@ function refOf(row: Row): string {
 
 function cadence(row: Row): string {
   const { cron } = row.schedule;
-  if (cron === null)
-    return row.kind === "loop" && row.schedule.mode === "self_paced"
+  if (cron === null) {
+    if (row.kind !== "loop") return "once";
+    return row.schedule.mode === "self_paced"
       ? "self-paced"
-      : "once";
+      : (row.schedule.reason ?? "fixed");
+  }
   return `${cron.expression} ${cron.timeZone}`;
 }
 

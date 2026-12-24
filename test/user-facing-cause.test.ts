@@ -121,6 +121,27 @@ for (const provider of ["Anthropic", "OpenAI"]) {
   });
 }
 
+test("a used-up account points to another model or account, never to a plain retry", () => {
+  for (const cause of [
+    "model:rejected: OpenAI usage limit reached on your ChatGPT subscription.",
+    "Anthropic usage limit reached.",
+  ]) {
+    const hint = turnFailureHint(cause, "failed");
+    expect(hint).toContain("/model");
+    expect(hint).toContain("/login");
+    expect(hint).not.toContain("/retry");
+  }
+  const credit = turnFailureHint("Add credits to Garden", "failed");
+  expect(credit).toContain("/retry after adding credit");
+  expect(credit).toContain("/model");
+});
+
+test("an expired Fungi sign-in asks for a new one", () => {
+  expect(
+    turnFailureHint("Sign in to Fungi again to use models", "failed"),
+  ).toBe("/login · sign in again");
+});
+
 test("a bare OAuth HTTP refusal does not require replacing a saved login", () => {
   for (const status of [401, 403]) {
     const cause = `Couldn't refresh your OpenAI sign-in: the token endpoint returned HTTP ${String(status)}. Try again.`;

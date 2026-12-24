@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { homedir } from "node:os";
 import { test } from "bun:test";
 import { runFungiCli } from "../src/cli.js";
+import { finishedChild } from "./child-hang-limit.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 
 test("fungi account --json reads the isolated home's Fungi account", async () => {
@@ -44,9 +45,8 @@ test("fresh account and teams commands both exit 0 and say not signed in", async
           stderr: "pipe",
         },
       );
-      const stdout = await new Response(child.stdout).text();
-      const stderr = await new Response(child.stderr).text();
-      assert.equal(await child.exited, 0);
+      const { exitCode, stdout, stderr } = await finishedChild(child);
+      assert.equal(exitCode, 0);
       assert.equal(
         stdout,
         "Not signed in to Fungi. Run fungi login --provider fungi.\n",

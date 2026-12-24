@@ -44,16 +44,16 @@
   },
   {
     "packages": [
-      "@earendil-works/pi-ai@1.10.0",
-      "@earendil-works/pi-schema@1.10.0",
-      "@earendil-works/pi-telemetry@1.10.0"
+      "@earendil-works/pi-ai@1.11.0",
+      "@earendil-works/pi-schema@1.11.0",
+      "@earendil-works/pi-telemetry@1.11.0"
     ],
-    "sourceRevision": "v1.10.0",
+    "sourceRevision": "v1.11.0",
     "revisionEvidence": "release tag",
     "notices": [
       {
-        "file": "LICENSE.pi-1.10.0",
-        "source": "https://raw.githubusercontent.com/earendil-works/pi/v1.10.0/LICENSE",
+        "file": "LICENSE.pi-1.11.0",
+        "source": "https://raw.githubusercontent.com/earendil-works/pi/v1.11.0/LICENSE",
         "sha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
       }
     ]

@@ -44,7 +44,7 @@ test("permission controls use the selected Agent and project; navigation keeps t
       {
         loadThemePreference: async () => ({ theme: "mocha" }),
         createServiceManager: () => ({
-          models: async () => [],
+          models: async () => ({ models: [], failures: [] }),
           connect: async (selection) => {
             selections.push(selection);
             assert.equal(selection.invocationRoot, project);

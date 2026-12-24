@@ -534,9 +534,9 @@ test("the collapsed summary is amber only for needs you", async () => {
   const calm = await footerFor([calmScout], false);
   const needing = await footerFor([calmScout, escalatedCritic], false);
   try {
-    expect(calm.text).toContain("0 sub-agents · 1 waiting on Shiitake");
+    expect(calm.text).toContain("1 sub-agent · 1 waiting on Shiitake");
     expect(needing.text).toContain(
-      "1 sub-agent · 1 waiting on Shiitake · 1 needs you",
+      "2 sub-agents · 1 waiting on Shiitake · 1 needs you",
     );
     expect(calm.ink("sub-agent")).toBeDefined();
     expect(calm.ink("sub-agent")).not.toBe(needing.ink("sub-agent"));

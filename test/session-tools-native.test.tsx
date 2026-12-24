@@ -37,7 +37,6 @@ test("renders a checklist and waiting-loop footer at 80 and 120 columns", async 
         loop: {
           loopId: "one",
           origin: "model",
-          expiresAt: null,
           prompt: "Check",
           mode: "self_paced",
           cron: null,

@@ -112,7 +112,7 @@ async function withModels(
   let running;
   const queryClient = createQueryClient();
   queryClient.setQueryDefaults(["tui-model-catalog"], {
-    initialData: listModels(),
+    initialData: { models: listModels(), failures: [] },
   });
   try {
     await act(async () => {
@@ -146,7 +146,10 @@ async function withModels(
                 sessions: [],
                 problems: [],
               }),
-              models: async () => listModels(),
+              models: async () => ({
+                models: await listModels(),
+                failures: [],
+              }),
               auth,
               connect: async () => {
                 opened.push({ modelId: "sol", reasoning: "high" });

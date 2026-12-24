@@ -41,7 +41,7 @@ async function launch({
     {
       loadThemePreference: async () => ({ theme: "mocha" }),
       createServiceManager: () => ({
-        models: async () => [],
+        models: async () => ({ models: [], failures: [] }),
         discover: async (folder) => {
           assert.equal(folder, "/project");
           return {

@@ -138,7 +138,9 @@ capabilities the extension declares; that Agent uses them from its next start.
 itself, for you on this machine; it then shows in fungi login and /login as
 "from <id>", and applies the next time Fungi opens its models.
 Installed extensions are trusted code that runs as you. A Git source is pinned
-to the commit it resolved; run add again to update.
+to the commit it resolved. Run add again to install a newer version: folders and
+Agents that already use it stay on their version, and add prints the command
+that updates each one.
 An extension may ship skills. add lists them and asks whether to add them for
 this folder's Agent (--skills says yes and --no-skills says no, without asking).
 Skills are read in place from the installed extension, show as "from <id>", and

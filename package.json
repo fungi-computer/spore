@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.31.26",
+  "version": "0.31.27",
   "private": false,
   "type": "module",
   "bin": {
@@ -39,22 +39,22 @@
     "proof:picker-stress": "bun test/picker-stress.proof.mjs"
   },
   "dependencies": {
-    "@fungi.computer/agar": "0.49.5",
-    "@fungi.computer/approvals": "0.6.13",
+    "@fungi.computer/agar": "0.49.6",
+    "@fungi.computer/approvals": "0.6.14",
     "@fungi.computer/cairn": "0.1.2",
     "@fungi.computer/cli-version": "0.0.3",
-    "@fungi.computer/computer-contract": "0.6.70",
-    "@fungi.computer/corral": "0.2.88",
+    "@fungi.computer/computer-contract": "0.6.71",
+    "@fungi.computer/corral": "0.2.89",
     "@fungi.computer/gills": "0.4.2",
     "@fungi.computer/lantern": "0.4.14",
     "@fungi.computer/maosaico": "0.3.5",
-    "@fungi.computer/nacre": "0.19.5",
-    "@fungi.computer/parakeet": "0.26.2",
-    "@fungi.computer/shiitake": "0.28.2",
-    "@fungi.computer/shiitake-extensions": "0.17.91",
+    "@fungi.computer/nacre": "0.19.6",
+    "@fungi.computer/parakeet": "0.27.0",
+    "@fungi.computer/shiitake": "0.29.0",
+    "@fungi.computer/shiitake-extensions": "0.17.92",
     "@fungi.computer/stipe": "0.1.5",
-    "@fungi.computer/truffle": "0.27.2",
-    "@fungi.computer/veil": "0.15.0",
+    "@fungi.computer/truffle": "0.27.3",
+    "@fungi.computer/veil": "0.15.1",
     "@fungi.computer/whistle": "0.6.1",
     "@opencode-ai/pty": "0.3.0",
     "@opentui/core": "0.5.10",
@@ -75,7 +75,7 @@
     "write-file-atomic": "8.0.0",
     "ws": "8.18.0",
     "zod": "4.4.3",
-    "@fungi.computer/session-wire": "0.0.84"
+    "@fungi.computer/session-wire": "0.0.85"
   },
   "dependenciesMeta": {
     "@fungi.computer/parakeet": {
@@ -84,10 +84,10 @@
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "1.7.0",
-    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-ai": "1.11.0",
     "@fungi.computer/capnweb": "0.12.0-fungi.3",
-    "@fungi.computer/mule": "0.4.14",
-    "@fungi.computer/parakeet-testing": "0.3.88",
+    "@fungi.computer/mule": "0.4.15",
+    "@fungi.computer/parakeet-testing": "0.3.89",
     "@fungi.computer/sigils": "0.4.1",
     "@fungi.computer/watchdog": "0.4.4",
     "@types/node": "24.13.3",

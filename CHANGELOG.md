@@ -1,5 +1,54 @@
 # @fungi.computer/spore
 
+## 0.31.27
+
+### Patch Changes
+
+- Changes since 0.31.26:
+
+  - fix(loop): list loops in the shape installed Apps read
+  - fix(tui): name the options of sessions resume in its help
+  - fix(tui): take the permission and extension options when resuming a chat by
+    id
+  - fix(models): list claude opus 5.6 and sonnet 5.6
+  - fix(loop): repair the checks the loop and sub-agent changes left red
+  - fix(parakeet): say each status in one word
+  - fix(loop): keep loops running until they are stopped
+  - fix(spore): do not ask a signed-in person to sign in while the model loads
+  - fix(spore): keep Esc followed by a slash from printing an error over the
+    chat
+  - fix(spore): make fungi resume <id> work with its flags and from another
+    folder
+  - fix(spore): answer fungi --model with the way to choose a model
+  - fix(spore): say where an older extension version stays after an update
+  - fix(loop): run at even times, one tick at a time, and go on after a restart
+  - fix(spore): show no dollars in /usage for a chat a subscription pays
+  - fix(spore): end fungi run at once when a command needs approval
+  - fix(spore): keep the other providers in /model when one cannot load its
+    models
+  - fix(spore): show which account pays beside the model of an empty chat
+  - fix(spore): let /login repair the chat it was typed in
+  - fix(spore): offer another model or account when a usage limit is reached
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.49.6
+  - @fungi.computer/approvals@0.6.14
+  - @fungi.computer/parakeet@0.27.0
+  - @fungi.computer/session-wire@0.0.85
+  - @fungi.computer/shiitake-extensions@0.17.92
+  - @fungi.computer/shiitake@0.29.0
+  - @fungi.computer/truffle@0.27.3
+  - @fungi.computer/nacre@0.19.6
+  - @fungi.computer/computer-contract@0.6.71
+  - @fungi.computer/veil@0.15.1
+  - @fungi.computer/corral@0.2.89
+
 ## 0.31.26
 
 ### Patch Changes

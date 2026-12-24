@@ -60,7 +60,7 @@ test("model query recovery reads the saved preference without reopening the clie
     },
     models: async () => {
       if (fail) throw new Error("temporary catalog failure");
-      return [model];
+      return { models: [model], failures: [] };
     },
     modelPreference: {
       read: async () => {
@@ -154,7 +154,7 @@ test("held /new creates once, pins the mounted store, and adopts its connection"
     },
   });
   const service = {
-    models: async () => [model],
+    models: async () => ({ models: [model], failures: [] }),
     connect: async (selection) => {
       connected.push(selection);
       return connection(selection.sessionId);

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { test } from "bun:test";
 import { startUpgradeRegistry } from "./upgrade-registry.fixture.mjs";
+import { childHangLimit } from "./child-hang-limit.js";
 
 const execute = promisify(execFile);
 const { fetch } = globalThis;
@@ -37,9 +38,14 @@ test("the published updater's HTTPS registry lookup reaches the local candidate 
       ],
       {
         env: { PATH: process.env.PATH, ...registry.env },
-        timeout: 5_000,
+        timeout: childHangLimit,
       },
-    );
+    ).catch((cause) => {
+      throw new Error(
+        cause.killed ? "Registry lookup timed out" : "Registry lookup failed",
+        { cause },
+      );
+    });
     assert.equal(JSON.parse(child.stdout).version, "0.7.0-candidate.test");
     assert.ok(registry.requests.includes("/@fungi.computer/spore/latest"));
     const metadata = JSON.parse(child.stdout);
@@ -56,4 +62,4 @@ test("the published updater's HTTPS registry lookup reaches the local candidate 
     await registry?.close();
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 90_000);

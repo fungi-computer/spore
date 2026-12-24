@@ -44,7 +44,6 @@ for (const { width, height } of [
           ? {
               loopId: "footer-loop",
               origin: "human",
-              expiresAt: null,
               prompt: "Check the menus",
               mode: "self_paced",
               cron: null,

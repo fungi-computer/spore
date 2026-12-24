@@ -10,6 +10,7 @@ import { PassThrough } from "node:stream";
 import { Cli } from "@fungi.computer/lantern";
 import { runFungiCli } from "../src/cli.js";
 import { hasOnboarding } from "../src/onboarding.js";
+import { childHangLimit } from "./child-hang-limit.js";
 
 test("sign-in reuses the setup prompt owner and its back hint", async () => {
   const input = new PassThrough();
@@ -105,8 +106,10 @@ for (const existing of [false, true])
     const waitForPhase = (phase: string) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        rejectDeadline(new Error(`First-run CLI did not ${phase}`));
-      }, 4000);
+        rejectDeadline(
+          new Error(`First-run CLI timed out: it did not ${phase}`),
+        );
+      }, childHangLimit);
     };
     waitForPhase("show the setup question");
     let door = false;

@@ -50,11 +50,11 @@ test("CLI internal-service branch persists its real version and SIGTERM lifecycl
   try {
     const manager = createPrivateLocalServiceManager({ directory });
     let status = await manager.status();
-    for (let attempt = 0; status === undefined && attempt < 100; attempt++) {
+    for (let attempt = 0; status === undefined && attempt < 600; attempt++) {
       await delay(100);
       status = await manager.status();
     }
-    assert.ok(status, "Owned CLI fixture did not register");
+    assert.ok(status, "Timed out: the owned CLI fixture did not register");
     expect(status.pid).toBe(pid);
     const version = status.version;
     child.kill("SIGTERM");

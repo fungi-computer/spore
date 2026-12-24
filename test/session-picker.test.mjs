@@ -11,7 +11,7 @@ import { runTuiCli } from "@fungi.computer/spore/cli-runtime";
 import { noOpClientExtensions } from "./client-extension-fixture.mjs";
 
 const serviceManager = {
-  models: async () => [],
+  models: async () => ({ models: [], failures: [] }),
   connect: async () => {
     throw new Error("Unexpected default connection in picker test");
   },

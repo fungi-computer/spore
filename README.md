@@ -29,10 +29,10 @@ Fungi models. A Fungi account is optional with your own subscription. Run
 `fungi doctor` to check setup; unfinished steps say SETUP and give the next
 command. To retry a cancelled sign-in, run `fungi login`.
 
-Fresh hosted Fungi sign-in is currently unavailable from the published CLI. Use
-your own API key or subscription sign-in. An existing Fungi Team sign-in needs
-Team credit for hosted models. Login does not change an existing Session's model
-selection.
+For Fungi models, run `fungi login --provider fungi` and choose the Team that
+pays; that Team needs credit. A Session keeps the model you chose with `/model`.
+Without a choice it uses Fungi's Luna while you are signed in to Fungi, then a
+subscription, then a saved API key, then a key found in your shell.
 
 Inside the terminal, `/model` chooses a model and `/thinking` selects a
 supported level. **Use agent model** clears the Session override. Choices are
@@ -323,9 +323,8 @@ still terminate sessions without an interactive confirmation.
 ## Team issue tracker over Git
 
 After the Team owner enables its issue tracker repository, all current members
-can clone and push with an existing Fungi Team login that includes the dedicated
-`git:tracker` consent. Fresh Team sign-in from the published CLI is currently
-unavailable. With that consent already granted, discover the configured
+can clone and push with a Fungi login that includes the dedicated `git:tracker`
+consent. Sign in with `fungi login --provider fungi`, discover the configured
 Publisher remote, then restrict the helper to that repo:
 
 ```sh

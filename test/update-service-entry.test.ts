@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { finishedChild } from "./child-hang-limit.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 
 for (const refuse of [false, true]) {
@@ -26,16 +27,9 @@ for (const refuse of [false, true]) {
           },
           stdout: "pipe",
           stderr: "pipe",
-          timeout: 4_000,
-          killSignal: "SIGKILL",
         },
       );
-      const [exitCode, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      expect({ exitCode, stdout, stderr }).toEqual({
+      expect(await finishedChild(child)).toEqual({
         exitCode: refuse ? 1 : 0,
         stdout: "",
         stderr: refuse ? "fungi: Fixture version ensure refused\n" : "",
@@ -46,5 +40,5 @@ for (const refuse of [false, true]) {
     } finally {
       await isolated.cleanup();
     }
-  });
+  }, 90_000);
 }

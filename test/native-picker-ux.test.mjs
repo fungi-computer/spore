@@ -98,7 +98,10 @@ async function withCli(
               sessions: [],
               problems: [],
             }),
-            models: async () => listModels?.() ?? [],
+            models: async () => ({
+              models: (await listModels?.()) ?? [],
+              failures: [],
+            }),
             auth: async (request, interaction) => {
               if (request.command === "status")
                 return configuredModelAccess(listModels?.() ?? []);

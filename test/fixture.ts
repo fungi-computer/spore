@@ -525,7 +525,6 @@ export function createTuiFixture({
       currentLoop = {
         loopId: "fixture-loop",
         origin: "human",
-        expiresAt: null,
         prompt: request.prompt,
         mode: name === "startSelfPaced" ? "self_paced" : "fixed_interval",
         cron: null,

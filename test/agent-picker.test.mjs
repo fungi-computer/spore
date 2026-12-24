@@ -88,7 +88,7 @@ async function launch({
     {
       loadThemePreference: async () => ({ theme: "mocha" }),
       createServiceManager: () => ({
-        models: async () => [],
+        models: async () => ({ models: [], failures: [] }),
         discover: async () =>
           discovery(
             (name) => {
@@ -288,7 +288,7 @@ test("fungi new with several Agents and no conversations shows the Agents in the
     {
       loadThemePreference: async () => ({ theme: "mocha" }),
       createServiceManager: () => ({
-        models: async () => [],
+        models: async () => ({ models: [], failures: [] }),
         discover: async () => ({ agents, sessions: [], problems: [] }),
       }),
       prepareClientExtensions: noOpClientExtensions,

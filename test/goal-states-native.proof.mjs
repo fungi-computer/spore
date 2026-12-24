@@ -110,7 +110,7 @@ const startService = () => ({
         },
         models,
       ),
-    () => Promise.resolve([]),
+    () => Promise.resolve({ models: [], failures: [] }),
   ),
 });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

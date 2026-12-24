@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { test } from "bun:test";
 import { createWhistle } from "@fungi.computer/whistle";
 import { runFungiCli } from "../src/cli.js";
@@ -10,12 +12,16 @@ for (const mode of [
   "startup-close",
   "picker-cancel",
   "saved-session",
+  "other-folder",
+  "resume-options",
   "empty-session",
   "closed-terminal",
   "failed-output",
 ])
   test(`exit guidance follows actual Session selection: ${mode}`, async () => {
     const isolated = await createIsolatedCliEnvironment();
+    const elsewhere = join(isolated.home, "my project");
+    await mkdir(elsewhere);
     const fixture = createTuiFixture();
     let output = "";
     let opened = 0;
@@ -28,13 +34,27 @@ for (const mode of [
       sandboxStatus: async () => ({ mode: "full-access", available: true }),
       close: async () => undefined,
     };
-    const open = async () => {
+    let selection;
+    const open = async (input) => {
       opened++;
+      selection = input;
       return host;
     };
     try {
       const completion = runFungiCli(
-        mode === "picker-cancel" ? ["resume"] : ["new"],
+        mode === "picker-cancel"
+          ? ["resume"]
+          : mode === "other-folder"
+            ? ["new", "-C", elsewhere]
+            : mode === "resume-options"
+              ? [
+                  "resume",
+                  "session-fixture",
+                  "--read-only",
+                  "--fungi-mcp",
+                  "https://hub.test/api/teams/selected/mcp",
+                ]
+              : ["new"],
         {
           cwd: isolated.home,
           interactive: true,
@@ -52,7 +72,7 @@ for (const mode of [
         },
         {
           createServiceManager: () => ({
-            models: async () => [],
+            models: async () => ({ models: [], failures: [] }),
             discover: async () => ({
               agents: [
                 {
@@ -119,6 +139,19 @@ for (const mode of [
         assert.equal(
           output.split("Reopen with fungi resume session-fixture").length,
           2,
+        );
+      } else if (mode === "resume-options") {
+        assert.equal(selection.mode, "read-only");
+        assert.equal(
+          selection.fungiMcp.endpoint,
+          "https://hub.test/api/teams/selected/mcp",
+        );
+      } else if (mode === "other-folder") {
+        assert.ok(
+          output.includes(
+            `Reopen with fungi resume session-fixture -C '${elsewhere}'`,
+          ),
+          output,
         );
       } else {
         assert.equal(

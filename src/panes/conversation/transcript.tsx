@@ -13,9 +13,11 @@ import { RGBA, ScrollBoxRenderable, type MouseEvent } from "@opentui/core";
 import { usePaneKit, usePaneKeyboard } from "../../button/index.js";
 import { useQuery } from "../../button/index.js";
 import {
+  createContext,
   Fragment,
   memo,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -1060,6 +1062,9 @@ function TimelineRowView({
   );
 }
 
+/** Whether the next turn still lacks a sign-in; a recovery hint follows it. */
+export const SignInRequiredContext = createContext(true);
+
 function TurnFailureRow({
   id,
   cause,
@@ -1075,6 +1080,7 @@ function TurnFailureRow({
   repeatCount?: number | undefined;
   failure?: string | undefined;
 }>) {
+  const signInRequired = useContext(SignInRequiredContext);
   return (
     <box
       id={rowRenderableId(id)}
@@ -1089,7 +1095,7 @@ function TurnFailureRow({
         wrapMode="word"
       >
         {terminalText(
-          `${repeatCount === undefined ? "" : `${String(repeatCount)} provider failures · `}${userFacingCause(cause)}\n${turnFailureHint(cause, failure)}`,
+          `${repeatCount === undefined ? "" : `${String(repeatCount)} provider failures · `}${userFacingCause(cause)}\n${turnFailureHint(cause, failure, signInRequired)}`,
         )}
       </text>
     </box>
@@ -1101,7 +1107,9 @@ const TimelineRow = memo(TimelineRowView);
 /** What the empty conversation tells the user before the first send. */
 export type EmptyConversationState = Readonly<{
   /** Provider and model, or undefined when no model is selected. */
-  model: string | undefined;
+  model: string;
+  /** The login or key that pays for that model, or undefined when none does. */
+  account: string | undefined;
   /** Project folder the Session works in, when the host names it. */
   folder: string | undefined;
   /** No model provider is signed in. */
@@ -1628,10 +1636,13 @@ function TerminalTranscriptView({
               Try local Apps: fungi oyster try
             </text>
             <text fg={presentation.colors.foreground} attributes={2}>
-              {terminalText(
-                `Model: ${emptyState.model ?? "No model selected"}`,
-              )}
+              {terminalText(`Model: ${emptyState.model}`)}
             </text>
+            {emptyState.account === undefined ? null : (
+              <text fg={presentation.colors.foreground} attributes={2}>
+                {terminalText(`Account: ${emptyState.account}`)}
+              </text>
+            )}
             {emptyState.folder === undefined ? null : (
               <text fg={presentation.colors.foreground} attributes={2}>
                 {terminalText(`Folder: ${emptyState.folder}`)}

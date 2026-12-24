@@ -9,6 +9,7 @@ import { boardJsonSchema, renderBoardJson } from "../src/board/json.js";
 import { renderBoardText } from "../src/board/text.js";
 import { project, readRows } from "../src/board/model.js";
 import { readBoardRows } from "../src/board/controller.js";
+import { finishedChild } from "./child-hang-limit.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 
 test("JSON has the Board's rows, order and counts without the 16-row display cut", () => {
@@ -184,14 +185,10 @@ test("the fungi executable exits 1 after writing a failed board --json document"
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",
-        timeout: 10_000,
       },
     );
-    const [stdout, stderr] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    expect(await child.exited).toBe(1);
+    const { exitCode, stdout, stderr } = await finishedChild(child);
+    expect(exitCode).toBe(1);
     // A script still gets one parseable document naming the failure.
     expect(stdout.trim().split("\n")).toHaveLength(1);
     expect(

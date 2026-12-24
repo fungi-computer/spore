@@ -58,7 +58,7 @@ test("confirmed theme survives Session replacement in one terminal", async () =>
           prepareClientExtensions: noOpClientExtensions,
           createWhistle: () => commands,
           createServiceManager: () => ({
-            models: async () => [],
+            models: async () => ({ models: [], failures: [] }),
             connect: async () => client(),
             createSession: async () => client(),
           }),

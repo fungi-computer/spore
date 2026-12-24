@@ -622,7 +622,7 @@ for (const [name, snapshot, width, tone] of [
         await setup.renderOnce();
       });
       await settlePresentation(setup, client);
-      assertStatusAndGoalRow(setup, 80, "running a tool");
+      assertStatusAndGoalRow(setup, 80, "executing");
       assert.equal(setup.renderer.listenerCount("resize"), 1);
       assert.deepEqual(resizeWarnings, []);
     }

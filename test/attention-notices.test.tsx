@@ -42,7 +42,7 @@ test("the empty conversation has one sign-in hint and clears it when credentials
       scope: "user",
       policy: { loginAllowed: () => true },
     },
-    models: () => Promise.resolve([model]),
+    models: () => Promise.resolve({ models: [model], failures: [] }),
     effectiveModel: () =>
       Promise.resolve({
         agentName: "Shiitake",

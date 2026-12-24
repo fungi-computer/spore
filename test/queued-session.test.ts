@@ -558,7 +558,7 @@ test("a queued view shows waiting on you when its occupant needs a human, withou
           await toolStarted.promise;
         });
         await act(async () =>
-          setup.waitForFrame((value) => value.includes("● running a tool")),
+          setup.waitForFrame((value) => value.includes("● executing")),
         );
         expect((await queued.read()).activity.queue).toEqual({
           state: "queued",
@@ -576,7 +576,7 @@ test("a queued view shows waiting on you when its occupant needs a human, withou
         );
       },
     );
-    expect(resumed).toContain("● running a tool");
+    expect(resumed).toContain("● executing");
   } finally {
     release.resolve(undefined);
     finishStreaming.resolve(undefined);

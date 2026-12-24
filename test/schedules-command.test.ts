@@ -38,7 +38,6 @@ const watch: Row = {
     loopId: "loop_1",
     sessionId: "ci",
     origin: "human",
-    expiresAt: null,
     prompt: "Check the build\u001b[31m and report",
     mode: "self_paced",
     cron: null,
@@ -48,6 +47,7 @@ const watch: Row = {
     nextDueAt: null,
     lastError: null,
     consecutiveFailures: 0,
+    expiresAt: null,
   },
 };
 
@@ -130,6 +130,23 @@ test("fungi schedules list prints every retained schedule with its ref, state an
     "list",
     { after: { agentId: "local_store_watcher", kind: "loop" } },
   ]);
+});
+
+test("a loop that runs every so many minutes is listed with that pace", async () => {
+  const test = harness([
+    page([
+      {
+        ...watch,
+        schedule: {
+          ...watch.schedule,
+          mode: "fixed_interval",
+          reason: "every 45 minutes",
+        },
+      },
+    ]),
+  ]);
+  await test.run("list");
+  expect(test.out()).toContain("every 45 minutes");
 });
 
 test("a folder with no schedules says so only when every owner answered", async () => {

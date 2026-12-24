@@ -368,7 +368,7 @@ for (const exitGesture of ["ctrl+c", "/exit"]) {
           sessions: [],
           problems: [],
         }),
-        models: async () => [],
+        models: async () => ({ models: [], failures: [] }),
         auth: async () => undefined,
         createSession: async () => ({
           sandboxStatus: async () => ({
@@ -954,7 +954,7 @@ async function runSessionPickerProof() {
           baseUrl: "http://fixture",
         }),
         stop: async () => undefined,
-        models: async () => [],
+        models: async () => ({ models: [], failures: [] }),
         auth: async () => undefined,
         createSession: async () => {
           pickerHostOpened = true;

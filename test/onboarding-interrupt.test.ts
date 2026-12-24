@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { isCancel } from "@fungi.computer/lantern";
 import { runOnboarding, hasOnboarding } from "../src/onboarding.js";
+import { childHangLimit } from "./child-hang-limit.js";
 
 for (const step of ["subscription", "key"] as const) {
   test(`Ctrl-C exits ${step} setup without a second question or saved choice`, async () => {
@@ -149,8 +150,10 @@ test("SIGINT during a device-code wait exits setup without recording a choice", 
       ready.promise,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new Error("Device fixture did not become ready"));
-        }, 4000);
+          reject(
+            new Error("Timed out: the device fixture did not become ready"),
+          );
+        }, childHangLimit);
       }),
     ]);
     clearTimeout(timer);
@@ -160,8 +163,8 @@ test("SIGINT during a device-code wait exits setup without recording a choice", 
       child.exited,
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => {
-          reject(new Error("SIGINT did not finish setup"));
-        }, 4000);
+          reject(new Error("Timed out: SIGINT did not finish setup"));
+        }, childHangLimit);
       }),
     ]);
     await observe;

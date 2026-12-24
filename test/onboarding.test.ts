@@ -293,7 +293,7 @@ test("doctor reports saved Fungi sign-in and a ready model without credential va
   const passed = await runDoctor({
     localServiceStart: () =>
       Promise.resolve({
-        protocol: 6,
+        protocol: 7,
         version: "source",
         serviceId: "owned-onboarding-fixture",
         pid: 1,

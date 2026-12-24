@@ -102,6 +102,7 @@ import {
 } from "../../button/index.js";
 import { SlashCompletionList } from "../../button/index.js";
 import {
+  SignInRequiredContext,
   TerminalTranscript,
   type EmptyConversationState,
 } from "./transcript.js";
@@ -735,6 +736,7 @@ function TuiFrameConversation({
   useSessionControls({
     session,
     commands,
+    account: modelSource?.account,
     resume: onResume,
     create: onNew,
     onForked,
@@ -829,7 +831,10 @@ function TuiFrameConversation({
         inspectedRow !== undefined) &&
         slashRef.current.dismiss()),
   });
+  // The failure stays on screen after a sign-in; the sign-in decides whether
+  // its instruction can run again.
   const needsLogin =
+    modelControls.signInRequired &&
     sessionStatus.viewState.kind === "error" &&
     failureNeedsLogin(sessionStatus.viewState.cause);
   const needsFolder =
@@ -941,14 +946,16 @@ function TuiFrameConversation({
         : `${formatContextUsage(sessionStatus.context)} tokens`,
   });
   const footerModelText = footerModelIdentity;
-  const signInRequired = modelControls.signInRequired;
+  const { signInRequired, selectedAccount, modelPending } = modelControls;
   const emptyState = useMemo<EmptyConversationState>(
     () => ({
-      model: footerModelText,
+      model:
+        footerModelText ?? (modelPending ? "loading…" : "No model selected"),
+      account: selectedAccount,
       folder,
-      signInRequired,
+      signInRequired: signInRequired && !modelPending,
     }),
-    [footerModelText, folder, signInRequired],
+    [footerModelText, modelPending, selectedAccount, folder, signInRequired],
   );
   const statusTone: PaneTone = statusColors[displayedState.kind];
   const footerItems = useMemo<readonly PaneStatusItem[]>(
@@ -983,15 +990,17 @@ function TuiFrameConversation({
       height="100%"
       width="100%"
     >
-      <TerminalTranscript
-        emptyState={emptyState}
-        detailsRequest={detailsRequest}
-        groupRequest={groupRequest}
-        inputEnabled={focused && !dialog.isOpen && inspectedRow === undefined}
-        presentation={presentation}
-        sessionAddress={session.address}
-        terminalWidth={width}
-      />
+      <SignInRequiredContext.Provider value={signInRequired}>
+        <TerminalTranscript
+          emptyState={emptyState}
+          detailsRequest={detailsRequest}
+          groupRequest={groupRequest}
+          inputEnabled={focused && !dialog.isOpen && inspectedRow === undefined}
+          presentation={presentation}
+          sessionAddress={session.address}
+          terminalWidth={width}
+        />
+      </SignInRequiredContext.Provider>
       <box flexShrink={0}>
         {slash.open && !dialog.isOpen && !cardHasKeys ? (
           <SlashCompletionList

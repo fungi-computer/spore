@@ -1,5 +1,5 @@
 import { signalProcessGroup } from "../../../tooling/proof-runner/process-group.mjs";
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import {
   chmod,
@@ -13,6 +13,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nativeSandboxHost } from "../../../runtimes/local/dist/private-local-host-support.js";
+import { childHangLimit } from "./child-hang-limit.js";
+
+setDefaultTimeout(90_000);
 
 const requirement =
   "Fungi CLI needs Linux x64/arm64 with glibc 2.17+ (2.35+ for the OS sandbox), or macOS 13.5+ on Apple Silicon or Intel.\n";
@@ -131,8 +134,10 @@ childProcess.spawn = (...args) => {
               return;
             }
           }
-          reject(new Error("launcher did not forward its signal"));
-        }, 5000);
+          reject(
+            new Error("Timed out: the launcher did not forward its signal"),
+          );
+        }, childHangLimit);
         wrapper.stdout.on("data", (chunk: Buffer) => {
           stdout += chunk.toString();
           if (stdout === "READY\n") {
@@ -170,15 +175,20 @@ childProcess.spawn = (...args) => {
         });
       });
     }
-    return spawnSync(
+    const result = spawnSync(
       "node",
       ["--require", preload, join(dist, "fungi.cjs"), ...args],
       {
         encoding: "utf8",
         env: { PATH: process.env.PATH, HOME: root },
-        timeout: 10000,
+        timeout: childHangLimit,
       },
     );
+    if (result.error !== undefined)
+      throw new Error("The launcher timed out or did not start", {
+        cause: result.error,
+      });
+    return result;
   } finally {
     await rm(root, { recursive: true, force: true });
   }

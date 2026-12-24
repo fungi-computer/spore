@@ -20,6 +20,7 @@ import {
 import { localAccountOwner } from "@fungi.computer/truffle/login";
 import { runLocalAuthCli } from "@fungi.computer/truffle/auth";
 import { createPrivateLocalModelSource } from "../../../runtimes/local/dist/private-local-runtime-host.js";
+import { refreshingModelAccount } from "../src/button/model-query.js";
 import { TuiFrame } from "../src/frame.js";
 import { Landing } from "../src/landing.js";
 import { readLandingSummary } from "../src/landing-summary.js";
@@ -90,7 +91,7 @@ for (const view of [
     const signal = new AbortController().signal;
     const query = createQueryClient();
     const commands = createWhistle();
-    const owner = localAccountOwner(
+    const localOwner = localAccountOwner(
       {
         auth: async (request, interaction) => {
           if (request.command === "login") {
@@ -100,6 +101,12 @@ for (const view of [
               type: "text",
               message: "Paste the sign-in code from OpenAI",
             });
+            await store.modify("openai", () =>
+              Promise.resolve({
+                ...credential,
+                expires: Date.now() + 3_600_000,
+              }),
+            );
             return { kind: "completed" };
           }
           if (request.command !== "status")
@@ -116,6 +123,7 @@ for (const view of [
       },
       () => models.getProviders(),
     );
+    const owner = refreshingModelAccount(localOwner, query);
     contributeAccountCommands(commands, owner, {
       sourceId: "subscription-native",
       namespace: "account",
@@ -202,15 +210,18 @@ for (const view of [
               modelSource={{
                 identity: `native-${view}`,
                 models: () =>
-                  Promise.resolve([
-                    {
-                      providerId: "openai",
-                      providerName: "OpenAI",
-                      id: "refresh-test",
-                      name: "Fixture model",
-                      reasoning: [],
-                    },
-                  ]),
+                  Promise.resolve({
+                    failures: [],
+                    models: [
+                      {
+                        providerId: "openai",
+                        providerName: "OpenAI",
+                        id: "refresh-test",
+                        name: "Fixture model",
+                        reasoning: [],
+                      },
+                    ],
+                  }),
                 effectiveModel: (requestSignal) =>
                   source.effective(null, requestSignal),
                 modelPreference: {
@@ -274,6 +285,29 @@ for (const view of [
         expect(frame).toContain("Your OpenAI sign-in has expired.");
         expect(frame).toContain("/login");
         expect(frame).not.toContain("/retry");
+        // Signing in makes the same instruction available again, once.
+        void commands.execute(
+          { namespace: "account", id: "login" },
+          {
+            origin: "slash",
+            arguments: { providerId: "openai", method: "subscription" },
+          },
+        );
+        await waitForFrame(setup, (value) =>
+          value.includes("Paste the sign-in code from OpenAI"),
+        );
+        await act(async () => {
+          await setup?.mockInput.typeText("fixture-code");
+        });
+        await pressDecodedKey(setup, () => setup?.mockInput.pressEnter());
+        await waitForFrame(setup, (value) => value.includes("/retry"));
+        expect(fixture.promptCalls()).toBe(0);
+        await act(async () => {
+          await setup?.mockInput.typeText("/retry");
+        });
+        await pressDecodedKey(setup, () => setup?.mockInput.pressEnter());
+        await waitForFrame(setup, () => fixture.promptCalls() > 0);
+        expect(fixture.promptCalls()).toBe(1);
       } else {
         expect(frame).toContain(
           view === "model" ? "SIGN IN AGAIN" : "Sign in again",

@@ -13,6 +13,7 @@ import {
 import { TuiFrame } from "../src/frame.js";
 
 import { createTuiFixture } from "./fixture.js";
+import { waitForFrame } from "./native-readiness.js";
 
 let credentialKind: "oauth" | "missing" = "missing";
 const source: TuiModelSource = {
@@ -26,7 +27,7 @@ const source: TuiModelSource = {
     scope: "user",
     policy: { loginAllowed: () => true },
   },
-  models: () => Promise.resolve([]),
+  models: () => Promise.resolve({ models: [], failures: [] }),
   modelPreference: {
     read: () =>
       Promise.resolve({ providerId: "openai", modelId: "next-model" }),
@@ -82,6 +83,8 @@ for (const kind of ["missing", "oauth"] as const) {
       if (kind === "missing")
         expect(frame).toContain("Sign in to start: type /login");
       else expect(frame).not.toContain("Sign in to start");
+      // Whose login pays stands beside the model, never for a missing one.
+      expect(frame.includes("Account: OpenAI login")).toBe(kind === "oauth");
     } finally {
       await destroyTestRenderer(setup);
       commands.close();
@@ -90,3 +93,36 @@ for (const kind of ["missing", "oauth"] as const) {
     }
   });
 }
+
+test("a chat that is still loading its model does not ask a signed-in person to sign in", async () => {
+  const fixture = createTuiFixture({ messages: [] });
+  const query = createQueryClient();
+  const commands = createWhistle();
+  const setup = await testRender(
+    <QueryClientProvider client={query}>
+      <TuiFrame
+        session={fixture.session}
+        commands={commands}
+        initialTheme="mocha"
+        modelSource={{
+          ...source,
+          effectiveModel: () => new Promise<never>(() => undefined),
+        }}
+        folder="~/garden"
+      />
+    </QueryClientProvider>,
+    { width: 80, height: 24 },
+  );
+  try {
+    const frame = await waitForFrame(setup, (value) =>
+      value.includes("Start a conversation."),
+    );
+    expect(frame).toContain("Model: loading…");
+    expect(frame).not.toContain("Sign in to start");
+  } finally {
+    await destroyTestRenderer(setup);
+    commands.close();
+    query.clear();
+    await fixture.waitForClose();
+  }
+});

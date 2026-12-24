@@ -173,6 +173,16 @@ import {
   type ComputerRunOwners,
 } from "./computer-run-command.js";
 
+/** Flags that shape how a chat opens; `fungi resume <id>` takes them too. */
+const sessionLaunchOptions = new Set([
+  "yolo",
+  "full-access",
+  "workspace",
+  "read-only",
+  "fungi-mcp",
+  "extension",
+]);
+
 const sessionClients = [
   goalClient,
   loopClient,
@@ -745,6 +755,7 @@ export async function runFungiCli(
   const positionals = namedResume
     ? ["resume", ...restPositionals]
     : restPositionals;
+  const resumesSession = command === "sessions" && positionals[0] === "resume";
   const stdout = io.stdout ?? process.stdout;
   // Every TUI entry, including named resume, uses the discovery owner's saved
   // content decision and an exact identity. --last can select another Session.
@@ -775,9 +786,14 @@ export async function runFungiCli(
         )
       )
         return;
+      // Sessions are looked up per folder, so name one that is not this one.
+      const folder =
+        invocationRoot === resolveWorkingFolder(io.cwd ?? process.cwd())
+          ? []
+          : ["-C", invocationRoot];
       try {
         stdout.write(
-          `Reopen with fungi resume ${quote([selected.sessionId])}\n`,
+          `Reopen with fungi resume ${quote([selected.sessionId, ...folder])}\n`,
         );
       } catch (cause) {
         if (!isClosedCliOutput(stdout, cause)) throw cause;
@@ -878,7 +894,7 @@ export async function runFungiCli(
         command === "resume" ||
         command === "acp" ||
         command === "serve" ||
-        (command === "sessions" && positionals[0] === "resume") ||
+        resumesSession ||
         (command === "board" &&
           arguments_.values.json !== true &&
           interactiveTerminal()))
@@ -909,7 +925,8 @@ export async function runFungiCli(
   if (
     mode !== undefined &&
     command !== undefined &&
-    !["new", "resume", "run", "vm"].includes(command)
+    !["new", "resume", "run", "vm"].includes(command) &&
+    !resumesSession
   )
     throw new Error(
       "Permission mode flags are only valid with fungi, new, resume, run or vm",
@@ -1211,7 +1228,8 @@ export async function runFungiCli(
         command !== "login" &&
         command !== "logout" &&
         command !== "computers" &&
-        command !== "computer"))
+        command !== "computer" &&
+        !resumesSession))
   )
     throw new Error(
       "--fungi-mcp is only valid for a local Session, fungi login, fungi logout or fungi computer or fungi computers",
@@ -1246,7 +1264,8 @@ export async function runFungiCli(
     arguments_.values.extension !== undefined &&
     command !== undefined &&
     command !== "resume" &&
-    command !== "new"
+    command !== "new" &&
+    !resumesSession
   )
     throw new Error("--extension is only valid with the terminal client");
   if (arguments_.values["from-source"] !== undefined && command !== "update")
@@ -1487,6 +1506,7 @@ export async function runFungiCli(
         key !== "cd" &&
         key !== "last" &&
         !(
+          (action === "resume" && sessionLaunchOptions.has(key)) ||
           ((action === "show" || action === "watch") &&
             (key === "errors" || key === "json")) ||
           (action === "status" && key === "json")
@@ -1639,19 +1659,24 @@ export async function runFungiCli(
           : `No Session matching ${selector ?? "--last"}; run fungi sessions list -C ${invocationRoot}`,
       );
     const { runTuiCli } = await import("./cli-runtime.js");
-    const savedConnection = await readProjectMcpConnection(invocationRoot);
     await runTuiCli(
       {
         invocationRoot,
         sessionChoice: selected,
         clients: sessionClients,
         questionExtensionId: questionClient.id,
-        ...(await projectExtensions(invocationRoot, undefined)),
-        fungiMcp: savedConnection,
+        ...(await projectExtensions(
+          invocationRoot,
+          arguments_.values.extension,
+        )),
+        fungiMcp: fungiMcp ?? (await readProjectMcpConnection(invocationRoot)),
+        mode,
       },
       tuiDependencies(invocationRoot),
       home,
     );
+    if (endpoint !== undefined)
+      await saveProjectMcpConnection(invocationRoot, endpoint);
     return;
   }
   if (command !== "computer" && arguments_.values["host-label"] !== undefined)

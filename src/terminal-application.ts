@@ -7,6 +7,7 @@ import {
 } from "@opentui/keymap/addons";
 import { KeymapProvider } from "@opentui/keymap/react";
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui";
+import { nameAltPunctuation } from "./button/alt-punctuation.js";
 import { createRoot } from "@opentui/react";
 import type { Readable } from "node:stream";
 import { createElement } from "react";
@@ -293,6 +294,7 @@ export async function openTerminalApplication(
                 () => {
                   const nativeKeymap = createDefaultOpenTuiKeymap(renderer);
                   const detach = [
+                    nameAltPunctuation(renderer.keyInput),
                     registerModBindings(nativeKeymap),
                     registerLeader(nativeKeymap, { trigger: "ctrl+k" }),
                     registerEscapeClearsPendingSequence(nativeKeymap),

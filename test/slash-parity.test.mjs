@@ -72,7 +72,7 @@ async function withGarden(check, { garden = true } = {}) {
               sessions: [],
               problems: [],
             }),
-            models: async () => [],
+            models: async () => ({ models: [], failures: [] }),
             auth: async () => undefined,
             connect: async () => ({
               sandboxStatus: async () => ({

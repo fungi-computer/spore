@@ -56,5 +56,5 @@ await runPrivateLocalService(
       },
       models,
     ),
-  () => Promise.resolve([]),
+  () => Promise.resolve({ models: [], failures: [] }),
 );

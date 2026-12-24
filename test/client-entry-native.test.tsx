@@ -114,7 +114,6 @@ for (const { width, height } of [
             ? {
                 loopId: "capture-loop",
                 origin: "human",
-                expiresAt: null,
                 prompt: "Check the garden after CI finishes",
                 mode: "self_paced",
                 cron: null,

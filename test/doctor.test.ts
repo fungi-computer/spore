@@ -16,7 +16,7 @@ import { runDoctor } from "../src/doctor.js";
 test("doctor prints the current FAILED code/since after the startup probe", async () => {
   const since = new Date().toISOString();
   const status: PrivateLocalServiceStatus = {
-    protocol: 6,
+    protocol: 7,
     serviceId: "fixture-service",
     pid: process.pid,
     version: "source",

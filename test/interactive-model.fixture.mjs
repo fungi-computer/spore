@@ -82,13 +82,16 @@ await runPrivateLocalService(
       },
       models,
     ),
-  async () => [
-    {
-      providerId: faux.provider.id,
-      providerName: "OpenAI (fixture)",
-      id: modelId,
-      name: "FTUX model",
-      reasoning: [],
-    },
-  ],
+  async () => ({
+    failures: [],
+    models: [
+      {
+        providerId: faux.provider.id,
+        providerName: "OpenAI (fixture)",
+        id: modelId,
+        name: "FTUX model",
+        reasoning: [],
+      },
+    ],
+  }),
 );

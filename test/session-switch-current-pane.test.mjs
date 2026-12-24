@@ -159,7 +159,7 @@ for (const command of ["resume", "fork"]) {
               ],
             }),
             createServiceManager: () => ({
-              models: async () => [],
+              models: async () => ({ models: [], failures: [] }),
               connect: async (input) => mount(input.sessionId ?? "original"),
               createSession: async () => mount("fresh"),
             }),

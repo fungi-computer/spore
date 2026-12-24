@@ -35,6 +35,7 @@ import type {
   ForkCommand,
   ForkedSession,
 } from "@fungi.computer/session-wire";
+import { mcpFormApprovalContract } from "@fungi.computer/truffle";
 import { runFungiCli } from "../src/cli.js";
 import { runOneShotCli } from "../src/one-shot-cli.js";
 import {
@@ -345,7 +346,7 @@ function serviceManager(
     databasePath: "/tmp/one-shot.sqlite",
     sessionId: "main",
     service: {
-      protocol: 6,
+      protocol: 7,
       diagnostics: { state: "active" },
       version: "source",
       serviceId: "fixture",
@@ -953,6 +954,83 @@ test("cancellation aborts once and never prints progress", async () => {
   assert.equal(fake.watchClosed, 1);
 });
 
+test("a command that needs approval ends the run at once and names the way to allow it", async () => {
+  const fake = fakeSession("streaming");
+  const output: string[] = [];
+  const run = runOneShot(fake.session, {
+    prompt: "prompt from stdin",
+    requestId: "request-1",
+    stdout: outputSink(output),
+  });
+  await fake.submitted;
+  const settled = idleFrame([user(1)], []);
+  if (settled.kind !== "update") throw new Error("Expected an update frame");
+  fake.emit({
+    ...settled,
+    extensions: {
+      [mcpFormApprovalContract.id]: {
+        status: "running",
+        revision: "sha256:form-fixture",
+        value: {
+          pending: [
+            {
+              id: "form-1",
+              approval: {
+                record: {
+                  recordId: "record-1",
+                  revision: 1,
+                  requester: {
+                    principalId: "agent-1",
+                    agentId: "agent-1",
+                    sessionId: "session-1",
+                    displayName: "Shiitake",
+                  },
+                  module: "computer",
+                  operation: "exec",
+                  access: "external",
+                  description: {
+                    title: "Allow computer.exec (external)?",
+                    inputBytes: 2,
+                    inputSha256: "0123456789abcdef".repeat(4),
+                  },
+                  authorityFence: "fixture",
+                  reversibility: "irreversible-external",
+                  state: "pending",
+                  by: null,
+                  reason: null,
+                  requestedAt: 1,
+                  expiresAt: 2,
+                  updatedAt: 1,
+                },
+                canAnswer: true,
+                inputJson: "{}",
+                canSetAutoApprove: false,
+              },
+              review: {
+                command: "git push",
+                cwd: "/project",
+                justification: "Publish the commit",
+                form: "shell",
+                kind: "exec",
+              },
+            },
+          ],
+        },
+      },
+    },
+  });
+  await assert.rejects(
+    run,
+    (cause: unknown) =>
+      cause instanceof Error &&
+      cause.message.includes("needs your approval: git push") &&
+      cause.message.includes("fungi run --yolo"),
+  );
+  assert.deepEqual(output, []);
+  assert.equal(fake.abortCalls, 1);
+  assert.equal(fake.watchClosed, 1);
+}, 2_000);
+
 test("connected cancellation observes without aborting shared work", async () => {
   const fake = fakeSession("streaming");
   const listeners = new Map<string, () => void>();
@@ -1107,7 +1185,7 @@ test("rejects unsupported reasoning spellings before opening a host", async () =
 test("rejects launch-time model options before opening a service Session", async () => {
   await assert.rejects(
     runFungiCli(["run", "--model", "gpt-5.6-sol", "prompt from stdin"]),
-    /Session model selection requires the shared Local preference contract/u,
+    /fungi run does not take --model, --provider or --reasoning/u,
   );
 });
 
