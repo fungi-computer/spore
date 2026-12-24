@@ -466,7 +466,7 @@ for (const [width, height] of [
         output.destroy();
       }
     }
-  }, 30_000);
+  });
 }
 
 for (const [width, height] of [
@@ -512,7 +512,7 @@ for (const [width, height] of [
         }
         throw cause;
       }
-    }, 30_000);
+    });
 
     afterAll(async () => {
       try {

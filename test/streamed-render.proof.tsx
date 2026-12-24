@@ -80,7 +80,7 @@ describe.each(["one paragraph", "many paragraphs"] as const)(
           setup.renderer.destroy();
         });
       }
-    }, 60_000);
+    });
 
     test.failing("S7b: cumulative 500 KB CPU is at most 2.4x 250 KB", () => {
       expect(largeCpu).toBeLessThanOrEqual(2.4 * smallCpu);

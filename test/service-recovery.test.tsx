@@ -611,7 +611,7 @@ test("real controller opening retains outage recovery until a fresh snapshot", a
   }
   // Every watch the test answered was closed, whichever way the reopens raced.
   expect(closes).toBe(answered);
-}, 20_000);
+});
 
 test("a service returning after 35 seconds is retried within the existing maximum backoff", async () => {
   let serviceBack = false;

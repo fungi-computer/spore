@@ -398,6 +398,5 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
         }
       }
     },
-    60_000,
   );
 }

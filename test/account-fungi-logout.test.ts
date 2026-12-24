@@ -84,4 +84,4 @@ test("fungi logout uses the shared offline account owner without a Local lifecyc
     await issuer.stop(true);
     await rm(home, { recursive: true });
   }
-}, 15_000);
+});

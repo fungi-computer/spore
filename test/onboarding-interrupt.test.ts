@@ -180,4 +180,4 @@ test("SIGINT during a device-code wait exits setup without recording a choice", 
     await errors;
     await rm(root, { recursive: true, force: true });
   }
-}, 10_000);
+});

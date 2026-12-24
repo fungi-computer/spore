@@ -157,7 +157,7 @@ test("the Bun entrypoint dispatches invalid grammar through a package symlink", 
       isolated.cleanup(),
     ]);
   }
-}, 30_000);
+});
 
 test("serve rejects client and owner overrides before reading workers", async () => {
   await assert.rejects(

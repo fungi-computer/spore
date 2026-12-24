@@ -205,7 +205,7 @@ test("the fungi executable exits 1 after writing a failed board --json document"
       isolated.cleanup(),
     ]);
   }
-}, 20_000);
+});
 
 test("piped board prints a plain snapshot and finishes without a renderer", async () => {
   const { runFungiCli } = await import("../src/cli.js");

@@ -148,4 +148,4 @@ for (const theme of ["dark", "light"])
           await terminal.kill();
           await isolated.cleanup();
         }
-      }, 30_000);
+      });

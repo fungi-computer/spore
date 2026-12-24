@@ -104,4 +104,4 @@ test("CLI internal-service branch persists its real version and SIGTERM lifecycl
       isolated.cleanup(),
     ]);
   }
-}, 20_000);
+});

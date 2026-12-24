@@ -195,4 +195,4 @@ for (const existing of [false, true])
       terminal.dispose();
       await isolated.cleanup();
     }
-  }, 20_000);
+  });

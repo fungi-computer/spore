@@ -56,7 +56,7 @@ test("fresh account and teams commands both exit 0 and say not signed in", async
   } finally {
     await isolated.cleanup();
   }
-}, 15000);
+});
 
 test("account exposes no subscription credential import commands", async () => {
   for (const command of ["use-credential", "prepare-credential"]) {

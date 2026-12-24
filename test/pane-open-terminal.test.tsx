@@ -141,7 +141,7 @@ test("Open pane lists the Local terminal first; Enter opens a shell that takes t
   } finally {
     await view.close();
   }
-}, 30_000);
+});
 
 test("signed out, Open pane lists only choices that work", async () => {
   const unused = () => Promise.reject(new Error("Apps are not offered"));
@@ -168,7 +168,7 @@ test("signed out, Open pane lists only choices that work", async () => {
   } finally {
     await view.close();
   }
-}, 30_000);
+});
 
 test("an App choice that fails reports a notice and the terminal still takes input", async () => {
   const reject = () => Promise.reject(new Error(signedOut));
@@ -207,7 +207,7 @@ test("an App choice that fails reports a notice and the terminal still takes inp
   } finally {
     await view.close();
   }
-}, 30_000);
+});
 
 test("an unfocused conversation does not take keys typed into another pane", async () => {
   const fixture = createTuiFixture();
@@ -292,7 +292,7 @@ test("an unfocused conversation does not take keys typed into another pane", asy
     });
     await view.close();
   }
-}, 30_000);
+});
 
 test("typing /apps after opening Board stays in chat, not the real program PTY", async () => {
   const programs = builtinPrograms({
@@ -317,4 +317,4 @@ test("typing /apps after opening Board stays in chat, not the real program PTY",
   } finally {
     await view.close();
   }
-}, 20000);
+});

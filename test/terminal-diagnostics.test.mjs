@@ -64,4 +64,4 @@ for (const scenario of ["preparation", "attachment"])
       child?.terminal.close();
       await isolated.cleanup();
     }
-  }, 10_000);
+  });

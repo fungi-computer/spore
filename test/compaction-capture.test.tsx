@@ -222,4 +222,4 @@ test("the footer shows compacting live with a real window, then the divider's pl
     commands.close();
     await host.close();
   }
-}, 30_000);
+});

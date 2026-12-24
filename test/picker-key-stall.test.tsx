@@ -21,8 +21,8 @@ function nativeScenario(scenario: "repeat" | "notice") {
 
 test("Ctrl K o opens a picker that takes keys every time (20 opens)", () => {
   nativeScenario("repeat");
-}, 60_000);
+});
 
 test("Esc clears a shell notice under the real keymap", () => {
   nativeScenario("notice");
-}, 60_000);
+});

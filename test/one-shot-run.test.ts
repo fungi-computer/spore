@@ -619,7 +619,7 @@ test("installed dispatcher accepts one positional prompt", async () => {
   await run;
   assert.deepEqual(output, ["argv output\n"]);
   assert.equal(fake.commandCalls, 1);
-}, 30_000);
+});
 
 test("a false Writable result stays pending until its callback completes", async () => {
   const fake = fakeSession();

@@ -138,4 +138,4 @@ test("the footer stops saying a child is working once the service is lost, and s
     query.clear();
     notifyManager.setScheduler(defaultScheduler);
   }
-}, 20_000);
+});

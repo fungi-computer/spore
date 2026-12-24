@@ -27,7 +27,7 @@ beforeAll(async () => {
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
   });
   expect(result.success).toBe(true);
-}, 60_000);
+});
 afterAll(() => rm(bundleDirectory, { recursive: true, force: true }));
 
 const gone = (code: string) => Object.assign(new Error("cwd failed"), { code });

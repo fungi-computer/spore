@@ -162,7 +162,7 @@ test("the selected Session's Apps sign-in check stays with A after the terminal 
     // B is still signed in; A's sign-out must not silently select B.
     expect(await apps.signedIn(new AbortController().signal)).toBe(false);
   });
-}, 30_000);
+});
 
 test("the selected Session opens Apps lazily with A's Team and token, not B's", async () => {
   const requests: { path: string; authorization: string | null }[] = [];
@@ -194,7 +194,7 @@ test("the selected Session opens Apps lazily with A's Team and token, not B's", 
   } finally {
     await server.stop(true);
   }
-}, 30_000);
+});
 
 for (const drift of [false, true]) {
   test(`serve retains explicit A with ambient B (change across CLI await: ${String(drift)})`, async () => {
@@ -269,7 +269,7 @@ for (const drift of [false, true]) {
         await rm(selected.area, { recursive: true, force: true });
       }
     }
-  }, 30_000);
+  });
 }
 
 test("the deferred landing summary reads the selected account, not ambient HOME", async () => {
@@ -470,7 +470,7 @@ async function terminalOpeningRetainsHome(
 
 test("terminal opening retains the default service home and deferred extension owner", async () => {
   await terminalOpeningRetainsHome(await fixture());
-}, 30_000);
+});
 
 test("a rejected terminal stop restores HOME before the next CLI subprocess", async () => {
   const fixture_ = await fixture();
@@ -539,4 +539,4 @@ test("a rejected terminal stop restores HOME before the next CLI subprocess", as
       ]);
     }
   }
-}, 30_000);
+});

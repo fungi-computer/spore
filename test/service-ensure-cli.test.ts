@@ -143,4 +143,4 @@ test("an uninstalled source CLI cannot replace the installed service; explicit f
     await createPrivateLocalServiceManager({ directory }).stop();
     await isolated.cleanup();
   }
-}, 60_000);
+});

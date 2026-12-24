@@ -154,4 +154,4 @@ for (const phase of ["before-send", "during-read", "during-exec"] as const)
       auth.mockRestore();
       await rm(parent, { recursive: true, force: true });
     }
-  }, 10_000);
+  });

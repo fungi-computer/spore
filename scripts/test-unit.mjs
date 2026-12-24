@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
 
 // The child owns HOME for the entire suite, including module imports and teardown.
 const home = mkdtempSync(join(tmpdir(), "fungi-tui-unit-home-"));
@@ -11,7 +12,11 @@ try {
   const args = process.argv.slice(2);
   const child = spawnSync(
     "bun",
-    ["test", ...(args.length === 0 ? ["./test"] : args)],
+    [
+      "test",
+      `--timeout=${String(hangLimitMs)}`,
+      ...(args.length === 0 ? ["./test"] : args),
+    ],
     {
       cwd: dirname(dirname(fileURLToPath(import.meta.url))),
       env: { ...process.env, HOME: home },

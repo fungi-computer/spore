@@ -300,5 +300,5 @@ for (const view of [
       else process.env.XDG_CONFIG_HOME = previousXdg;
       await rm(root, { recursive: true });
     }
-  }, 20_000);
+  });
 }
