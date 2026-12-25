@@ -498,14 +498,14 @@
     ]
   },
   {
-    "packages": ["workerd@1.20261109.1"],
-    "sourceRevision": "bb60b87bd4d277c39d2ba0a6eba8275b35e5798b",
-    "revisionEvidence": "npm workerd@1.20261109.1 gitHead",
+    "packages": ["workerd@1.20261201.1"],
+    "sourceRevision": "d37a9a309131fec5c6c3a6ea6db15fe42904cd6a",
+    "revisionEvidence": "npm workerd@1.20261201.1 gitHead",
     "noticeEvidence": "Unmodified library loader and schema assets bundled without its install hook or CLI entry. Native executables remain npm optional dependencies.",
     "notices": [
       {
         "file": "LICENSE.workerd",
-        "source": "https://raw.githubusercontent.com/cloudflare/workerd/bb60b87bd4d277c39d2ba0a6eba8275b35e5798b/LICENSE",
+        "source": "https://raw.githubusercontent.com/cloudflare/workerd/d37a9a309131fec5c6c3a6ea6db15fe42904cd6a/LICENSE",
         "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
       }
     ]

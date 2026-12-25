@@ -46,6 +46,7 @@ import type {
 } from "../../button/index.js";
 import {
   usePaneKit,
+  useSendNowKey,
   usePaneViewport,
   usePaneFocused,
   usePanePresentation,
@@ -321,6 +322,7 @@ function TuiFrameConversation({
 }: TuiFrameContentProps) {
   const panelInstanceId = useId();
   const kit = usePaneKit();
+  const sendNowKey = useSendNowKey();
   // A prompt refused for holding a key points at /login, where the terminal
   // keeps keys safely (the Vault takes this over when it exists).
   useParakeetKeySettings(
@@ -902,6 +904,28 @@ function TuiFrameConversation({
       });
       return true;
     },
+    ctrlEnter: sendNowKey === "Ctrl+Enter",
+    sendNow:
+      !paused &&
+      owner === "message" &&
+      composer.recallState.kind !== "recalling" &&
+      (composer.draft.trim() !== "" ||
+        (composer.images?.length ?? 0) > 0 ||
+        timeline.tail.some(
+          (item) => item.kind === "user_message" && item.sendNow === "newest",
+        ))
+        ? () => {
+            // The key can share an input burst with the last typed letters.
+            const text = editor.current?.plainText;
+            if (text !== undefined && text !== composer.draft) {
+              draft.current = text;
+              composer.setDraft(text);
+            }
+            queueMicrotask(() => {
+              slashRef.current.submitNow();
+            });
+          }
+        : undefined,
     details: () => {
       setDetailsRequest((current) => current + 1);
     },

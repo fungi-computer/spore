@@ -784,6 +784,8 @@ test("failed replacement preserves both render and cleanup causes and the origin
     await assert.rejects(app.controls.onNew("fixture-pane"), (error) => {
       assert(error instanceof AggregateError);
       assert.deepEqual(error.errors, [renderFailure, closeFailure]);
+      assert.equal(error.message, "replacement render failed");
+      assert.equal(error.cause, renderFailure);
       return true;
     });
     assert.equal(app.destroyed, false);

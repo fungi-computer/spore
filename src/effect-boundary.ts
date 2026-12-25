@@ -1,6 +1,7 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { asCliFailure, joinedFailure } from "./cli-failure.js";
 
 /** Run a TUI ownership Effect at the public Promise boundary without leaking FiberFailure. */
 export async function runTuiEffect<Value, Failure extends Error>(
@@ -16,15 +17,9 @@ export async function runTuiEffect<Value, Failure extends Error>(
     ...exit.cause.reasons
       .filter(Cause.isDieReason)
       .map((reason) => reason.defect),
-  ].map((cause) =>
-    cause instanceof Error
-      ? cause
-      : new Error("TUI operation failed", { cause }),
-  );
-  if (failures.length > 1)
-    throw new AggregateError(failures, "TUI operation and cleanup failed");
-  const first = failures[0];
-  if (first !== undefined) throw first;
+  ].map((cause) => asCliFailure(cause, "TUI operation failed"));
+  if (failures.length > 0)
+    throw joinedFailure(failures, "TUI operation and cleanup failed");
   if (Cause.hasInterruptsOnly(exit.cause))
     throw options?.signal?.reason instanceof Error
       ? options.signal.reason

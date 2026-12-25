@@ -10,7 +10,11 @@ import { fitRunTarget, runTailWidth } from "./run-header.js";
 import { terminalText, fitFooterCaption } from "../../button/index.js";
 import { TerminalClientRows } from "./client-rows.js";
 import { RGBA, ScrollBoxRenderable, type MouseEvent } from "@opentui/core";
-import { usePaneKit, usePaneKeyboard } from "../../button/index.js";
+import {
+  usePaneKit,
+  usePaneKeyboard,
+  useSendNowKey,
+} from "../../button/index.js";
 import { useQuery } from "../../button/index.js";
 import {
   createContext,
@@ -49,6 +53,8 @@ import {
   placeClientTimeline,
   useStatus,
   useTimeline,
+  useCreditWaitLine,
+  waitingMessageStatus,
 } from "@fungi.computer/parakeet/headless";
 import type { TuiPresentation } from "../../button/index.js";
 import { toolCodeQuery } from "../../button/index.js";
@@ -866,6 +872,7 @@ function TimelineRowView({
 }>) {
   const { colors, surface } = presentation;
   const agentSigil = useToolSigils()?.agent;
+  const sendNowKey = useSendNowKey();
   if (item.kind === "compaction_divider")
     return (
       <CompactionDividerRow
@@ -969,10 +976,19 @@ function TimelineRowView({
     );
   if (item.kind === "user_message") {
     const { cue, foreground } = userMessageAppearance(item, presentation);
+    // Two lines: together they do not fit 80 columns.
+    const notes = [
+      ...(item.sendNow === "sent" || item.readAfterCommand === true
+        ? [waitingMessageStatus(item)]
+        : []),
+      ...(item.sendNow === "newest"
+        ? [`${sendNowKey} sends it now · Up to edit`]
+        : []),
+    ];
     return (
       <box
         id={rowRenderableId(item.id)}
-        flexDirection="row"
+        flexDirection="column"
         flexShrink={0}
         marginBottom={stacksOnNext ? 0 : 1}
         backgroundColor={surface}
@@ -996,6 +1012,20 @@ function TimelineRowView({
               )
             : terminalText(item.text)}
         </text>
+        {notes.map((note) => (
+          <text
+            key={note}
+            marginLeft={sigilGutterTotalWidth}
+            selectable={false}
+            wrapMode="none"
+            fg={presentation.dimForeground}
+          >
+            {fitFooterCaption(
+              note,
+              Math.max(0, terminalWidth - 2 * inset - sigilGutterTotalWidth),
+            )}
+          </text>
+        ))}
       </box>
     );
   }
@@ -1177,6 +1207,7 @@ function TerminalTranscriptView({
   const timeline = useTimeline();
   const composer = useComposer();
   const sessionStatus = useStatus();
+  const creditWait = useCreditWaitLine(sessionStatus.viewState);
   const toast = useToast();
   const last = timeline.settled.at(-1);
   const failedReply =
@@ -1666,6 +1697,17 @@ function TerminalTranscriptView({
             inset={inset}
             failure={composer.failure}
           />
+        ) : null}
+        {creditWait !== undefined ? (
+          <text
+            marginBottom={1}
+            marginLeft={inset + sigilGutterTotalWidth}
+            fg={presentation.colors.foreground}
+            attributes={2}
+            wrapMode="word"
+          >
+            {`${creditWait} Esc ends the wait.`}
+          </text>
         ) : null}
       </scrollbox>
       {readerAway ? (

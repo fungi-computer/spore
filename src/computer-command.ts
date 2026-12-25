@@ -92,6 +92,13 @@ export function offlineLine(status: OfflineStatus): string {
   return `offline, ${why}; retrying in ${String(seconds)} s`;
 }
 
+/** The files whose folder version is now beside the Computer's. */
+function keptLines(computer: string, names: readonly string[]): string {
+  const shown = names.slice(0, 20).map((name) => `  ${JSON.stringify(name)}\n`);
+  const more = names.length - shown.length;
+  return `${computer}: its version replaced files you had changed here. Your version is kept as:\n${shown.join("")}${more > 0 ? `  and ${String(more)} more\n` : ""}`;
+}
+
 export type Write = Readonly<{ write: (text: string) => void }>;
 export type Signals = Readonly<{
   on: (signal: "SIGINT" | "SIGTERM", listener: () => void) => void;
@@ -116,10 +123,10 @@ Agents and Apps allowed to run commands on ${computer} will be able to run them
 on this machine, as you, starting in this folder, with your account's access to
 this machine. Their output is not filtered. Files sync both ways between the
 folder and the Computer, within seconds while this command runs.
-The Computer wins: once this command has stopped or this machine is offline, a
-file you change here can be replaced by the Computer's version when it
-reconnects, and your change is lost. Don't edit this folder until it is online
-again.
+The Computer wins: a file you change here while this command is stopped or this
+machine is offline can be replaced by the Computer's version when it reconnects.
+Your version is then kept beside it, as "name (folder version <date>)", and this
+command names it.
 Fungi reads no credential stores and passes no environment variables to
 those commands beyond the executable search path.
 `;
@@ -198,6 +205,10 @@ export async function runComputerCommand(
     const runOptions: Parameters<ComputerCommandOwners["run"]>[2] = {
       signal: controller.signal,
       onStatus: (status) => {
+        if (status.kind === "kept") {
+          stdout.write(keptLines(attached.computerName, status.names));
+          return;
+        }
         const line =
           status.kind === "offline" ? offlineLine(status) : status.kind;
         if (line === last) return;
@@ -209,7 +220,7 @@ export async function runComputerCommand(
     stdout.write(
       outcome === "detached"
         ? `This machine was detached from ${attached.computerName}; Local forgot the attachment.\n`
-        : `Stopped. ${attached.computerName} keeps its files; re-run attach to reconnect. Don't edit the folder before that: the Computer's version would replace your changes.\n`,
+        : `Stopped. ${attached.computerName} keeps its files; re-run attach to reconnect.\n`,
     );
   } finally {
     signals.off("SIGINT", stop);

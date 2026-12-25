@@ -16,6 +16,7 @@ import type {
   Session,
 } from "@fungi.computer/session-wire";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
+import { asCliFailure, joinedFailure } from "./cli-failure.js";
 import { runTuiEffect } from "./effect-boundary.js";
 import { reportFailure } from "./button/log-event.js";
 
@@ -153,21 +154,6 @@ class OneShotApprovalRequired extends Error {
   }
 }
 
-function oneShotFailure(cause: unknown, message: string): Error {
-  return cause instanceof Error ? cause : new Error(message, { cause });
-}
-
-function throwOneShotFailures(failures: readonly Error[]): void {
-  if (failures.length === 0) return;
-  const firstFailure = failures[0];
-  if (failures.length === 1 && firstFailure !== undefined) throw firstFailure;
-  // The first failure ended the run, so its reason is the one a person needs.
-  throw new AggregateError(
-    failures,
-    firstFailure?.message ?? "fungi run failed",
-  );
-}
-
 function writeOutput(output: Output, text: string): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
@@ -176,7 +162,7 @@ function writeOutput(output: Output, text: string): Promise<void> {
         else reject(cause);
       });
     } catch (cause) {
-      reject(oneShotFailure(cause, "fungi run output failed"));
+      reject(asCliFailure(cause, "fungi run output failed"));
     }
   });
 }
@@ -203,13 +189,13 @@ async function closeObservedWatch(
     await observed.watch.close();
   } catch (cause) {
     setWatchCloseFailure(
-      oneShotFailure(cause, "fungi run Session watch close failed"),
+      asCliFailure(cause, "fungi run Session watch close failed"),
     );
   }
   try {
     await observed.changes.return?.();
   } catch (cause) {
-    failures.push(oneShotFailure(cause, "fungi run Session watch stop failed"));
+    failures.push(asCliFailure(cause, "fungi run Session watch stop failed"));
   }
 }
 
@@ -325,14 +311,14 @@ export async function runOneShot(
       cancellation.abortPromise = Promise.resolve(session.abort()).then(
         () => undefined,
         (cause: unknown) => {
-          cancellation.abortFailure = oneShotFailure(
+          cancellation.abortFailure = asCliFailure(
             cause,
             "fungi run cancellation abort failed",
           );
         },
       );
     } catch (cause) {
-      cancellation.abortFailure = oneShotFailure(
+      cancellation.abortFailure = asCliFailure(
         cause,
         "fungi run cancellation abort failed",
       );
@@ -355,7 +341,7 @@ export async function runOneShot(
         options.prompt ??
         (yield* Effect.tryPromise({
           try: () => readOneShotPrompt(options.stdin, abortController.signal),
-          catch: (cause) => oneShotFailure(cause, "fungi run prompt failed"),
+          catch: (cause) => asCliFailure(cause, "fungi run prompt failed"),
         }));
       if (prompt.length === 0) throw new Error("fungi run prompt is empty");
       if (byteLength(prompt) > MAX_PROMPT_BYTES)
@@ -369,7 +355,7 @@ export async function runOneShot(
               changes: watch.changes[Symbol.asyncIterator](),
             } satisfies ObservedWatch;
           },
-          catch: (cause) => oneShotFailure(cause, "fungi run watch failed"),
+          catch: (cause) => asCliFailure(cause, "fungi run watch failed"),
         }),
         (value) =>
           Effect.promise(() =>
@@ -389,7 +375,7 @@ export async function runOneShot(
                 requestId,
                 text: prompt,
               }),
-            catch: (cause) => oneShotFailure(cause, "fungi run prompt failed"),
+            catch: (cause) => asCliFailure(cause, "fungi run prompt failed"),
           });
           if (accepted.commandId.length === 0)
             throw new Error("fungi run acceptance correlation failed");
@@ -417,7 +403,7 @@ export async function runOneShot(
             throw cause;
           }
         },
-        catch: (cause) => oneShotFailure(cause, "fungi run failed"),
+        catch: (cause) => asCliFailure(cause, "fungi run failed"),
       });
       yield* Effect.tryPromise({
         try: () =>
@@ -425,7 +411,7 @@ export async function runOneShot(
             stdout,
             `${stdout.isTTY === true ? terminalText(answer) : answer}\n`,
           ),
-        catch: (cause) => oneShotFailure(cause, "fungi run output failed"),
+        catch: (cause) => asCliFailure(cause, "fungi run output failed"),
       });
     }),
   );
@@ -435,12 +421,12 @@ export async function runOneShot(
     failures.unshift(
       cancellation.requested
         ? new Error("fungi run cancelled")
-        : oneShotFailure(cause, "fungi run failed"),
+        : asCliFailure(cause, "fungi run failed"),
     );
   }
   if (cancellation.abortPromise !== undefined) await cancellation.abortPromise;
   if (cancellation.abortFailure !== undefined)
     failures.push(cancellation.abortFailure);
   if (watchCloseFailure !== undefined) failures.push(watchCloseFailure);
-  throwOneShotFailures(failures);
+  if (failures.length > 0) throw joinedFailure(failures, "fungi run failed");
 }

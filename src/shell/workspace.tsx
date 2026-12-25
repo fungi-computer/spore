@@ -101,6 +101,7 @@ function PaneWorkspaceBody(props: PaneWorkspaceProps) {
   const [stores] = useState(() => ({
     theme: paneValue(themePresentation),
     open: paneValue(dialog.isOpen),
+    ctrlEnter: paneValue(renderer.capabilities?.kitty_keyboard === true),
     dialog: { current: dialog },
   }));
   stores.dialog.current = dialog;
@@ -114,6 +115,7 @@ function PaneWorkspaceBody(props: PaneWorkspaceProps) {
       apps: props.apps,
       theme: stores.theme.value,
       exit: props.exit,
+      ctrlEnter: stores.ctrlEnter.value,
       toast: toast.show,
       dialogs: {
         open: stores.open.value,
@@ -138,6 +140,17 @@ function PaneWorkspaceBody(props: PaneWorkspaceProps) {
   useEffect(() => {
     stores.theme.set(themePresentation);
   }, [stores, themePresentation]);
+  // The terminal answers what it can report some time after it started.
+  useEffect(() => {
+    const learn = () => {
+      stores.ctrlEnter.set(renderer.capabilities?.kitty_keyboard === true);
+    };
+    learn();
+    renderer.on(CliRenderEvents.CAPABILITIES, learn);
+    return () => {
+      renderer.off(CliRenderEvents.CAPABILITIES, learn);
+    };
+  }, [stores, renderer]);
   // Only a Dialog is modal; a toast never holds the keyboard. A layout
   // effect: panes must see a Dialog as open before their own passive effects
   // run in the commit that shows it.

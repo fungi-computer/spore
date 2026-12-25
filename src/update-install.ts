@@ -9,6 +9,7 @@ import {
 } from "node:fs/promises";
 import { resolve, dirname, join } from "node:path";
 import process from "node:process";
+import { asCliFailure } from "./cli-failure.js";
 
 async function command(launcher: string, args: readonly string[], log: string) {
   const child = Bun.spawn([launcher, ...args], {
@@ -21,9 +22,7 @@ async function command(launcher: string, args: readonly string[], log: string) {
   ]);
   await writeFile(log, stderr, { flag: "a", mode: 0o600 });
   if (code !== 0)
-    throw new Error(
-      `Fungi could not stop or reopen its Local service; inspect ${log}`,
-    );
+    throw new Error("Fungi could not stop or reopen its Local service");
 }
 
 /** Replace only the user's launcher link, on the same filesystem. */
@@ -38,6 +37,19 @@ async function replaceLink(link: string, target: string) {
   }
 }
 
+/** Names every failure in order, then what to do. The first one is the cause. */
+function activationError(failures: readonly Error[], advice: string) {
+  const [cause] = failures;
+  const reasons = failures.map(
+    ({ message }) => `${message.replace(/\.$/u, "")}.`,
+  );
+  return new AggregateError(
+    failures,
+    `Update activation failed: ${reasons.join(" ")} ${advice}`,
+    { cause },
+  );
+}
+
 /** The build and copied-store proof must finish before this activation begins. */
 export async function installFungiCandidate(
   link: string,
@@ -47,7 +59,10 @@ export async function installFungiCandidate(
   const oldTarget = await readlink(link);
   const oldLauncher = resolve(dirname(link), oldTarget);
   const log = resolve(dirname(candidate), "activation.log");
-  await command(oldLauncher, ["stop"], log);
+  await command(oldLauncher, ["stop"], log).catch((cause: unknown) => {
+    const { message } = asCliFailure(cause, "The update could not start");
+    throw new Error(`${message}. Inspect ${log}.`, { cause });
+  });
   let swapped = false;
   try {
     await replaceLink(link, candidate);
@@ -58,15 +73,31 @@ export async function installFungiCandidate(
       log,
     );
   } catch (activationFailure: unknown) {
+    const failures = [
+      asCliFailure(activationFailure, "The new version did not start"),
+    ];
     // Stop only the failed candidate service before restoring the old launcher.
-    const stopFailure = swapped
-      ? await command(candidate, ["stop"], log).catch(
-          (cause: unknown) =>
-            new Error("The candidate service could not be stopped", { cause }),
-        )
-      : undefined;
     if (swapped) {
-      await replaceLink(link, oldTarget);
+      const stopFailure = await command(candidate, ["stop"], log).catch(
+        (cause: unknown) =>
+          new Error("The candidate service could not be stopped", { cause }),
+      );
+      if (stopFailure !== undefined) failures.push(stopFailure);
+      try {
+        await replaceLink(link, oldTarget);
+      } catch (cause: unknown) {
+        const restore = asCliFailure(cause, "Unknown failure");
+        failures.push(
+          new Error(
+            `The previous launcher could not be put back: ${restore.message}`,
+            { cause },
+          ),
+        );
+        throw activationError(
+          failures,
+          `Point ${link} at ${oldTarget}, then run fungi resume --last. Inspect ${log}; keep the Saved Session files.`,
+        );
+      }
     }
     try {
       await command(
@@ -74,24 +105,21 @@ export async function installFungiCandidate(
         ["sessions", "status", "--last", "--json", "-C", project],
         log,
       );
-    } catch (reopenFailure: unknown) {
-      throw new AggregateError(
-        stopFailure instanceof Error
-          ? [activationFailure, stopFailure, reopenFailure]
-          : [activationFailure, reopenFailure],
-        `Update activation failed. ${stopFailure instanceof Error ? `${stopFailure.message}. ` : ""}The previous launcher was restored, but its service could not reopen. Inspect ${log}; run fungi resume --last; keep the Saved Session files.`,
-        { cause: reopenFailure },
+    } catch (cause: unknown) {
+      failures.push(
+        new Error(
+          "The previous launcher was restored, but its service could not reopen",
+          { cause },
+        ),
+      );
+      throw activationError(
+        failures,
+        `Inspect ${log}; run fungi resume --last; keep the Saved Session files.`,
       );
     }
-    if (stopFailure instanceof Error)
-      throw new AggregateError(
-        [activationFailure, stopFailure],
-        `Update activation failed: the candidate service could not be stopped. Restored the previous launcher and Local service. Inspect ${log}; run fungi resume --last.`,
-        { cause: activationFailure },
-      );
-    throw new Error(
-      `Update activation failed; restored the previous launcher and Local service. Inspect ${log}; run fungi resume --last.`,
-      { cause: activationFailure },
+    throw activationError(
+      failures,
+      `Restored the previous launcher and Local service. Inspect ${log}; run fungi resume --last.`,
     );
   }
 }

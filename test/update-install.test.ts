@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
+  mkdir,
   mkdtemp,
   writeFile,
   symlink,
@@ -38,10 +40,80 @@ test("a failed post-swap resume restores the exact old relative launcher target"
   try {
     await assert.rejects(
       installFungiCandidate(f.link, f.candidate, f.root),
-      /restored the previous launcher and Local service/,
+      /could not stop or reopen its Local service.*Restored the previous launcher and Local service/u,
     );
     expect(await readlink(f.link)).toBe("old.cjs");
     expect(await readFile(join(f.root, "service.state"), "utf8")).toBe("old");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a launcher that cannot be replaced names why the update stopped", async () => {
+  const f = await fixture(false);
+  const folder = join(f.root, "bin");
+  const link = join(folder, "fungi");
+  try {
+    await mkdir(folder);
+    await symlink("../old.cjs", link);
+    await chmod(folder, 0o500);
+    await assert.rejects(
+      installFungiCandidate(link, f.candidate, f.root),
+      /EACCES.*Restored the previous launcher and Local service/u,
+    );
+    expect(await readlink(link)).toBe("../old.cjs");
+  } finally {
+    await chmod(folder, 0o700);
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a launcher that cannot be put back keeps the reason the update failed first", async () => {
+  const f = await fixture(true);
+  const folder = join(f.root, "bin");
+  const link = join(folder, "fungi");
+  try {
+    await mkdir(folder);
+    await symlink("../old.cjs", link);
+    // The new version starts, locks the launcher's folder and then fails.
+    await writeFile(
+      f.candidate,
+      `#!/usr/bin/env node\nif(process.argv[2]==='sessions'){require('node:fs').chmodSync(${JSON.stringify(folder)},0o500);process.exit(1)}\n`,
+    );
+    const failure = await installFungiCandidate(
+      link,
+      f.candidate,
+      f.root,
+    ).catch((cause: unknown) => cause);
+    assert(failure instanceof AggregateError);
+    assert.match(
+      failure.message,
+      /^Update activation failed: Fungi could not stop or reopen its Local service\. The previous launcher could not be put back: EACCES/u,
+    );
+    assert.equal(failure.errors.length, 2);
+    assert.equal(failure.cause, failure.errors[0]);
+  } finally {
+    await chmod(folder, 0o700);
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a service that will not reopen names the log once and the first cause", async () => {
+  const f = await fixture(true);
+  try {
+    await writeFile(
+      join(f.root, "old.cjs"),
+      "#!/usr/bin/env node\nprocess.exit(process.argv[2]==='sessions' ? 1 : 0);\n",
+    );
+    const failure = await installFungiCandidate(
+      f.link,
+      f.candidate,
+      f.root,
+    ).catch((cause: unknown) => cause);
+    assert(failure instanceof AggregateError);
+    assert.match(failure.message, /its service could not reopen/u);
+    assert.equal(failure.message.split("activation.log").length, 2);
+    assert.equal(failure.cause, failure.errors[0]);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }

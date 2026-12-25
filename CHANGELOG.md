@@ -1,5 +1,47 @@
 # @fungi.computer/spore
 
+## 0.33.0
+
+### Minor Changes
+
+- Changes since 0.32.0:
+
+  - fix(deps): update undici, the MCP server, Wrangler, semver and smol-toml
+  - fix(spore): keep the first reason through the update and the local service
+  - fix(spore): name the real reason when several things fail
+  - fix(tui): make the lines under a waiting message readable
+  - feat(parakeet): say when a waiting message will be read
+  - fix(tui): keep the command list still while a person types
+  - fix(shiitake): keep a wait for credit apart from a failed model attempt
+  - feat(shiitake): wait for the credit a cut answer still holds
+  - feat(tui): send a waiting message now with Ctrl+Enter or Ctrl+S
+  - feat(local): keep the folder's version when the computer's wins
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.51.0
+  - @fungi.computer/cli-version@0.0.4
+  - @fungi.computer/maosaico@0.3.6
+  - @fungi.computer/nacre@0.20.1
+  - @fungi.computer/parakeet@0.29.0
+  - @fungi.computer/session-wire@0.1.0
+  - @fungi.computer/shiitake@0.31.0
+  - @fungi.computer/truffle@0.29.0
+  - @fungi.computer/veil@0.15.3
+  - @fungi.computer/computer-contract@0.7.1
+  - @fungi.computer/shiitake-extensions@0.18.1
+  - @fungi.computer/corral@0.2.91
+  - @fungi.computer/approvals@0.7.1
+
 ## 0.32.0
 
 ### Minor Changes

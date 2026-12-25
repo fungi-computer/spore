@@ -30,6 +30,7 @@ import type {
   PromptCommand,
   CancelCommand,
   CancelResult,
+  SendNowCommand,
   AbortCommand,
   BranchCommand,
   ForkCommand,
@@ -286,7 +287,9 @@ function serviceManager(
   close: () => Promise<void> = () => Promise.resolve(),
 ): PrivateLocalServiceManager {
   function command(input: PromptCommand | CompactCommand): Promise<Accepted>;
-  function command(input: CancelCommand): Promise<CancelResult>;
+  function command(
+    input: CancelCommand | SendNowCommand,
+  ): Promise<CancelResult>;
   function command(
     input: AbortCommand | BranchCommand | OperatorCommand | TitleCommand,
   ): Promise<undefined>;

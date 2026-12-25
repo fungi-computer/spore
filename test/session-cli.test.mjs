@@ -369,7 +369,7 @@ test("serve preserves ready-output and close failures while cleaning signals", a
       running,
       (cause) =>
         cause instanceof AggregateError &&
-        cause.message === "Worker server startup and close failed" &&
+        cause.message === "ready output failed" &&
         cause.errors.some((error) =>
           /ready output failed/u.test(error.message),
         ) &&

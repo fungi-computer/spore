@@ -66,6 +66,7 @@ const esc = (s) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export const keys = {
+  shiftTab: "\x1b[Z",
   leader: "\x0b",
   enter: "\r",
   escape: "\x1b",

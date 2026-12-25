@@ -1,5 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
 import { EventEmitter } from "node:events";
 import {
   mkdir,
@@ -26,6 +27,7 @@ import { createWhistleInteractionHost } from "@fungi.computer/whistle/interactio
 import { finishedChild } from "./child-hang-limit.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
 import * as Effect from "effect/Effect";
+import * as z from "zod";
 import { runFungiCli, type TuiAuthCall } from "../src/cli.js";
 import { runTuiCli } from "../src/cli-runtime.js";
 import { readLandingSummary } from "../src/landing-summary.js";
@@ -197,6 +199,30 @@ test("the selected Session opens Apps lazily with A's Team and token, not B's", 
   }
 });
 
+/**
+ * A free loopback address for a command that must be told its port. The kernel
+ * gives 32768 and up (49152 on macOS) to outgoing connections and to servers
+ * that ask for any port, so a port from there can be taken again before the
+ * command opens it. This one is from below that range.
+ */
+async function freeAddress(): Promise<string> {
+  for (;;) {
+    try {
+      const probe = Bun.serve({
+        hostname: "127.0.0.1",
+        port: randomInt(20_000, 32_768),
+        fetch: () => new Response(null, { status: 404 }),
+      });
+      const { origin } = probe.url;
+      await probe.stop(true);
+      return origin;
+    } catch (cause) {
+      const taken = z.object({ code: z.literal("EADDRINUSE") });
+      if (!taken.safeParse(cause).success) throw cause;
+    }
+  }
+}
+
 for (const drift of [false, true]) {
   test(`serve retains explicit A with ambient B (change across CLI await: ${String(drift)})`, async () => {
     const selected = await fixture();
@@ -224,13 +250,7 @@ for (const drift of [false, true]) {
         },
       ]),
     );
-    const reservation = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => new Response(null, { status: 404 }),
-    });
-    const listen = reservation.url.origin;
-    await reservation.stop(true);
+    const listen = await freeAddress();
     const signals = new EventEmitter();
     const output = new PassThrough();
     const chunks: Buffer[] = [];

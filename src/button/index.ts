@@ -48,6 +48,8 @@ export type PaneViewport = Readonly<{ width: number; height: number }>;
  */
 export type PaneInput = Readonly<{
   focused: PaneValue<boolean>;
+  /** Whether this terminal tells Ctrl+Enter from Enter; many report both alike. */
+  ctrlEnter: PaneValue<boolean>;
   /** Return true to consume the key; false lets the shell's layers see it. */
   onKey: (handler: (key: KeyEvent) => boolean) => () => void;
   onPaste: (handler: (event: PasteEvent) => void) => () => void;
@@ -364,6 +366,7 @@ export {
   usePaneViewport,
   usePaneFocused,
   usePaneKeyboard,
+  useSendNowKey,
   usePanePaste,
   useNativeFocus,
   paneCommandRuntime,

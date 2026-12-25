@@ -123,6 +123,7 @@ function workspace(
       requestFrame: () => undefined,
       isFocused: () => false,
     },
+    ctrlEnter: paneValue(false).value,
     commands,
     viewport: { width: 160, height: 48 },
     minima: { width: 32, height: 8 },
@@ -413,7 +414,7 @@ test("failed replacement keeps the usable pane and its focused commands", async 
     if (first.kind === "refused") throw new Error("Fixture opening refused");
     expect(
       host.registry.replace(first.paneId, { kind: "fixture", name: "failed" }),
-    ).rejects.toThrow("Pane mount failed");
+    ).rejects.toThrow("Could not open the pane: Acquisition denied");
     expect(
       host.registry.read().map((pane) => [pane.title, pane.focused]),
     ).toEqual([["first", true]]);

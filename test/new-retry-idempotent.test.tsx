@@ -69,7 +69,7 @@ test("a retried /new after a transport failure admits one Session", async () => 
       </QueryClientProvider>
     );
   }
-  const setup = await testRender(<Shell />, { width: 80, height: 24 });
+  const setup = await testRender(<Shell />, { width: 120, height: 24 });
   try {
     if (!registry) throw new Error("Registry missing");
     const panes = registry;
@@ -88,7 +88,9 @@ test("a retried /new after a transport failure admits one Session", async () => 
       await setup.mockInput.typeText("/new");
       setup.mockInput.pressEnter();
     });
-    await waitForFrame(setup, (frame) => frame.includes("Pane mount failed"));
+    await waitForFrame(setup, (frame) =>
+      frame.includes("Could not open the pane: Local service transport"),
+    );
     expect(setup.captureCharFrame()).toContain("Previous conversation");
     // Handled slash input is consumed; re-entering the same request retries its retained intent.
     expect(setup.captureCharFrame()).not.toContain("› /new");

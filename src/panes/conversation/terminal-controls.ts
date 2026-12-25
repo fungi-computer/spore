@@ -272,6 +272,8 @@ export function useTerminalBindings(
     canContinue: boolean;
     retry: () => boolean;
     continue: () => Promise<boolean>;
+    sendNow: (() => void) | undefined;
+    ctrlEnter: boolean;
     details: () => void;
     toolGroup: () => void;
     serviceStatusOpen: boolean;
@@ -295,6 +297,9 @@ export function useTerminalBindings(
     reconnect: () => view.current.reconnect(),
     retry: () => view.current.retry(),
     continue: () => view.current.continue(),
+    // Read when asked: typing and dialogs change it all the time.
+    sendNow: () => view.current.sendNow,
+    ctrlEnter: view.current.ctrlEnter,
     details: () => {
       view.current.details();
     },
@@ -344,6 +349,7 @@ export function useTerminalBindings(
     input.canCancel,
     input.canRetry,
     input.canContinue,
+    input.ctrlEnter,
     input.serviceStatusOpen,
   ]);
 }

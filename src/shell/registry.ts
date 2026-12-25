@@ -27,6 +27,7 @@ import type {
   PaneViewport,
 } from "../button/index.js";
 import { reportFailure, type ToastInput } from "../button/index.js";
+import { asCliFailure, joinedFailure } from "../cli-failure.js";
 import { displayText } from "./display-text.js";
 import { paneValue } from "./value.js";
 
@@ -74,6 +75,7 @@ export type PaneRegistryOptions = Readonly<{
   kinds: readonly PaneKindEntry[];
   exit: () => void;
   rendering: PaneKit["rendering"];
+  ctrlEnter: PaneKit["input"]["ctrlEnter"];
   commands: AppSurfaceCommandHost;
   viewport: PaneViewport;
   /** Native renderer minima, in cells; layout derives grouping from these. */
@@ -99,6 +101,14 @@ type MountedPane = {
     typeof paneValue<import("../button/index.js").TuiPresentation>
   >;
 };
+
+/** A person reads this in a toast, so it says why the pane did not open. */
+function paneOpenFailure(cause: unknown): Error {
+  const { message } = asCliFailure(cause, "Unknown failure");
+  return new Error(`Could not open the pane: ${displayText(message)}`, {
+    cause,
+  });
+}
 
 /** One lifecycle owner and one layout owner; neither knows a pane kind by name. */
 export function createPaneRegistry(options: PaneRegistryOptions) {
@@ -276,6 +286,7 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
       viewport: ownedValue(viewport.value),
       input: {
         focused: ownedValue(focused.value),
+        ctrlEnter: ownedValue(options.ctrlEnter),
         onKey: (handler) => {
           if (live) keys.add(handler);
           return () => {
@@ -410,12 +421,12 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
       if (!live) return;
       live = false;
       observation.abort();
-      const failures: unknown[] = [];
+      const failures: Error[] = [];
       const cleanup = (operation: () => void) => {
         try {
           operation();
         } catch (cause) {
-          failures.push(cause);
+          failures.push(asCliFailure(cause, "Pane cleanup failed"));
         }
       };
       for (const dialog of dialogs) cleanup(dialog.dismiss);
@@ -439,7 +450,7 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
         layout.unregister(paneId);
       }
       if (failures.length > 0)
-        throw new AggregateError(failures, "Pane cleanup failed");
+        throw joinedFailure(failures, "Pane cleanup failed");
     };
     const pane: MountedPane = {
       kit,
@@ -475,10 +486,12 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
       try {
         release();
       } catch (cleanupCause) {
-        throw new AggregateError(
-          [cause, cleanupCause],
+        throw joinedFailure(
+          [
+            asCliFailure(cause, "Pane mount failed"),
+            asCliFailure(cleanupCause, "Pane cleanup failed"),
+          ],
           "Pane mount and cleanup failed",
-          { cause: cleanupCause },
         );
       }
       throw cause;
@@ -558,7 +571,7 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
     if (window.status === "error") {
       instances.delete(identity);
       await windows.close(paneId);
-      throw new Error("Pane mount failed", { cause: window.error });
+      throw paneOpenFailure(window.error);
     }
     if (placement !== undefined) {
       const anchor =
@@ -608,7 +621,7 @@ export function createPaneRegistry(options: PaneRegistryOptions) {
         focus: true,
       });
     } catch (cause) {
-      throw new Error("Pane mount failed", { cause });
+      throw paneOpenFailure(cause);
     }
     const committed = windows
       .read()

@@ -18,6 +18,10 @@ export type TerminalActions = {
   reconnect: () => Promise<ParakeetReconnectOutcome>;
   retry: () => boolean;
   continue: () => Promise<boolean>;
+  /** What sends the message now; undefined while there is none to send. */
+  sendNow?: () => (() => void) | undefined;
+  /** The terminal reports Ctrl+Enter apart from Enter. */
+  ctrlEnter: boolean;
   details: () => void;
   toolGroup: () => void;
   /** Service status is available only while recovery is visible. */
@@ -154,6 +158,28 @@ export function terminalCommandDefinitions(
               "There is no stopped run to continue; type a new instruction.",
           });
         return started;
+      },
+    },
+    {
+      id: "send-now",
+      title: "Send this message now",
+      category: "Conversation",
+      projections: {
+        bindings: {
+          values: actions.ctrlEnter ? ["ctrl+return", "ctrl+s"] : ["ctrl+s"],
+          order: 1,
+        },
+      },
+      // No availability: it would change with every first letter typed, and
+      // each change rebuilds the whole command list.
+      handler: ({ interaction }) => {
+        const send = actions.sendNow?.();
+        if (send === undefined)
+          interaction?.notify({
+            type: "info",
+            message: "There is no message to send.",
+          });
+        else send();
       },
     },
     {

@@ -722,6 +722,10 @@ test("fungi computer attach accepts the notice, attaches the folder and runs unt
         run: (endpoint, computer, options) => {
           calls.push(["run", endpoint, computer]);
           options.onStatus?.({ kind: "online" });
+          options.onStatus?.({
+            kind: "kept",
+            names: ["notes (folder version 2026-12-24).md", "odd\u001b[2J"],
+          });
           return Promise.resolve("stopped");
         },
       },
@@ -742,6 +746,9 @@ test("fungi computer attach accepts the notice, attaches the folder and runs unt
   expect(output).toContain("as you, starting in this folder");
   expect(output).toContain("The Computer wins");
   expect(output).toContain("cedar: online");
+  expect(output).toContain(
+    'Your version is kept as:\n  "notes (folder version 2026-12-24).md"\n  "odd\\u001b[2J"\n',
+  );
   expect(output).toContain("re-run attach to reconnect");
 });
 

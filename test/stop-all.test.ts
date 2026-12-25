@@ -17,6 +17,7 @@ test("/stop all invokes the same tree stop once even while the parent is idle", 
     canCancel: false,
     canRetry: false,
     canContinue: false,
+    ctrlEnter: false,
     cancel: () =>
       Promise.reject(new Error("Must not cancel only the current turn")),
     stopAll: () => {

@@ -14,6 +14,7 @@ import type {
   ForkCommand,
   CompactCommand,
   PromptCommand,
+  SendNowCommand,
   SessionCommand,
   SessionCommandHandler,
   SessionExtensionSlots,
@@ -136,6 +137,10 @@ export type TuiFixture = Readonly<{
   confirmLatestPrompt: () => void;
   /** Cancel commands the Session has received, in order. */
   cancelCalls: () => readonly CancelCommand[];
+  /** Messages the Session was asked to have read now, in order. */
+  sendNowCalls: () => readonly string[];
+  /** The newest prompt the terminal sent. */
+  latestPrompt: () => PromptCommand | undefined;
   closeCalls: () => number;
   promptCalls: () => number;
   pushFrame: (frame: SessionFrame) => void;
@@ -255,6 +260,7 @@ export function createTuiFixture({
   let latestPrompt: PromptCommand | undefined;
   let promptCalls = 0;
   const cancelCalls: CancelCommand[] = [];
+  const sendNowCalls: string[] = [];
   let abortCalls = 0;
   let resolveClose: (() => void) | undefined;
   const closed = new Promise<void>((resolve) => {
@@ -271,7 +277,9 @@ export function createTuiFixture({
   // command-specific results; a union-returning implementation cannot satisfy
   // that callable interface without an assertion.
   function command(input: PromptCommand | CompactCommand): Promise<Accepted>;
-  function command(input: CancelCommand): Promise<CancelResult>;
+  function command(
+    input: CancelCommand | SendNowCommand,
+  ): Promise<CancelResult>;
   function command(
     input: AbortCommand | BranchCommand | OperatorCommand | TitleCommand,
   ): Promise<undefined>;
@@ -345,6 +353,13 @@ export function createTuiFixture({
         hasMore: false,
       };
       observe();
+      return Promise.resolve({
+        status: "accepted",
+        commandId: input.commandId,
+      });
+    }
+    if (input.type === "send_now") {
+      sendNowCalls.push(input.commandId);
       return Promise.resolve({
         status: "accepted",
         commandId: input.commandId,
@@ -556,6 +571,8 @@ export function createTuiFixture({
     },
     closeCalls: () => closeCalls,
     cancelCalls: () => cancelCalls,
+    sendNowCalls: () => sendNowCalls,
+    latestPrompt: () => latestPrompt,
     confirmLatestPrompt,
     promptCalls: () => promptCalls,
     pushFrame: frames.push,

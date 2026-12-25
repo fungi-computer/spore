@@ -73,6 +73,7 @@ function fakeKit() {
     viewport: viewport.store,
     input: {
       focused: focused.store,
+      ctrlEnter: value(false).store,
       onKey: (handler) => {
         keyHandlers.add(handler);
         return () => {

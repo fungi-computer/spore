@@ -37,6 +37,14 @@ export function usePaneFocused() {
   return useSyncExternalStore(input.focused.subscribe, input.focused.read);
 }
 
+/** The key that sends a message now, as this terminal can report it. */
+export function useSendNowKey(): "Ctrl+Enter" | "Ctrl+S" {
+  const { ctrlEnter } = usePaneKit().input;
+  return useSyncExternalStore(ctrlEnter.subscribe, ctrlEnter.read)
+    ? "Ctrl+Enter"
+    : "Ctrl+S";
+}
+
 export function usePaneKeyboard(handler: (event: KeyEvent) => boolean) {
   const { input } = usePaneKit();
   const current = useRef(handler);
