@@ -21,6 +21,7 @@ import type { QueryClient } from "@tanstack/query-core";
 import { createQueryClient } from "@fungi.computer/agar/query";
 import { createWhistle } from "@fungi.computer/whistle";
 import { openPrivateModels } from "@fungi.computer/truffle";
+import { fungiCreditSentence } from "@fungi.computer/truffle";
 import { localAccountOwner } from "@fungi.computer/truffle/login";
 import {
   contributeAccountCommands,
@@ -277,7 +278,10 @@ export async function runTuiCli(
       const serviceManager = dependencies.createServiceManager();
       const accountContext: ModelAccountContext = {
         owner: refreshingModelAccount(
-          localAccountOwner(serviceManager, dependencies.loginProviders),
+          {
+            ...localAccountOwner(serviceManager, dependencies.loginProviders),
+            credit: () => fungiCreditSentence(),
+          },
           terminal.queryClient,
         ),
         host: "local",

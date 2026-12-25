@@ -1293,7 +1293,7 @@ test("text sent immediately after closing the model picker reaches the composer"
     async ({ setup, input, type, submit }) => {
       await type("/model");
       await submit();
-      await waitForFrame(setup, (frame) => frame.includes("Use agent model"));
+      await waitForFrame(setup, (frame) => frame.includes("Use Agent model"));
       assert.ok(
         renderedNodes(setup.renderer.root).some(
           (node) => node.focused && node.id.startsWith("box-"),
@@ -1494,7 +1494,7 @@ test("the production CLI keeps the frame mounted under the /model choice", async
     async ({ setup, type, submit, input, fixture }) => {
       await type("/model");
       await submit();
-      await waitForFrame(setup, (frame) => frame.includes("Use agent model"));
+      await waitForFrame(setup, (frame) => frame.includes("Use Agent model"));
       assert.ok(setup.renderer.currentFocusedRenderable?.focused);
       assert.match(setup.captureCharFrame(), /Choose a provider/u);
       assert.equal(input.focused, false);
@@ -1506,7 +1506,7 @@ test("the production CLI keeps the frame mounted under the /model choice", async
       assert.equal(fixture.promptCalls(), 0);
       await type("/model");
       await submit();
-      await waitForFrame(setup, (frame) => frame.includes("Use agent model"));
+      await waitForFrame(setup, (frame) => frame.includes("Use Agent model"));
       assert.ok(
         renderedNodes(setup.renderer.root).some(
           (node) => node.focused && node.id.startsWith("box-"),
@@ -2376,7 +2376,7 @@ test("model selection offers supported thinking before changing the mounted owne
       const { setup, type, submit } = context;
       await type("/model");
       await submit();
-      await waitForFrame(setup, (frame) => frame.includes("Use agent model"));
+      await waitForFrame(setup, (frame) => frame.includes("Use Agent model"));
       assert.match(setup.captureCharFrame(), /POPULAR/u);
       await act(async () => setup.mockInput.pressArrow("down"));
       await act(async () => setup.mockInput.pressEnter());

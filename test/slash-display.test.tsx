@@ -60,6 +60,7 @@ test("slash native hint fitting rejects hostile terminal text", async () => {
     submitNow: () => undefined,
     choose: () => undefined,
     available: () => false,
+    registered: () => false,
     runCommand: () => undefined,
   };
   function View() {
@@ -147,6 +148,7 @@ for (const width of [80, 160]) {
       submitNow: () => undefined,
       choose: () => undefined,
       available: () => false,
+      registered: () => false,
       runCommand: () => undefined,
     };
     function View() {

@@ -1,3 +1,7 @@
+import {
+  sandboxFullAccessNotice,
+  savedFullAccessIgnoredNotice,
+} from "@fungi.computer/truffle";
 import type { PrivateLocalServiceConnection } from "@fungi.computer/truffle/service";
 
 export type TuiSandboxStatus = Awaited<
@@ -15,3 +19,14 @@ export type TuiSandboxSource = Readonly<{
     ): Promise<readonly (readonly string[])[]>;
   }>;
 }>;
+
+/** What a window says once at its start about the mode it opened in. */
+export function sandboxStartNotice(
+  status: TuiSandboxStatus | undefined,
+): readonly string[] | undefined {
+  if (status?.savedFullAccessIgnored === true)
+    return [savedFullAccessIgnoredNotice];
+  if (status?.mode !== "full-access" || !status.reason) return undefined;
+  const { what, fix } = sandboxFullAccessNotice(status.reason);
+  return [what, fix];
+}

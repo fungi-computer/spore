@@ -82,7 +82,23 @@ if (sandboxHost && nativeResolution().kind === "missing") {
   );
   process.exit(1);
 }
-const bun = require.resolve(runtimes[platform]);
+// Full access skips the check above, but the CLI always needs its runtime.
+function runtimeResolution() {
+  try {
+    return { kind: "ready", path: require.resolve(runtimes[platform]) };
+  } catch {
+    return { kind: "missing" };
+  }
+}
+const runtime = runtimeResolution();
+if (runtime.kind === "missing") {
+  const runtimePackage = runtimes[platform].replace("/bin/bun", "");
+  console.error(
+    `Fungi's runtime package for ${platform} (${runtimePackage}) is missing. Reinstall: npm i -g @fungi.computer/spore@${sporeVersion} --include=optional`,
+  );
+  process.exit(1);
+}
+const bun = runtime.path;
 const cli = resolve(__dirname, "cli.js");
 const buildId = createHash("sha256").update(readFileSync(cli)).digest("hex");
 // Bun otherwise loads the project's bunfig.toml preload and .env into this

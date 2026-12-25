@@ -401,7 +401,7 @@ test("cancelled /model consumes only its command", async () => {
     await waitForFrame(setup, (frame) => frame.includes("Ask anything"));
     await act(async () => setup.mockInput.typeText("/model"));
     await press(setup, "enter");
-    await waitForFrame(setup, (frame) => frame.includes("Use agent model"));
+    await waitForFrame(setup, (frame) => frame.includes("Use Agent model"));
     await press(setup, "escape");
     await act(async () => setup.mockInput.typeText("next prompt"));
     await act(async () => setup.renderOnce());
@@ -456,7 +456,7 @@ test("native model flow applies one supported pair only after the thinking choic
     const setup = setups[0];
     const choosing = await begin(setup, commandOwners[0], "model");
     assert.match(setup.captureCharFrame(), /Choose a provider/u);
-    assertOptions(setup, ["Use agent model", "OpenAI", "Fungi"]);
+    assertOptions(setup, ["Use Agent model", "OpenAI", "Fungi"]);
     await press(setup, "enter");
     assertOptions(setup, ["Luna", "Sol"]);
     await press(setup, "up");
@@ -569,7 +569,7 @@ test("unsigned model selection signs in before saving and keeps the same session
       assert.match(setup.captureCharFrame(), /POPULAR/u);
       await press(setup, "down");
       await press(setup, "down");
-      assertOptions(setup, ["Use agent model", "Fungi", "OpenAI"]);
+      assertOptions(setup, ["Use Agent model", "Fungi", "OpenAI"]);
       await press(setup, "enter");
       assert.match(
         setup.captureCharFrame(),

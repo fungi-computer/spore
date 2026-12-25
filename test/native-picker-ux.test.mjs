@@ -404,7 +404,7 @@ test("model provider and model each commit on one number key", async () => {
       await act(async () => choosing);
       await act(async () => setup.renderOnce());
       assert.doesNotMatch(setup.captureCharFrame(), /Enter close/u);
-      assert.doesNotMatch(setup.captureCharFrame(), /Use agent model/u);
+      assert.doesNotMatch(setup.captureCharFrame(), /Use Agent model/u);
       await captureSurface("model-submitted", setup);
     },
     {

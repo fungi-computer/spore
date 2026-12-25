@@ -65,7 +65,7 @@ Options:
   -C, --cd <path>                Project folder (default: current folder)
       --extension <entry>        Enable an installed client extension
                                  (repeatable)
-      --yes                      Skip setup prompts; continue local-only
+      --yes                      Save local-only setup, no prompts, then exit
       --yolo, --full-access      Run this Agent's commands without a sandbox
       --workspace                Run commands in the project sandbox
                                  (Git writes ask first)

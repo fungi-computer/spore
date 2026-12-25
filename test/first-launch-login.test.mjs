@@ -52,11 +52,12 @@ for (const theme of ["dark", "light"])
               "a refused sign-in must not exit the CLI",
             );
             assert.ok(
-              terminal.text().includes("does not allow device sign-in"),
+              terminal.text().includes("doesn't accept sign-in with a code"),
               "405 has a plain-language cause",
             );
             assert.equal(
-              terminal.text().split("does not allow device sign-in").length - 1,
+              terminal.text().split("doesn't accept sign-in with a code")
+                .length - 1,
               1,
               "show the cause once",
             );

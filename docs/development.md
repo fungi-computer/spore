@@ -3,6 +3,9 @@
 These notes are for working on Spore in the Fungi repository. The
 [README](../README.md) covers installing and using it.
 
+Spore includes workerd's maintained library loader and installs the platform
+runtime as an optional dependency. No workerd install script is needed.
+
 ## Source setup and contracts
 
 Native command bindings use the installed OpenTUI parser's compact notation:
@@ -235,9 +238,9 @@ third-party notices do not choose that license. Packaging does not authorize
 publication. A cross-compiled Mach-O is build evidence only; repeat the packed
 proof and the real Zed/Luna witness on Apple Silicon and Intel to qualify native
 macOS execution. This candidate admits supported macOS hosts. Admitting it for
-release before those native-machine witnesses is a separate Levi decision. The
-Mach-O patch engine carries only the linker’s ad-hoc signature; it is not
-developer-signed or notarized, and Levi’s signing decision remains open.
+release before those native-machine witnesses is a separate release decision.
+The Mach-O patch engine carries only the linker’s ad-hoc signature; it is not
+developer-signed or notarized, and signing is not decided yet.
 
 Linux arm64 likewise needs a native-machine packed proof and editor witness.
 Pass its native tarball to `proof:cli` on that machine. An emulated patch-engine

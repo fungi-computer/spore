@@ -16,8 +16,8 @@ test("permission controls use the selected Agent and project; navigation keeps t
   const project = join(root, "project");
   const other = join(root, "other");
   await Promise.all([mkdir(project), mkdir(other)]);
-  localExecRules(project).add(["git", "push"]);
-  localExecRules(other).add(["git", "push"]);
+  localExecRules(project, root).add(["git", "push"]);
+  localExecRules(other, root).add(["git", "push"]);
   const databasePath = join(
     project,
     ".fungi",
@@ -89,8 +89,8 @@ test("permission controls use the selected Agent and project; navigation keeps t
               ["git", "push"],
             ]);
             await firstSource.rules.remove(["git", "push"], signal);
-            assert.deepEqual(manageLocalExecRules(project, "list"), []);
-            assert.deepEqual(manageLocalExecRules(other, "list"), [
+            assert.deepEqual(manageLocalExecRules(project, root, "list"), []);
+            assert.deepEqual(manageLocalExecRules(other, root, "list"), [
               ["git", "push"],
             ]);
             await next.onForked("fork", "current-pane");
@@ -109,6 +109,7 @@ test("permission controls use the selected Agent and project; navigation keeps t
           );
         },
       },
+      root,
     );
     assert.ok(work);
     await work;

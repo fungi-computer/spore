@@ -35,6 +35,7 @@ import {
   fitFooterCaption,
   sigilGutterText,
   sigilGutterTotalWidth,
+  sandboxStartNotice,
 } from "../../button/index.js";
 import { TerminalClientRows, useClientRowCommands } from "./client-rows.js";
 import type { RowV1 } from "@fungi.computer/gills";
@@ -1022,6 +1023,11 @@ function TuiFrameConversation({
     ],
   );
   usePaneStatus(footerItems);
+  // Said in the thread, once per window: a footer chip is easy to miss.
+  const startNotice = useMemo(
+    () => sandboxStartNotice(sandboxStatus),
+    [sandboxStatus],
+  );
   return (
     <box
       position="relative"
@@ -1033,6 +1039,7 @@ function TuiFrameConversation({
       <SignInRequiredContext.Provider value={signInRequired}>
         <TerminalTranscript
           emptyState={emptyState}
+          startNotice={startNotice}
           detailsRequest={detailsRequest}
           groupRequest={groupRequest}
           inputEnabled={!paused && owner !== "plan"}

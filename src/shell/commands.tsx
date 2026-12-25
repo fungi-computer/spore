@@ -302,7 +302,7 @@ export function usePaneShellCommands(options: PaneShellCommandOptions) {
         id: "apps",
         title: "Open Apps",
         category: "Panes",
-        description: "Choose an App pane or open its full interface",
+        description: "Choose an App to open here or in your browser",
         projections: { slash: { aliases: ["apps"] }, palette: { order: 1 } },
         handler: () => {
           run(async () => {

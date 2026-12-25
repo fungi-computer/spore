@@ -22,7 +22,7 @@ const modes = [
   {
     mode: "read-only",
     name: "Read-only",
-    description: "Read files; no edits or command network.",
+    description: "Read files; no edits, commands offline.",
   },
   {
     mode: "workspace",

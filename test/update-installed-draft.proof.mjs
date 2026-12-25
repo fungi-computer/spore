@@ -468,7 +468,7 @@ try {
   if (proofPath === "fungi-update") {
     await assert.rejects(
       manager.stop(before.serviceId, { whenIdle: true }),
-      /Another Session is busy/u,
+      /still working.*run fungi stop/u,
     );
     // A second invocation uses the newly installed launcher. Its home upgrade
     // preflight must not stop the old service before update checks idleness.

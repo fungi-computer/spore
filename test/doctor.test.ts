@@ -26,6 +26,7 @@ test("doctor prints the current FAILED code/since after the startup probe", asyn
   let reads = 0;
   let output = "";
   await runDoctor({
+    sandbox: () => undefined,
     interactive: true,
     inPane: true,
     localServiceStart: () => {
@@ -51,9 +52,64 @@ test("doctor prints the current FAILED code/since after the startup probe", asyn
   expect(output).not.toMatch(/[│◇◆]/u);
 });
 
+test("doctor says why the sandbox cannot start here and what would fix it", async () => {
+  let output = "";
+  await runDoctor({
+    sandbox: () => ({
+      kind: "unsupported",
+      message: "The OS sandbox needs glibc 2.35 or newer.",
+    }),
+    localServiceStart: () => Promise.resolve(localServiceReady),
+    fungiAccount: () => Promise.resolve(undefined),
+    models: {
+      getAuth: () => Promise.resolve(undefined),
+      getProviders: () => [],
+      checkAuth: () => Promise.resolve(undefined),
+      login: () => Promise.reject(new Error("unused")),
+      logout: () => Promise.resolve(),
+    },
+    inPane: true,
+    connect: () => Promise.resolve(true),
+    version: "fixture",
+    write: (text) => {
+      output += text;
+    },
+  });
+  expect(output.replaceAll(/\s+/gu, " ")).toContain(
+    "SETUP Sandbox: The sandbox couldn't start here (The OS sandbox needs glibc 2.35 or newer), so commands run with full access to this computer. To get the sandbox, run fungi on macOS or on Linux with glibc 2.35 or newer.",
+  );
+});
+
+test("doctor fails with the reason an enrolled machine is off its Team", async () => {
+  let output = "";
+  const sentence =
+    "This computer is linked to another member of Crew. Ask them to run fungi login on it, or run fungi logout to remove their link.";
+  const passed = await runDoctor({
+    sandbox: () => undefined,
+    localServiceStart: () => Promise.resolve(localServiceReady),
+    fungiAccount: () => Promise.resolve(undefined),
+    machineSignIn: () => Promise.resolve(sentence),
+    models: {
+      getAuth: () => Promise.resolve(undefined),
+      getProviders: () => [],
+      checkAuth: () => Promise.resolve(undefined),
+      login: () => Promise.reject(new Error("unused")),
+      logout: () => Promise.resolve(),
+    },
+    connect: () => Promise.resolve(true),
+    version: "fixture",
+    write: (text) => {
+      output += text;
+    },
+  });
+  expect(passed).toBe(false);
+  expect(output.replace(/\s+/g, " ")).toContain(sentence);
+});
+
 test("doctor gives a retry command when the network request fails", async () => {
   let output = "";
   const passed = await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () => Promise.resolve(localServiceReady),
     fungiAccount: () => Promise.resolve(undefined),
     models: {
@@ -81,6 +137,7 @@ for (const providerId of ["openai", "anthropic"]) {
   test(`doctor reports ${providerId} as saved without claiming provider readiness`, async () => {
     let output = "";
     const passed = await runDoctor({
+      sandbox: () => undefined,
       localServiceStart: () => Promise.resolve(localServiceReady),
       fungiAccount: () => Promise.resolve(undefined),
       models: {
@@ -120,6 +177,7 @@ for (const status of [200, 401, 403]) {
     );
     try {
       const passed = await runDoctor({
+        sandbox: () => undefined,
         localServiceStart: () => Promise.resolve(localServiceReady),
         fungiAccount: () => Promise.resolve(undefined),
         models: {
@@ -157,6 +215,7 @@ for (const status of [200, 401, 403]) {
 test("doctor reports the real service startup refusal", async () => {
   let output = "";
   const passed = await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () =>
       Promise.reject(
         new Error(
@@ -190,6 +249,7 @@ test("doctor always requests the non-replacing service probe", async () => {
   >[0];
   let output = "";
   await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: (options) => {
       requested = options;
       return Promise.resolve({
@@ -236,6 +296,7 @@ test("doctor names a known-refused subscription without refreshing it", async ()
     let output = "";
     try {
       const passed = await runDoctor({
+        sandbox: () => undefined,
         models,
         localServiceStart: () => Promise.resolve(localServiceReady),
         fungiAccount: () => Promise.resolve(undefined),

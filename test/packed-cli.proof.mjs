@@ -88,6 +88,20 @@ emit({
       },
     ],
     terminals: [{ commandId, outcome: "completed" }],
+    // The rest of what every real update frame carries.
+    delivery: "live",
+    cursor: "2",
+    pending: { total: 0, prompts: [], hasMore: false },
+    activity: {
+      queue: { state: "idle" },
+      cancellationRequested: false,
+      retry: null,
+      activeTool: null,
+      lastModelChoiceSequence: null,
+      compaction: null,
+    },
+    extensions: {},
+    attention: [],
   },
 });
 await run;

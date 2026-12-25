@@ -22,7 +22,7 @@ const providerStep: WhistlePrompt = {
   message: "Choose a provider",
   summary: "Or follow the Agent's own model.",
   current: "2",
-  options: rows("Use agent model", "Fungi", "OpenAI", "Anthropic"),
+  options: rows("Use Agent model", "Fungi", "OpenAI", "Anthropic"),
 };
 const modelStep: WhistlePrompt = {
   type: "choice",
@@ -125,7 +125,7 @@ const before = {
     type: "choice",
     message: "Model",
     options: [
-      { value: "d", label: "Use agent model" },
+      { value: "d", label: "Use Agent model" },
       { value: "f", label: "Fungi", group: "Default" },
       {
         value: "o",

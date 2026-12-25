@@ -7,6 +7,7 @@ import { ApprovalComposer as Composer } from "./approval-composer-harness.js";
 import { pressDecodedKey, waitForFrame } from "./native-readiness.js";
 import { localExecEscapeReview } from "../../../runtimes/local/src/private-local-exec-review.js";
 import { localExecRules } from "../../../runtimes/local/src/private-local-exec-rules.js";
+import { localProjectGrantsDirectory } from "../../../runtimes/local/src/private-local-project-grants.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +15,10 @@ import { setTimeout as delay } from "node:timers/promises";
 
 async function rulesFile(root: string): Promise<string> {
   try {
-    return await readFile(join(root, ".fungi", "exec-rules.json"), "utf8");
+    return await readFile(
+      join(localProjectGrantsDirectory(root, root), "exec-rules.json"),
+      "utf8",
+    );
   } catch (cause) {
     if (cause instanceof Error && "code" in cause && cause.code === "ENOENT")
       return "";
@@ -393,7 +397,7 @@ test("Always allow needs Details, its own step and its own button", async () => 
     const root = await mkdtemp(join(tmpdir(), "approval-card-rule-"));
     const view = await card(exec(), 80, approval(), (input) => {
       if (input.decision === "always-allow")
-        localExecRules(root).add(["git", "add"]);
+        localExecRules(root, root).add(["git", "add"]);
       return Promise.resolve({ kind: "refused", reason: "not-found" });
     });
     try {

@@ -197,6 +197,7 @@ test("non-interactive login rejects credential prompts instead of consuming stdi
 test("doctor reports actual failed checks without exposing credentials or blocking later checks", async () => {
   let output = "";
   const result = await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
       getAuth: () => Promise.resolve(undefined),
@@ -229,6 +230,7 @@ test("doctor reports actual failed checks without exposing credentials or blocki
 test("doctor treats an untouched install as unfinished setup, not failure", async () => {
   let output = "";
   const passed = await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
       getAuth: () => Promise.resolve(undefined),
@@ -253,6 +255,7 @@ test("doctor reports Fungi readiness separately from a working subscription", as
   let output = "";
   const checked: string[] = [];
   const passed = await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
       getAuth: () => Promise.resolve(undefined),
@@ -291,6 +294,7 @@ test("doctor reports Fungi readiness separately from a working subscription", as
 test("doctor reports saved Fungi sign-in and a ready model without credential values", async () => {
   let output = "";
   const passed = await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () =>
       Promise.resolve({
         protocol: 7,

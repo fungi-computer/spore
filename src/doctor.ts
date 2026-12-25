@@ -10,7 +10,10 @@ import { isatty } from "node:tty";
 import process from "node:process";
 import { z } from "zod";
 import { reportFailure } from "./button/log-event.js";
-import type { PrivateLocalServiceManager } from "@fungi.computer/truffle";
+import {
+  sandboxFullAccessNotice,
+  type PrivateLocalServiceManager,
+} from "@fungi.computer/truffle";
 import {
   inactiveSubscriptionNotice,
   inactiveSubscriptions,
@@ -27,6 +30,12 @@ export async function runDoctor(options: {
   >;
   endpoint?: string | undefined;
   version: string;
+  /** Why the OS sandbox cannot start in this folder, or undefined when it can. */
+  sandbox: () => ReturnType<
+    typeof import("@fungi.computer/truffle").probeLocalSandbox
+  >;
+  /** Why an enrolled machine's sign-in no longer keeps it on its Team. */
+  machineSignIn?: () => Promise<string | undefined>;
   /** Probe/start without replacing a running service of any build. */
   localServiceStart: PrivateLocalServiceManager["start"];
   interactive?: boolean;
@@ -100,6 +109,21 @@ export async function runDoctor(options: {
   message(
     `glibc: ${process.platform === "linux" ? (header.glibcVersionRuntime ?? "not detected") : "not applicable"}`,
   );
+  try {
+    const reason = options.sandbox();
+    if (reason === undefined) report("Sandbox", true, "starts in this folder");
+    else {
+      const { what, fix } = sandboxFullAccessNotice(reason);
+      setup("Sandbox", `${what} ${fix}`);
+    }
+  } catch (cause) {
+    reportFailure("doctor-sandbox-check", cause);
+    report(
+      "Sandbox",
+      false,
+      cause instanceof Error ? cause.message : String(cause),
+    );
+  }
   try {
     const account = await options.fungiAccount();
     if (account === undefined)
@@ -188,6 +212,13 @@ export async function runDoctor(options: {
           : "Could not check provider configuration",
       );
     }
+  }
+  try {
+    const ended = await options.machineSignIn?.();
+    if (ended !== undefined) report("Team machine", false, ended);
+  } catch (cause) {
+    reportFailure("doctor-machine-sign-in-check", cause);
+    report("Team machine", false, "Could not check this computer's sign-in");
   }
   const url =
     options.endpoint === undefined

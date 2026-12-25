@@ -296,7 +296,9 @@ for (const mode of ["full-access", "workspace", "read-only"] as const) {
             expect(answered).toMatchObject({
               kind: "answered",
             });
-            expect(manageLocalExecRules(project, "list")).toEqual([]);
+            expect(
+              manageLocalExecRules(project, isolated.home, "list"),
+            ).toEqual([]);
           }
           const { terminal } = await waitForAgentSettlement(
             session,

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -129,6 +129,32 @@ function isHelp(args: readonly string[]): boolean {
   );
 }
 
+/** The engines floor of the pinned Oyster and create-fungi-app packages. */
+export const doorNodeMinimum = [24, 2] as const;
+
+/** The `node` that npm will run; this process itself runs on Bun. */
+function pathNodeVersion(): string | undefined {
+  const probe = spawnSync("node", ["-p", "process.versions.node"], {
+    encoding: "utf8",
+  });
+  return probe.status === 0 ? probe.stdout.trim() : undefined;
+}
+
+/** Refuse before npm downloads a package this Node cannot run. */
+function requireDoorNode(command: string, version: string | undefined): void {
+  // A missing node is npm's failure to report.
+  if (version === undefined) return;
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  const [wantedMajor, wantedMinor] = doorNodeMinimum;
+  if (major > wantedMajor || (major === wantedMajor && minor >= wantedMinor))
+    return;
+  const wanted = doorNodeMinimum.join(".");
+  throw new DoorFailure(
+    `${command} needs Node ${wanted} or newer; the node on your PATH is ${version}.`,
+    `Install Node ${wanted} or newer from https://nodejs.org, then run ${command} again.`,
+  );
+}
+
 export async function runDoorCommand(options: {
   group: "oyster" | "app";
   args: readonly string[];
@@ -136,6 +162,7 @@ export async function runDoorCommand(options: {
   sporeVersion: string;
   stdout: { write(chunk: string): boolean };
   runner?: DoorRunner | undefined;
+  nodeVersion?: (() => string | undefined) | undefined;
 }): Promise<void> {
   const { group, args, cwd, stdout } = options;
   const known = group === "oyster" ? oysterCommands : appCommands;
@@ -148,6 +175,13 @@ export async function runDoorCommand(options: {
     throw new DoorFailure(
       `Unknown ${group} command: ${subcommand ?? ""}`,
       `Run fungi ${group} --help`,
+    );
+  const runsPackage =
+    group === "oyster" || subcommand === "install" || subcommand === "create";
+  if (runsPackage)
+    requireDoorNode(
+      `fungi ${group} ${subcommand}`,
+      (options.nodeVersion ?? pathNodeVersion)(),
     );
   const pins = doorPins();
   const env = { FUNGI_HOST: `spore@${options.sporeVersion}` };

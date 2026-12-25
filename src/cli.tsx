@@ -59,7 +59,10 @@ import type { OneShotRunOptions } from "./one-shot-run.js";
 import type { TuiCliDependencies } from "./cli-runtime.js";
 import type { LocalAcpStdioOptions } from "@fungi.computer/truffle/acp-stdio";
 import type { LocalAuthCliOptions } from "@fungi.computer/truffle/auth";
-import { localLoginProviders } from "@fungi.computer/truffle/login";
+import {
+  localLoginProviders,
+  readMachineSignInNotice,
+} from "@fungi.computer/truffle/login";
 import {
   createPrivateCredentialStore,
   openPrivateModels,
@@ -87,6 +90,7 @@ import {
   runFungiAccountCommand,
   parseFungiMcpEndpoint,
   saveOysterMcpKey,
+  probeLocalSandbox,
   type PrivateFungiAccountLoginOptions,
   type PrivateFungiAccountLogoutResult,
   type PrivateFungiMcpSelection,
@@ -1136,7 +1140,8 @@ export async function runFungiCli(
     arguments_.values.provider === undefined &&
     arguments_.values["auth-type"] === undefined &&
     arguments_.values.method === undefined &&
-    arguments_.values["fungi-mcp"] === undefined
+    arguments_.values["fungi-mcp"] === undefined &&
+    arguments_.values.device !== true
   ) {
     const subscriptions = await offeredSubscriptions(
       io,
@@ -1252,6 +1257,9 @@ export async function runFungiCli(
       fungiAccount: readFungiStatus,
       endpoint: selected?.endpoint,
       version: fungiVersion,
+      sandbox: () => probeLocalSandbox(invocationRoot, "."),
+      machineSignIn: () =>
+        readMachineSignInNotice({ credentialPath, configRoot }),
       interactive: interactiveTerminal(),
       inPane: process.env.FUNGI_TUI_PANE === "1",
       write: (message) => stdout.write(message),
@@ -1770,6 +1778,7 @@ export async function runFungiCli(
         : undefined;
     const rules = manageLocalExecRules(
       permissionsProject(invocationRoot),
+      home,
       action === "remove" ? "remove" : "list",
       prefix,
     );
@@ -2339,6 +2348,7 @@ export async function runFungiCli(
         prompt: positionals[0],
         stdin: io.stdin,
         stdout: io.stdout,
+        stderr: io.stderr,
         signals: io.signals,
         connect: arguments_.values.connect,
       },

@@ -630,7 +630,7 @@ export async function runSessionApplication(
           list: (signal) =>
             Promise.resolve().then(() => {
               signal.throwIfAborted();
-              return manageLocalExecRules(options.invocationRoot, "list");
+              return manageLocalExecRules(options.invocationRoot, home, "list");
             }),
           remove: (prefix, signal) =>
             Promise.resolve().then(() => {
@@ -638,6 +638,7 @@ export async function runSessionApplication(
               signal.throwIfAborted();
               return manageLocalExecRules(
                 options.invocationRoot,
+                home,
                 "remove",
                 prefix,
               );

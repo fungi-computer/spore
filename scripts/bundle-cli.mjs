@@ -30,6 +30,8 @@ const {
   description,
   homepage,
   keywords,
+  license,
+  repository: sourceRepository,
   engines: nodeEngines,
 } = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 const repository = resolve(root, "../..");
@@ -156,6 +158,7 @@ await copyFile(
   resolve(output, "native/apply-patch/LICENSE.codex"),
 );
 await copyFile(resolve(root, "npm/README.md"), resolve(output, "README.md"));
+await copyFile(resolve(root, "LICENSE"), resolve(output, "LICENSE"));
 // fungi vm starts Lima from this file; it is never fetched at run time.
 await mkdir(resolve(output, "dist/lima"), { recursive: true });
 await copyFile(
@@ -198,8 +201,11 @@ await writeFile(
       description,
       homepage,
       keywords,
+      license,
+      repository: sourceRepository,
       bin: { fungi: "dist/fungi.cjs" },
       files: [
+        "LICENSE",
         "README.md",
         "THIRD_PARTY_NOTICES",
         "dist/cli.js",

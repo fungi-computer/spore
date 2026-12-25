@@ -1,29 +1,36 @@
 import { useEffect, useRef } from "react";
 import {
   contributeSessionCommands,
+  type ChatAccount,
   type ModelAccountContext,
   type ParakeetSession,
 } from "@fungi.computer/parakeet/headless";
 import type { WhistleRuntime } from "@fungi.computer/whistle";
 
-/** Where a provider shows a subscription's remaining allowance. */
-const usageUrls = new Map([["openai", "https://chatgpt.com/settings/usage"]]);
+/** Where each supplier says a person can see what is left. */
+const usagePages = new Map([
+  ["openai", "https://chatgpt.com/settings/usage"],
+  ["anthropic", "Settings > Usage in Claude"],
+]);
 
-/** Subscriptions among this person's logins; a Fungi Team pays with credit. */
-async function subscribedProviders(
+/** This person's model accounts; a Fungi Team pays with credit. */
+async function chatAccounts(
   account: ModelAccountContext | undefined,
   signal: AbortSignal,
-) {
+): Promise<readonly ChatAccount[]> {
   const access = (await account?.owner.access(signal)) ?? [];
-  return access
-    .filter(
-      ({ type, providerId }) => type === "oauth" && providerId !== "fungi",
-    )
-    .map(({ providerId, providerName }) => ({
-      providerId,
-      name: providerName,
-      usageUrl: usageUrls.get(providerId),
-    }));
+  return access.map(({ providerId, providerName, type, allowance }) => ({
+    providerId,
+    name: providerName,
+    pays:
+      providerId === "fungi"
+        ? "credit"
+        : type === "oauth"
+          ? "subscription"
+          : "key",
+    usagePage: usagePages.get(providerId),
+    allowance,
+  }));
 }
 
 /**
@@ -55,8 +62,8 @@ export function useSessionControls(
       sourceId: "tui-session",
       namespace: "session",
       sessionResumeAvailable: available,
-      subscriptions: (signal) =>
-        subscribedProviders(view.current.account, signal),
+      accounts: (signal) => chatAccounts(view.current.account, signal),
+      credit: async (signal) => view.current.account?.owner.credit?.(signal),
       sessionResume: async () => {
         if (selected()) await view.current.resume?.();
       },

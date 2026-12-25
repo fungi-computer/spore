@@ -1,16 +1,13 @@
 # Spore by Fungi (`@fungi.computer/spore`)
 
+Spore is a coding agent for your terminal. It installs the `fungi` command,
+which runs Shiitake, Fungi's open-source Agent, in your project folder. Use your
+own ChatGPT subscription, a provider API key or Fungi's models. It also works
+inside ACP editors such as Zed.
+
 Fungi is an open-source workspace for AI agents: Apps that people and agents
 both use, Computers that keep their files, and permissions the system checks.
-Try it with one command, run it on your own Cloudflare account, or let us host
-it.
-
-Shiitake by Fungi is a coding agent that works in your project folder, on your
-own ChatGPT subscription. Spore installs it as the `fungi` command, for your
-terminal or an ACP editor such as Zed.
-
-Spore includes workerd's maintained library loader and installs the platform
-runtime as an optional dependency. No workerd install script is needed.
+Hosted [Fungi](https://fungi.computer/) is invite-only for now.
 
 ## Install and start
 
@@ -23,10 +20,10 @@ npm install -g @fungi.computer/spore
 fungi
 ```
 
-Choose **Use my ChatGPT subscription**, finish the provider's browser sign-in,
-then return to the terminal and send a prompt. You can also choose an API key or
-Fungi models. A Fungi account is optional with your own subscription. Run
-`fungi doctor` to check setup; unfinished steps say SETUP and give the next
+Choose the subscription option for ChatGPT, finish the provider's browser
+sign-in, then return to the terminal and send a prompt. You can also choose an
+API key or Fungi models. A Fungi account is optional with your own subscription.
+Run `fungi doctor` to check setup; unfinished steps say SETUP and give the next
 command. To retry a cancelled sign-in, run `fungi login`.
 
 For Fungi models, run `fungi login --provider fungi` and choose the Team that
@@ -35,7 +32,7 @@ Without a choice it uses Fungi's Luna while you are signed in to Fungi, then a
 subscription, then a saved API key, then a key found in your shell.
 
 Inside the terminal, `/model` chooses a model and `/thinking` selects a
-supported level. **Use agent model** clears the Session override. Choices are
+supported level. **Use Agent model** clears the Session override. Choices are
 validated by Local without replacing the conversation. Fungi model use is
 metered to the selected Team. Your own provider bills key/subscription work.
 Local files, tools and Session storage are on your machine. Prompts and context

@@ -10,7 +10,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { expect, test, beforeEach, afterEach, spyOn } from "bun:test";
@@ -274,10 +274,12 @@ test("permissions from an Agent subfolder list and remove the project rule witho
   const subfolder = join(project, "agent");
   try {
     await mkdir(subfolder);
-    manageLocalExecRules(project, "list");
+    // Fungi ran at the project root before.
+    await mkdir(join(project, ".fungi"));
+    manageLocalExecRules(project, homedir(), "list");
     // A human approval has already stored the rule at the project root.
     const { localExecRules } = await import("@fungi.computer/truffle/rules");
-    localExecRules(project).add(["pnpm", "install"]);
+    localExecRules(project, homedir()).add(["pnpm", "install"]);
     let output = "";
     await runFungiCli(["permissions", "list", "-C", subfolder], {
       stdout: { write: (text) => ((output += String(text)), true) },
@@ -290,7 +292,7 @@ test("permissions from an Agent subfolder list and remove the project rule witho
       "-C",
       subfolder,
     ]);
-    expect(manageLocalExecRules(project, "list")).toEqual([]);
+    expect(manageLocalExecRules(project, homedir(), "list")).toEqual([]);
     await assert.rejects(
       import("node:fs/promises").then(({ stat }) =>
         stat(join(subfolder, ".fungi")),

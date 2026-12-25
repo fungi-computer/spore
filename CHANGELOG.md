@@ -1,5 +1,67 @@
 # @fungi.computer/spore
 
+## 0.34.0
+
+### Minor Changes
+
+- Changes since 0.33.0:
+
+  - fix(prints): say try again once, and match tests to the new words
+  - fix(hub): plain words for failures and styled pages where a person lands
+  - fix(local): give the start screen's sign-in check an end
+  - fix(local): say whose link this is when another member signs in
+  - fix(cli): fit the --yes help line in 80 columns
+  - fix(cli): say that --yes saves local setup and exits
+  - fix(cli): honour fungi login --device in a terminal
+  - fix(local): keep an enrolled machine on its team past thirty days
+  - fix(spore): say when nothing is sandboxed and keep command rules in home
+  - fix(truffle): advise only the sandbox cause this machine shows
+  - fix(spore): return the runtime lookup's outcome
+  - fix(spore): name a missing runtime package and the Node the doors need
+  - fix(readmes): drop internal notes and narrow two claims
+  - fix(readmes): commands that work and claims that are true
+  - fix(spore): update past a running service of an older version
+  - fix(spore): publish the MIT licence and the source repository
+  - fix(apps): use one plain name for things in buttons, menus and hints
+  - fix(parakeet): keep the model key's place while models load
+  - feat(spore): show what is left of a subscription in /usage
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.52.0
+  - @fungi.computer/approvals@0.7.2
+  - @fungi.computer/cairn@0.1.3
+  - @fungi.computer/cli-version@0.0.5
+  - @fungi.computer/computer-contract@0.7.2
+  - @fungi.computer/corral@0.2.92
+  - @fungi.computer/maosaico@0.3.7
+  - @fungi.computer/nacre@0.21.0
+  - @fungi.computer/parakeet@0.30.0
+  - @fungi.computer/session-wire@0.1.1
+  - @fungi.computer/shiitake-extensions@0.18.2
+  - @fungi.computer/shiitake@0.31.1
+  - @fungi.computer/stipe@0.1.6
+  - @fungi.computer/truffle@0.30.0
+  - @fungi.computer/veil@0.16.0
+  - @fungi.computer/whistle@0.7.1
+  - @fungi.computer/lantern@0.4.15
+
 ## 0.33.0
 
 ### Minor Changes

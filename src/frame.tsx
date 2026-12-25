@@ -415,7 +415,7 @@ function WorkspaceHost({
       ...launcherOptions,
       {
         name: "Apps",
-        description: "Open an App pane or hand off to its App",
+        description: "Open an App here or in your browser",
         open: async (handle: ReturnType<DialogController["show"]>) => {
           const directory = await apps.read(controller.signal);
           if (cancelled() || !handle.isCurrent()) return;

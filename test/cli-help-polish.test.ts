@@ -79,6 +79,7 @@ test("help descriptions share column 33", () => {
 test("doctor prints its title once", async () => {
   let text = "";
   await runDoctor({
+    sandbox: () => undefined,
     localServiceStart: () => Promise.resolve(localServiceReady),
     models: {
       getAuth: () => Promise.resolve(undefined),

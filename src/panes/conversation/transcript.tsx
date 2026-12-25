@@ -1148,6 +1148,8 @@ export type EmptyConversationState = Readonly<{
 
 type TerminalTranscriptProps = Readonly<{
   emptyState: EmptyConversationState;
+  /** Lines said once, where the thread stood when they became known. */
+  startNotice?: readonly string[] | undefined;
   detailsRequest: number;
   /** Increments to toggle the focused tool group (Ctrl+G). */
   groupRequest: number;
@@ -1197,6 +1199,7 @@ function rangeAfterReveal(
 /** Own the terminal-only scroll window and render one continuous transcript. */
 function TerminalTranscriptView({
   emptyState,
+  startNotice,
   detailsRequest,
   groupRequest,
   inputEnabled,
@@ -1593,6 +1596,23 @@ function TerminalTranscriptView({
         : visibleSettled,
     [timeline.settled.length, timeline.tail, visibleRange.end, visibleSettled],
   );
+  // The item the notice stands after; `null` puts it above an empty thread.
+  const [noticeAnchor, setNoticeAnchor] = useState<string | null>();
+  if (startNotice !== undefined && noticeAnchor === undefined)
+    setNoticeAnchor(timeline.settled.at(-1)?.id ?? null);
+  const notice = useMemo(
+    () =>
+      startNotice === undefined ? null : (
+        <box flexDirection="column" marginX={inset} marginBottom={1}>
+          {startNotice.map((line) => (
+            <text key={line} fg={presentation.colors.warning} wrapMode="word">
+              {terminalText(line)}
+            </text>
+          ))}
+        </box>
+      ),
+    [startNotice, presentation],
+  );
   const rows = useMemo(
     () =>
       visibleItems.map((item, index) => (
@@ -1619,9 +1639,19 @@ function TerminalTranscriptView({
               presentation={presentation}
             />
           ))}
+          {item.id === noticeAnchor ? notice : null}
         </Fragment>
       )),
-    [disclosure, presentation, terminalWidth, toggleTool, visibleItems, placed],
+    [
+      disclosure,
+      notice,
+      noticeAnchor,
+      presentation,
+      terminalWidth,
+      toggleTool,
+      visibleItems,
+      placed,
+    ],
   );
 
   return (
@@ -1656,6 +1686,7 @@ function TerminalTranscriptView({
               />
             ))
           : null}
+        {noticeAnchor === null && visibleRange.start === 0 ? notice : null}
         {visibleItems.length === 0 &&
         placed.before.length === 0 &&
         !timeline.hasMoreHistory ? (

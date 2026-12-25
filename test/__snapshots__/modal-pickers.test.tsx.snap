@@ -12,7 +12,7 @@ exports[`model-provider picker at 80 columns 1`] = `
         Choose a provider
         Or follow the Agent's own model.
 
-        1   Use agent model
+        1   Use Agent model
         2   Fungi
         3 ▶ ● OpenAI
         4   Anthropic
@@ -195,7 +195,7 @@ exports[`model-provider picker at 120 columns 1`] = `
                             Choose a provider
                             Or follow the Agent's own model.
 
-                            1   Use agent model
+                            1   Use Agent model
                             2   Fungi
                             3 ▶ ● OpenAI
                             4   Anthropic

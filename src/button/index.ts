@@ -29,7 +29,7 @@ export type { StopAllResult };
 /** The one shared wording of a Stop all outcome, so panes and Grove say the same. */
 export { agentStopAllSummary } from "@fungi.computer/agar/agents";
 export { tuiDraftStorage } from "./draft-storage.js";
-export { type TuiSandboxSource } from "./local-sandbox.js";
+export { sandboxStartNotice, type TuiSandboxSource } from "./local-sandbox.js";
 
 /** A read-only value that changes over the pane's lifetime. */
 export type PaneValue<Value> = Readonly<{

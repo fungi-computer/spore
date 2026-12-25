@@ -1,4 +1,8 @@
-import type { PrivateLocalRuntimeHostOptions } from "@fungi.computer/truffle";
+import {
+  sandboxFullAccessNotice,
+  savedFullAccessIgnoredNotice,
+  type PrivateLocalRuntimeHostOptions,
+} from "@fungi.computer/truffle";
 import {
   createPrivateLocalServiceManager,
   type PrivateLocalServiceConnection,
@@ -22,6 +26,7 @@ export type OneShotCliOptions = Readonly<{
   prompt?: string | undefined;
   stdin?: OneShotRunOptions["stdin"];
   stdout?: OneShotRunOptions["stdout"];
+  stderr?: OneShotRunOptions["stdout"];
   signals?: OneShotRunOptions["signals"];
   requestId?: string;
   connect?: string | undefined;
@@ -112,6 +117,16 @@ export async function runOneShotCli(
       );
     }
     const activeHost = host;
+    // Nobody is watching a footer here: say once that nothing is sandboxed.
+    const sandbox = await activeHost.sandboxStatus();
+    if (sandbox.savedFullAccessIgnored === true)
+      (options.stderr ?? process.stderr).write(
+        `${savedFullAccessIgnoredNotice}\n`,
+      );
+    if (sandbox.mode === "full-access" && sandbox.reason !== undefined)
+      (options.stderr ?? process.stderr).write(
+        `${sandboxFullAccessNotice(sandbox.reason).what}\n`,
+      );
     await dependencies.runOneShot(activeHost.session, {
       prompt: options.prompt,
       stdin: options.stdin,

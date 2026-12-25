@@ -285,6 +285,9 @@ function outputSink(output: string[]): Writable {
 function serviceManager(
   oneShot: OneShotSession,
   close: () => Promise<void> = () => Promise.resolve(),
+  sandbox: Awaited<
+    ReturnType<PrivateLocalServiceConnection["sandboxStatus"]>
+  > = { mode: "full-access", available: true },
 ): PrivateLocalServiceManager {
   function command(input: PromptCommand | CompactCommand): Promise<Accepted>;
   function command(
@@ -359,10 +362,7 @@ function serviceManager(
       baseUrl: "http://fixture",
     },
     session,
-    sandboxStatus: () =>
-      Promise.reject(
-        new Error("sandboxStatus is unused in this one-shot fixture"),
-      ),
+    sandboxStatus: () => Promise.resolve(sandbox),
     effectiveModel: () =>
       Promise.reject(
         new Error("effectiveModel is unused in this one-shot fixture"),
@@ -472,6 +472,44 @@ test("fungi reload prints the service result and sends the selected project with
     /Configuration reloaded; applies from the next turn/u,
   );
 });
+
+test.each([
+  [
+    {
+      mode: "full-access",
+      available: false,
+      reason: { kind: "unsupported", message: "This host is too old." },
+    },
+    "The sandbox couldn't start here (This host is too old), so commands run with full access to this computer.\n",
+  ],
+  [
+    { mode: "workspace", available: true, savedFullAccessIgnored: true },
+    "This Agent's saved Full access wasn't given on this computer, so it opened in Workspace. /permissions changes it.\n",
+  ],
+] as const)(
+  "fungi run says on stderr which mode it opened in (%#)",
+  async (sandbox, said) => {
+    const fake = fakeSession();
+    const errors: string[] = [];
+    const run = runFungiCli(
+      ["run", "prompt from stdin"],
+      { cwd: "/tmp", stdout: outputSink([]), stderr: outputSink(errors) },
+      {
+        createServiceManager: () =>
+          serviceManager(fake.session, undefined, sandbox),
+      },
+    );
+    await fake.submitted;
+    fake.emit(
+      idleFrame([
+        user(1, fake.requestId),
+        assistant(2, "done", "stop", fake.requestId),
+      ]),
+    );
+    await run;
+    assert.equal(errors.join(""), said);
+  },
+);
 
 test("fungi run consumes a queued activity frame without throwing", async () => {
   const fake = fakeSession();

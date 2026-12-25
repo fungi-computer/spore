@@ -118,6 +118,17 @@ try {
   );
   assert.equal(manifest.version, version);
   assert.equal(manifest.bin.fungi, "dist/fungi.cjs");
+  // npm shows these beside the install command.
+  assert.equal(manifest.license, "MIT");
+  assert.equal(manifest.homepage, "https://docs.fungi.computer/shiitake");
+  assert.equal(
+    manifest.repository.url,
+    "git+https://github.com/fungi-computer/spore.git",
+  );
+  assert.equal(
+    await readFile(join(packageRoot, "LICENSE"), "utf8"),
+    await readFile(new URL("../LICENSE", import.meta.url), "utf8"),
+  );
   assert.equal(manifest.os, undefined);
   assert.equal(manifest.cpu, undefined);
   const nativeBinary = createRequire(join(packageRoot, "package.json")).resolve(

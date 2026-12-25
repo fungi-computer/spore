@@ -1,8 +1,13 @@
-# Shiitake
+# Spore by Fungi (`@fungi.computer/spore`)
 
-Spore (`@fungi.computer/spore`) installs Shiitake in your terminal or an ACP
-editor such as Zed. Conversations and project tools use a local background
-service; Fungi hosted models use the Team you choose at sign-in.
+Spore is a coding agent for your terminal. It installs the `fungi` command,
+which runs Shiitake, Fungi's open-source Agent, in your project folder. Use your
+own ChatGPT subscription, a provider API key or Fungi's models. It also works
+inside ACP editors such as Zed.
+
+Fungi is an open-source workspace for AI agents: Apps that people and agents
+both use, Computers that keep their files, and permissions the system checks.
+Hosted [Fungi](https://fungi.computer/) is invite-only for now.
 
 ## Install
 
@@ -31,7 +36,7 @@ reinstall the CLI with optional dependencies enabled.
 fungi
 ```
 
-On first run, choose **Use my ChatGPT subscription**. Finish the provider's
+On first run, choose the subscription option for ChatGPT. Finish the provider's
 browser sign-in, then return to your terminal and send a prompt. You can also
 choose an API key or Fungi models. A Fungi account is optional when you use your
 own subscription.
@@ -95,8 +100,9 @@ says FAIL: restore your connection, then run `fungi doctor` again. To retry a
 cancelled sign-in, run `fungi login`.
 
 Run these in the same project folder. `fungi stop` stops the shared service for
-all local clients without deleting saved Sessions. After updating the CLI,
-finish active work, stop the service, then reopen your editor's Agent.
+all local clients without deleting saved Sessions. `fungi update` installs the
+latest release and restarts the service for you; reopen your editor's Agent
+afterwards.
 
 See [Fungi documentation](https://docs.fungi.computer/) for account, billing and
 support information. Third-party terms are preserved in `THIRD_PARTY_NOTICES`

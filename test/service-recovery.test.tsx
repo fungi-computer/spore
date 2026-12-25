@@ -568,7 +568,7 @@ test("real controller opening retains outage recovery until a fresh snapshot", a
     await failed.promise;
     expect(outcomes).toContainEqual({
       kind: "failed",
-      cause: "Session history did not reopen within 10 seconds",
+      cause: "This conversation didn't load within 10 seconds. Reload the page",
     });
     await timer.advance(500);
     // The timed-out attempt reopens by itself and the controller retries, as

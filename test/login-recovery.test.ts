@@ -191,6 +191,40 @@ test("fungi login --device shows the page and code, then signs in to the Hub", a
   expect(shown).toContain("Fungi login complete");
 });
 
+test("fungi login --device in a terminal prints a code even with a browser available", async () => {
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let shown = "";
+  output.on("data", (chunk: Buffer) => {
+    shown += stripVTControlCharacters(chunk.toString());
+    // The chooser would wait for a key forever; end it so the test can fail.
+    if (shown.includes("How should fungi reach a model?"))
+      queueMicrotask(() => input.write("\u0003"));
+  });
+  await runFungiCli(
+    ["login", "--device"],
+    { interactive: true, stdin: input, stdout: output, authOnly: true },
+    {
+      readFungiStatus: () => Promise.resolve(undefined),
+      browserAvailable: () => true,
+      signInFungi: () => Promise.reject(new Error("browser login used")),
+      signInFungiDevice: (_endpoint, options) => {
+        options.showDeviceCode({
+          userCode: "BCDFGHJK",
+          verificationUri: "https://custom.test/device",
+          verificationUriComplete:
+            "https://custom.test/device?user_code=BCDFGHJK",
+          expiresInSeconds: 600,
+        });
+        return Promise.resolve();
+      },
+    },
+  );
+  expect(shown).not.toContain("How should fungi reach a model?");
+  expect(shown).toContain("BCDFGHJK");
+  expect(shown).toContain("Fungi login complete");
+});
+
 test("a failed device login names its own retry", async () => {
   const failure = new Error("Device sign-in was denied in the browser.");
   let output = "";

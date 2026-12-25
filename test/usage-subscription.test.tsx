@@ -67,8 +67,19 @@ test("/usage prices no chat that the person's ChatGPT subscription covers", asyn
                     providerId: "openai",
                     providerName: "OpenAI",
                     type: "oauth",
+                    allowance: {
+                      asOf: Date.now(),
+                      windows: [
+                        {
+                          minutes: 300,
+                          usedPercent: 42,
+                          resetAt: Date.now() + 60_000,
+                        },
+                      ],
+                    },
                   },
                 ]),
+              credit: () => Promise.resolve("Fungi credit: $4.20 left."),
             },
             host: "local",
             scope: "user",
@@ -105,7 +116,8 @@ test("/usage prices no chat that the person's ChatGPT subscription covers", asyn
     const frame = await waitForFrame(setup, (value) =>
       value.includes("covered by your OpenAI"),
     );
-    expect(frame).toContain("chatgpt.com/");
+    expect(frame).toContain("OpenAI: 42% of the 5-hour limit used, resets ");
+    expect(frame).toContain("Fungi credit: $4.20 left.");
     expect(frame).not.toContain("$14.20");
   } finally {
     await destroyTestRenderer(setup);

@@ -32,6 +32,7 @@ import {
 } from "../../../runtimes/local/dist/private-local-service-listener.js";
 import { createIsolatedCliEnvironment } from "./cli-test-isolation.ts";
 
+const { AbortSignal } = globalThis;
 // The actual CLI bundle talks to a real persistent Local owner. Only inference
 // is deterministic here; the separate Zed witness uses the real Luna model.
 const bundle = resolve(
@@ -63,6 +64,7 @@ const faux = fauxProvider({
 const patchToolCallId = "acp-native-patch";
 const patchUpdates = [];
 faux.setResponses([
+  fauxAssistantMessage("PACKED_REAL_RUN_OK"),
   fauxAssistantMessage("First plain answer."),
   fauxAssistantMessage("Second plain answer."),
   fauxAssistantMessage(
@@ -148,6 +150,28 @@ try {
     true,
     "Fixture service must be ready before launching the CLI",
   );
+  // `fungi run` as installed, over the real wire: a fake session cannot show
+  // that the frames the service sends are the ones the CLI reads.
+  phase = "one-shot run";
+  const oneShot = spawn("node", [launcher, "run", "packed real run"], {
+    cwd: project,
+    env: {
+      ...isolated.env,
+      FUNGI_BUNDLED_BUILD_ID: process.env.FUNGI_BUNDLED_BUILD_ID,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    signal: AbortSignal.timeout(60_000),
+  });
+  let oneShotOutput = "";
+  oneShot.stdout.on("data", (bytes) => {
+    oneShotOutput += bytes.toString();
+  });
+  oneShot.stderr.on("data", (bytes) => {
+    stderr += bytes.toString();
+  });
+  const [oneShotCode] = await once(oneShot, "close");
+  assert.equal(oneShotCode, 0, stderr);
+  assert.equal(oneShotOutput, "PACKED_REAL_RUN_OK\n");
   child = spawn("node", [launcher, "acp", "-C", project], {
     cwd: project,
     env: {

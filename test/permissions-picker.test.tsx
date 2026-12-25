@@ -29,11 +29,12 @@ async function renderPermissions(
   initialMode: TuiSandboxStatus["mode"] = "workspace",
   grants: readonly (readonly string[])[] = [["git", "push"]],
   initialStatus?: Promise<TuiSandboxStatus>,
+  unavailable?: TuiSandboxStatus["reason"],
 ) {
   const project = await mkdtemp(join(tmpdir(), "fungi-permissions-picker-"));
   cleanups.push(() => rm(project, { recursive: true, force: true }));
   // A person's approvals have already persisted these project-scoped grants.
-  const approvals = localExecRules(project);
+  const approvals = localExecRules(project, project);
   for (const prefix of grants) approvals.add(prefix);
   const fixture = createTuiFixture({ messages: [] });
   const query = createQueryClient();
@@ -53,7 +54,9 @@ async function renderPermissions(
       }
       return Promise.resolve<TuiSandboxStatus>({
         mode: currentMode,
-        available: true,
+        ...(unavailable === undefined
+          ? { available: true }
+          : { available: false, reason: unavailable }),
       });
     },
     setMode: (mode: TuiSandboxStatus["mode"]) => {
@@ -62,10 +65,13 @@ async function renderPermissions(
       return Promise.resolve();
     },
     rules: {
-      list: () => Promise.resolve(manageLocalExecRules(project, "list")),
+      list: () =>
+        Promise.resolve(manageLocalExecRules(project, project, "list")),
       remove: (prefix: readonly string[]) => {
         removed.push([...prefix]);
-        return Promise.resolve(manageLocalExecRules(project, "remove", prefix));
+        return Promise.resolve(
+          manageLocalExecRules(project, project, "remove", prefix),
+        );
       },
     },
   };
@@ -110,6 +116,20 @@ async function renderPermissions(
   };
   return { setup, fixture, commands, source, modeChanges, removed, open };
 }
+
+test("a sandbox that cannot start is said in the thread, with what would fix it", async () => {
+  const { setup } = await renderPermissions("full-access", [], undefined, {
+    kind: "unsupported",
+    message: "This host is too old.",
+  });
+  const frame = await waitForFrame(setup, (text) =>
+    text.includes("The sandbox couldn't start here"),
+  );
+  expect(frame.replaceAll(/\s+/gu, " ")).toContain(
+    "(This host is too old), so commands run with full access to this computer.",
+  );
+  expect(frame).toContain("To get the sandbox,");
+});
 
 test.each(["agent", "programmatic"] as const)(
   "%s execution of tui permissions needs a person and writes nothing",

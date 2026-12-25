@@ -15,6 +15,8 @@ import {
   subscriptionNeedsSignIn,
   verifyLocalProviderApiKey,
 } from "@fungi.computer/truffle/auth";
+import { readMachineSignInNotice } from "@fungi.computer/truffle/login";
+import { reportFailure } from "./button/log-event.js";
 
 /**
  * The Fungi account and Team, and the model a new Session would start with.
@@ -98,6 +100,19 @@ export async function readLandingSummary(
             model.reasoning,
           ),
     issue,
-    recovery,
+    // The background service has no screen: an enrolled machine that lost its
+    // sign-in is said here.
+    recovery:
+      (login === undefined
+        ? undefined
+        : await readMachineSignInNotice({
+            configRoot,
+            credentialPath: options.credentialPath ?? configRoot.credentialPath,
+            // A hung Hub must not hold the start screen.
+            signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+          }).catch((cause: unknown) => {
+            reportFailure("landing-machine-sign-in", cause);
+            return undefined;
+          })) ?? recovery,
   };
 }
