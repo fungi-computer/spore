@@ -2,7 +2,6 @@ import { useTerminalDimensions } from "@opentui/react";
 import type { KeyEvent } from "@opentui/core";
 import { stringWidth } from "bun";
 import type { ReactNode } from "react";
-import { fitFooterCaption } from "./footer-layout.js";
 import type { TuiPresentation } from "./presentation.js";
 import { terminalText } from "./terminal-text.js";
 
@@ -102,6 +101,19 @@ export function bodyIsCut(body: string | undefined, width: number): boolean {
  * Title, summary, facts and collapsed body: the top of every modal. Text is
  * measured and cut here so nothing wraps unpredictably in a dialog.
  */
+/** A title wraps whole: a long question is the title. */
+export function modalTitleLines(
+  title: string,
+  width: number,
+  marker: string | undefined,
+): readonly string[] {
+  const room = marker === undefined ? width : width - stringWidth(marker) - 2;
+  return wrapCells(
+    terminalText(title).replace(/\s+/gu, " ").trim(),
+    Math.max(1, room),
+  );
+}
+
 export function ModalHeader({
   content,
   width,
@@ -124,7 +136,7 @@ export function ModalHeader({
   detailsKey?: string | undefined;
   colors: TuiPresentation["colors"];
 }>) {
-  const title = terminalText(content.title).replace(/\s+/gu, " ").trim();
+  const titleLines = modalTitleLines(content.title, width, marker);
   const labels = [
     ...(content.facts ?? []).map((fact) => fact.label),
     ...(content.body !== undefined && content.bodyLabel !== undefined
@@ -161,17 +173,30 @@ export function ModalHeader({
     <box flexDirection="column" rowGap={compact ? 0 : 1} flexShrink={0}>
       <box flexDirection="column">
         {marker === undefined ? (
-          <text fg={colors.foreground} attributes={1} wrapMode="none">
-            {fitFooterCaption(title, width)}
-          </text>
+          titleLines.map((line, index) => (
+            <text
+              key={`title-${String(index)}`}
+              fg={colors.foreground}
+              attributes={1}
+              wrapMode="none"
+            >
+              {line}
+            </text>
+          ))
         ) : (
           <box flexDirection="row" justifyContent="space-between">
-            <text fg={colors.foreground} attributes={1} wrapMode="none">
-              {fitFooterCaption(
-                title,
-                Math.max(1, width - stringWidth(marker) - 2),
-              )}
-            </text>
+            <box flexDirection="column">
+              {titleLines.map((line, index) => (
+                <text
+                  key={`title-${String(index)}`}
+                  fg={colors.foreground}
+                  attributes={1}
+                  wrapMode="none"
+                >
+                  {line}
+                </text>
+              ))}
+            </box>
             <text fg={colors.foreground} attributes={2} wrapMode="none">
               {marker}
             </text>

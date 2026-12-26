@@ -13,7 +13,7 @@ import { useEffect, useRef } from "react";
 import { Field } from "./field.js";
 import { fitFooterCaption } from "./footer-layout.js";
 import { HintRow } from "./hint-row.js";
-import { ModalDetails, ModalHeader } from "./modal.js";
+import { ModalDetails, ModalHeader, modalTitleLines } from "./modal.js";
 import type { TuiPresentation } from "./presentation.js";
 import { terminalText } from "./terminal-text.js";
 
@@ -216,7 +216,7 @@ export function DecisionBox({
     );
   // Half the terminal at most; the list scrolls inside what is left.
   const headerLines =
-    1 +
+    modalTitleLines(view.title, inner, view.counter).length +
     (content.summary === undefined ? 0 : 1) +
     view.facts.length +
     (view.body === undefined ? 0 : 3) +

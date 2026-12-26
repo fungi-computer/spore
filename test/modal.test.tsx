@@ -13,6 +13,7 @@ import {
   parsePrompt,
 } from "@fungi.computer/whistle/wire";
 import { DialogSurface } from "../src/button/dialog-surface.js";
+import { modalTitleLines } from "../src/button/modal.js";
 import { InteractionView } from "../src/button/interaction-dialog.js";
 import { useTerminalTheme } from "../src/button/terminal-theme.js";
 
@@ -269,6 +270,13 @@ test("the prompt contract rejects a title longer than 60 characters", () => {
   expect(() =>
     parsePrompt({ ...prompt, message: "x".repeat(interactionTitleLimit + 1) }),
   ).toThrow();
+});
+
+test("a long title wraps whole", () => {
+  const question = `Which store should hold the notes? ${"Think about it. ".repeat(20)}`;
+  const lines = modalTitleLines(question, 40, "1 of 3");
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.join(" ")).toBe(question.trim());
 });
 
 test("Enter on the Goal paused menu resumes; Clear is never reached by one key", async () => {

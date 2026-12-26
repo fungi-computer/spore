@@ -1,5 +1,30 @@
 # @fungi.computer/spore
 
+## 0.34.2
+
+### Patch Changes
+
+- Changes since 0.34.1:
+
+  - fix(shiitake-extensions): keep released clients able to open a long question
+  - fix(shiitake-extensions): show a long question as the card's title
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.53.0
+  - @fungi.computer/approvals@0.7.3
+  - @fungi.computer/parakeet@0.30.2
+  - @fungi.computer/shiitake-extensions@0.18.3
+  - @fungi.computer/truffle@0.30.1
+  - @fungi.computer/nacre@0.21.1
+  - @fungi.computer/session-wire@0.1.2
+  - @fungi.computer/shiitake@0.31.2
+  - @fungi.computer/computer-contract@0.7.3
+  - @fungi.computer/corral@0.2.93
+
 ## 0.34.1
 
 ### Patch Changes
