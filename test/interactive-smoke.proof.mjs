@@ -1012,25 +1012,39 @@ async function runGauntlet() {
       await terminal.shot(name);
       const png = join(out, `${name}.png`);
       // Playwright is owned by the repository as a development tool.
-      await run(
-        [
-          "pnpm",
-          "exec",
-          "playwright",
-          "screenshot",
-          "--browser",
-          "chromium",
-          "--viewport-size",
-          `${Math.round(terminal.emu.cols * 9.03) + 20},${terminal.emu.rows * 19 + 20}`,
-          "--wait-for-selector",
-          ".t",
-          "--timeout",
-          "15000",
-          pathToFileURL(join(out, `${name}.html`)).href,
-          png,
-        ],
-        repository,
-      );
+      const screenshot = () =>
+        run(
+          [
+            "pnpm",
+            "exec",
+            "playwright",
+            "screenshot",
+            "--browser",
+            "chromium",
+            "--viewport-size",
+            `${Math.round(terminal.emu.cols * 9.03) + 20},${terminal.emu.rows * 19 + 20}`,
+            "--wait-for-selector",
+            ".t",
+            "--timeout",
+            "15000",
+            pathToFileURL(join(out, `${name}.html`)).href,
+            png,
+          ],
+          repository,
+        );
+      try {
+        await screenshot();
+      } catch (cause) {
+        // Chromium now and then refuses one capture of a page that has loaded.
+        if (
+          !cause.message.includes(
+            "Protocol error (Page.captureScreenshot): Unable to capture screenshot",
+          )
+        )
+          throw cause;
+        console.log(`Chromium could not capture ${name}; retrying once`);
+        await screenshot();
+      }
       captures.push(png);
       return png;
     };

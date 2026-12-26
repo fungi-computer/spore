@@ -147,8 +147,14 @@ test("slash model saves update one mounted frame without duplicate commands", as
       await act(async () => setup.mockInput.pressEnter());
       await act(async () => setup.renderOnce());
       await act(async () => setup.mockInput.pressEnter());
-      await act(async () => setup.renderOnce());
-      const frame = setup.captureCharFrame();
+      // The command ends after its save and re-reads; the next one must not
+      // be typed while this dialog is still open.
+      const frame = await waitForFrame(
+        setup,
+        () =>
+          executions.filter(({ command }) => command.id === "model").length ===
+          attempt + 1,
+      );
       assert.doesNotMatch(frame, /Canonical command ID|Error:/u);
       assert.match(frame, /fixture\/model/u);
       assert.doesNotMatch(

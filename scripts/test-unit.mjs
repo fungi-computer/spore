@@ -1,10 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { hangLimitMs } from "../../../tooling/repository/scripts/test-limits.mjs";
+
+const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+// Tests make their fixtures in the repository's ignored state directory, which
+// a fresh checkout does not have yet.
+mkdirSync(join(packageRoot, "../../.botanical"), { recursive: true });
 
 // The child owns HOME for the entire suite, including module imports and teardown.
 const home = mkdtempSync(join(tmpdir(), "fungi-tui-unit-home-"));
@@ -18,7 +23,7 @@ try {
       ...(args.length === 0 ? ["./test"] : args),
     ],
     {
-      cwd: dirname(dirname(fileURLToPath(import.meta.url))),
+      cwd: packageRoot,
       env: { ...process.env, HOME: home },
       stdio: "inherit",
     },

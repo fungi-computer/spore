@@ -1,5 +1,17 @@
 # @fungi.computer/spore
 
+## 0.34.1
+
+### Patch Changes
+
+- Changes since 0.34.0:
+
+  - fix(parakeet): read the live model list when /model or /thinking runs before
+    it loads
+
+- Updated dependencies
+  - @fungi.computer/parakeet@0.30.1
+
 ## 0.34.0
 
 ### Minor Changes
