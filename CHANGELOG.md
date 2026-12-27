@@ -1,5 +1,28 @@
 # @fungi.computer/spore
 
+## 0.34.9
+
+### Patch Changes
+
+- Changes since 0.34.8:
+
+  - fix(approvals): keep the real input on an app's card beside the app's words
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.57.0
+  - @fungi.computer/approvals@0.8.0
+  - @fungi.computer/nacre@0.22.1
+  - @fungi.computer/parakeet@0.33.0
+  - @fungi.computer/session-wire@0.2.2
+  - @fungi.computer/shiitake@0.33.2
+  - @fungi.computer/truffle@0.30.8
+  - @fungi.computer/computer-contract@0.7.9
+  - @fungi.computer/shiitake-extensions@0.20.1
+  - @fungi.computer/corral@0.2.100
+
 ## 0.34.8
 
 ### Patch Changes

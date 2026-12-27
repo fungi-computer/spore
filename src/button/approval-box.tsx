@@ -420,6 +420,11 @@ export function ApprovalBox({
         </box>
       ) : (
         <>
+          {copy.summary === undefined ? null : (
+            <text fg={colors.foreground} wrapMode="word">
+              {copy.summary}
+            </text>
+          )}
           {copy.unshowable === undefined ? null : (
             <text fg={colors.error} wrapMode="word">
               {copy.unshowable}
@@ -444,11 +449,6 @@ export function ApprovalBox({
             </scrollbox>
           ) : (
             contentLines
-          )}
-          {copy.summary === undefined ? null : (
-            <text fg={colors.foreground} wrapMode="word">
-              {copy.summary}
-            </text>
           )}
           {state.ruleOn && copy.rule?.active !== undefined ? (
             <text fg={colors.foreground} wrapMode="word">
