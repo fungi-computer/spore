@@ -354,7 +354,7 @@ function serviceManager(
     databasePath: "/tmp/one-shot.sqlite",
     sessionId: "main",
     service: {
-      protocol: 7,
+      protocol: 8,
       diagnostics: { state: "active" },
       version: "source",
       serviceId: "fixture",
@@ -421,6 +421,7 @@ function serviceManager(
     connect: () => Promise.resolve(host),
     reload: () =>
       Promise.reject(new Error("reload is unused in this one-shot fixture")),
+    folderTeams: () => Promise.resolve([]),
     status: () =>
       Promise.reject(new Error("status is unused in this one-shot fixture")),
     start: () =>
@@ -1404,7 +1405,6 @@ test.each([
       sessionId: "older-conversation",
       invocationRoot: "/tmp",
       mode: undefined,
-      fungiMcp: undefined,
     });
   },
 );

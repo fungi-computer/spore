@@ -93,7 +93,8 @@ import {
   probeLocalSandbox,
   type PrivateFungiAccountLoginOptions,
   type PrivateFungiAccountLogoutResult,
-  type PrivateFungiMcpSelection,
+  type FungiAccountTeam,
+  readFungiSignIn,
 } from "@fungi.computer/truffle";
 import {
   createPrivateLocalServiceManager,
@@ -131,6 +132,12 @@ import {
   readProjectMcpConnection,
   saveProjectMcpConnection,
 } from "./project-mcp-connection.js";
+import {
+  applyFolderConnection,
+  connectFolderTeam,
+  folderTeamLine,
+  useFolderEndpoint,
+} from "./folder-team.js";
 import {
   extensionCommandHelp,
   projectExtensionParts,
@@ -298,6 +305,7 @@ const fungiCommandSchema = z.enum([
   "permissions",
   "mcp",
   "acp",
+  "team",
   "help",
 ]);
 type FungiCommand = z.infer<typeof fungiCommandSchema>;
@@ -429,6 +437,10 @@ const fungiArgumentRules = {
   status: {
     schema: noFungiPositionals,
     error: "fungi status does not accept positional arguments",
+  },
+  team: {
+    schema: optionalFungiPositional,
+    error: "Usage: fungi team [handle]",
   },
   logout: {
     schema: noFungiPositionals,
@@ -614,14 +626,18 @@ export async function runFungiCli(
       endpoint: string,
       options: Pick<
         PrivateFungiAccountLoginOptions,
-        "confirmReplace" | "chooseTeam" | "openBrowser" | "signal"
+        | "confirmReplace"
+        | "chooseTeam"
+        | "deferPayer"
+        | "openBrowser"
+        | "signal"
       >,
     ) => Promise<void>;
     signInFungiDevice?: (
       endpoint: string,
       options: Pick<
         PrivateFungiAccountLoginOptions,
-        "confirmReplace" | "chooseTeam" | "signal"
+        "confirmReplace" | "chooseTeam" | "deferPayer" | "signal"
       > & { showDeviceCode: (code: FungiDeviceCode) => void },
     ) => Promise<void>;
     signOutFungi?: (
@@ -874,13 +890,21 @@ export async function runFungiCli(
       (command !== "computer" || positionals[0] !== "new")
     )
       throw new Error(`--${flag} is only valid with fungi computer new`);
+  // Team writes, so it upgrades; name a hidden sign-in before that check
+  // meets the equally hidden service folder.
+  if (command === "team") await readFungiSignIn({ credentialPath, configRoot });
   // The internal service branches never enter this dispatch. Git's credential
-  // protocol, an explicit stop and read-only Session status must not upgrade.
+  // protocol, an explicit stop, help and read-only commands must not upgrade: an
+  // Agent in a sandbox cannot read the service folder the upgrade looks at.
   // The updater owns its global idle handoff before any service replacement.
   if (
     command !== "git-credential" &&
     command !== "update" &&
     command !== "stop" &&
+    command !== "help" &&
+    command !== "status" &&
+    command !== "account" &&
+    !(command === "mcp" && positionals[0] === "show") &&
     !(command === "sessions" && positionals[0] === "status")
   ) {
     const upgrade = await upgradeLocalHome({
@@ -889,6 +913,14 @@ export async function runFungiCli(
       newsPath: fileURLToPath(
         new URL("../dist/whats-new.json", import.meta.url),
       ),
+      startService: async () => {
+        await createServiceManager().start();
+      },
+      onStartFailure: (cause) => {
+        (io.stderr ?? process.stderr).write(
+          `${cause instanceof Error ? cause.message : String(cause)}\n`,
+        );
+      },
     });
     if (upgrade.kind === "upgraded")
       for (const line of formatLocalUpgradeNotice(upgrade.report))
@@ -1071,6 +1103,82 @@ export async function runFungiCli(
     if (code !== 0) process.exitCode = code;
     return;
   }
+  /** Sign in with this machine's browser, or with a device code without one. */
+  const signInToFungi = async (
+    endpoint: string,
+    device: boolean,
+    choice: Pick<PrivateFungiAccountLoginOptions, "chooseTeam" | "deferPayer">,
+  ) => {
+    const controller = new AbortController();
+    const signals = io.signals ?? process;
+    const cancel = () => {
+      controller.abort();
+    };
+    signals.on("SIGINT", cancel);
+    signals.on("SIGTERM", cancel);
+    const loginOptions: Pick<
+      PrivateFungiAccountLoginOptions,
+      "confirmReplace" | "chooseTeam" | "deferPayer" | "openBrowser" | "signal"
+    > = {
+      ...choice,
+      signal: controller.signal,
+      openBrowser: (url) => {
+        linearCli.info("Sign in to Fungi");
+        linearCli.info(linearCli.link("Open sign-in page", url.href));
+        linearCli.literal(url.href);
+        linearCli.info("Waiting for the browser… Finish signing in there.");
+        launchPlatformBrowser(url, configRoot);
+      },
+    };
+    if (interactiveTerminal())
+      loginOptions.confirmReplace = (savedIssuer, nextIssuer) =>
+        confirm(
+          io,
+          `Fungi is logged in to ${savedIssuer}. Log out there and log in to ${nextIssuer}?`,
+        );
+    try {
+      if (device || !(overrides.browserAvailable ?? platformBrowserAvailable)())
+        await signInFungiDevice(endpoint, {
+          ...loginOptions,
+          showDeviceCode: (code) => {
+            linearCli.info(
+              device
+                ? "Sign in to Fungi from any browser"
+                : "No browser available here. Sign in from any device.",
+            );
+            linearCli.info(
+              `Open ${code.verificationUri} where you're signed in to Fungi and enter ${code.userCode}`,
+            );
+            linearCli.info(
+              `The code expires in ${String(Math.round(code.expiresInSeconds / 60))} minutes. Waiting for approval…`,
+            );
+            if (interactiveTerminal())
+              linearCli.info("Ctrl+C to cancel sign-in.");
+          },
+        });
+      else await signInFungi(endpoint, loginOptions);
+    } catch (cause) {
+      if (controller.signal.aborted)
+        throw new DOMException("Fungi sign-in cancelled", "AbortError");
+      throw cause;
+    } finally {
+      signals.off("SIGINT", cancel);
+      signals.off("SIGTERM", cancel);
+    }
+  };
+  const chooseInTerminal = (
+    teams: readonly FungiAccountTeam[],
+    message: string,
+  ) =>
+    linearAuthInteraction(true, linearCli).prompt({
+      type: "select",
+      message,
+      options: teams.map((team) => ({
+        id: team.teamId,
+        label: team.name,
+        description: team.handle,
+      })),
+    });
   const hub = arguments_.values.hub;
   const linearInput =
     io.stdin === undefined
@@ -1244,8 +1352,6 @@ export async function runFungiCli(
     throw new Error(
       "--fungi-mcp is only valid for a local Session, fungi login, fungi logout or fungi computer or fungi computers",
     );
-  let fungiMcp: PrivateFungiMcpSelection | undefined =
-    endpoint === undefined ? undefined : { endpoint };
   if (command === "doctor") {
     if (positionals.length > 0)
       throw new Error("fungi doctor does not accept positional arguments");
@@ -1424,6 +1530,28 @@ export async function runFungiCli(
     );
     return;
   }
+  const applyToRunningService = async (root: string) => {
+    const applied = await applyFolderConnection(createServiceManager(), root);
+    if (applied)
+      stdout.write("Running conversations use it from the next turn.\n");
+  };
+  if (command === "team") {
+    if (Object.keys(arguments_.values).some((key) => key !== "cd"))
+      throw new Error("fungi team accepts only -C or --cd");
+    const line = await connectFolderTeam({
+      root: invocationRoot,
+      handle: positionals[0],
+      service: createServiceManager(),
+      configRoot,
+      host: {
+        signIn: (issuer, saved) =>
+          signInToFungi(issuer, saved.device, { deferPayer: true }),
+        pick: interactiveTerminal() ? chooseInTerminal : undefined,
+      },
+    });
+    stdout.write(`${line}\n`);
+    return;
+  }
   if (command === "mcp") {
     const invalid = Object.keys(arguments_.values).filter(
       (key) => key !== "cd" && key !== "from-file",
@@ -1448,14 +1576,12 @@ export async function runFungiCli(
         positionals[1],
         fromFile === "-" ? "oyster-key" : undefined,
       );
-      stdout.write(
-        `Team MCP for ${root}: ${selected}\nRun fungi stop before switching a running Local service.\n`,
-      );
+      stdout.write(`Team MCP for ${root}: ${selected}\n`);
+      await applyToRunningService(root);
     } else if (positionals[0] === "forget") {
       await forgetProjectMcpConnection(root);
-      stdout.write(
-        `Forgot Team MCP for ${root}. Run fungi stop to clear a running Local service connection.\n`,
-      );
+      stdout.write(`Forgot Team MCP for ${root}.\n`);
+      await applyToRunningService(root);
     } else {
       const selected = await readProjectMcpConnection(root);
       stdout.write(
@@ -1671,6 +1797,9 @@ export async function runFungiCli(
           ? `No saved conversations in ${invocationRoot}`
           : `No Session matching ${selector ?? "--last"}; run fungi sessions list -C ${invocationRoot}`,
       );
+    if (endpoint !== undefined)
+      await useFolderEndpoint(createServiceManager, invocationRoot, endpoint);
+    else await readProjectMcpConnection(invocationRoot);
     const { runTuiCli } = await import("./cli-runtime.js");
     await runTuiCli(
       {
@@ -1682,14 +1811,11 @@ export async function runFungiCli(
           invocationRoot,
           arguments_.values.extension,
         )),
-        fungiMcp: fungiMcp ?? (await readProjectMcpConnection(invocationRoot)),
         mode,
       },
       tuiDependencies(invocationRoot),
       home,
     );
-    if (endpoint !== undefined)
-      await saveProjectMcpConnection(invocationRoot, endpoint);
     return;
   }
   if (command !== "computer" && arguments_.values["host-label"] !== undefined)
@@ -2086,72 +2212,19 @@ export async function runFungiCli(
         stdout.write(`${result.message}\n`);
         return;
       }
-      const loginController = new AbortController();
-      const loginSignals = io.signals ?? process;
-      const cancelLogin = () => {
-        loginController.abort();
-      };
-      loginSignals.on("SIGINT", cancelLogin);
-      loginSignals.on("SIGTERM", cancelLogin);
-      const loginOptions: Pick<
-        PrivateFungiAccountLoginOptions,
-        "confirmReplace" | "chooseTeam" | "openBrowser" | "signal"
-      > = {
-        signal: loginController.signal,
-        openBrowser: (url) => {
-          linearCli.info("Sign in to Fungi");
-          linearCli.info(linearCli.link("Open sign-in page", url.href));
-          linearCli.literal(url.href);
-          linearCli.info("Waiting for the browser… Finish signing in there.");
-          launchPlatformBrowser(url, configRoot);
-        },
-      };
-      if (interactiveTerminal())
-        loginOptions.confirmReplace = (savedIssuer, nextIssuer) =>
-          confirm(
-            io,
-            `Fungi is logged in to ${savedIssuer}. Log out there and log in to ${nextIssuer}?`,
-          );
-      if (interactiveTerminal())
-        loginOptions.chooseTeam = (teams) =>
-          linearAuthInteraction(true, linearCli).prompt({
-            type: "select",
-            message: "Which Team pays for Fungi models?",
-            options: teams.map((team) => ({
-              id: team.teamId,
-              label: team.name,
-              description: team.handle,
-            })),
-          });
       try {
-        if (
-          device ||
-          !(overrides.browserAvailable ?? platformBrowserAvailable)()
-        )
-          await signInFungiDevice(signInEndpoint, {
-            ...loginOptions,
-            showDeviceCode: (code) => {
-              linearCli.info(
-                device
-                  ? "Sign in to Fungi from any browser"
-                  : "No browser available here. Sign in from any device.",
-              );
-              linearCli.info(
-                `Open ${code.verificationUri} where you're signed in to Fungi and enter ${code.userCode}`,
-              );
-              linearCli.info(
-                `The code expires in ${String(Math.round(code.expiresInSeconds / 60))} minutes. Waiting for approval…`,
-              );
-              if (interactiveTerminal())
-                linearCli.info("Ctrl+C to cancel sign-in.");
-            },
-          });
-        else await signInFungi(signInEndpoint, loginOptions);
+        await signInToFungi(
+          signInEndpoint,
+          device,
+          interactiveTerminal()
+            ? {
+                chooseTeam: (teams) =>
+                  chooseInTerminal(teams, "Which Team pays for Fungi models?"),
+              }
+            : {},
+        );
       } catch (cause) {
-        if (
-          loginController.signal.aborted ||
-          (cause instanceof Error && cause.name === "AbortError")
-        ) {
+        if (cause instanceof Error && cause.name === "AbortError") {
           // Nested setup and TUI interactions retain their cancellation owner.
           if (io.authOnly === true) throw cause;
           stdout.write("\n");
@@ -2160,9 +2233,6 @@ export async function runFungiCli(
         }
         if (io.authOnly !== true) loginRetryAdvice();
         throw cause;
-      } finally {
-        loginSignals.off("SIGINT", cancelLogin);
-        loginSignals.off("SIGTERM", cancelLogin);
       }
       stdout.write(
         "Fungi login complete. Models and Team MCP use this account.\n",
@@ -2213,6 +2283,14 @@ export async function runFungiCli(
               ? "Fungi: not signed in. Use /login.\n"
               : "Fungi account: not signed in. Run fungi login.\n"
             : `Fungi account: ${parseFungiMcpEndpoint(login.issuer).host} · ${login.team === undefined ? `no Team chosen; use ${loginCommand}${authCall.inPane ? "" : " --provider fungi"}` : `${login.team.name} (${login.team.handle})`}\n`,
+        );
+        stdout.write(
+          `${await folderTeamLine({
+            root: invocationRoot,
+            command: authCall.inPane ? "/team" : "fungi team",
+            configRoot,
+            service: createServiceManager(),
+          })}\n`,
         );
       }
       if (
@@ -2310,9 +2388,9 @@ export async function runFungiCli(
     model: arguments_.values.model,
     reasoning,
   });
-  fungiMcp ??= await readProjectMcpConnection(invocationRoot);
+  // The service reads the folder's file itself; name a broken one here.
+  if (endpoint === undefined) await readProjectMcpConnection(invocationRoot);
   const common = {
-    fungiMcp,
     invocationRoot,
     databasePath: arguments_.values.db,
     mode,
@@ -2346,6 +2424,8 @@ export async function runFungiCli(
     );
     return;
   }
+  if (endpoint !== undefined)
+    await useFolderEndpoint(createServiceManager, invocationRoot, endpoint);
   if (command === "run") {
     const { runOneShotCli } = await import("./one-shot-cli.js");
     await runOneShotCli(
@@ -2411,8 +2491,6 @@ export async function runFungiCli(
       home,
     );
   }
-  if (endpoint !== undefined)
-    await saveProjectMcpConnection(invocationRoot, endpoint);
 }
 
 /** The subscription sign-ins Local offers, from the same registry as /login. */

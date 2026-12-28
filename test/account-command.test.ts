@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { chmod, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { test } from "bun:test";
 import { runFungiCli } from "../src/cli.js";
 import { finishedChild } from "./child-hang-limit.js";
-import { createIsolatedCliEnvironment } from "./cli-test-isolation.js";
+import {
+  createIsolatedCliEnvironment,
+  hideFoldersFromChild,
+} from "./cli-test-isolation.js";
 
 test("fungi account --json reads the isolated home's Fungi account", async () => {
   // The unit runner owns a temporary HOME; never read a real ~/.fungi.
@@ -53,6 +58,168 @@ test("fresh account and teams commands both exit 0 and say not signed in", async
       );
       assert.equal(stderr, "");
     }
+  } finally {
+    await isolated.cleanup();
+  }
+});
+
+async function sandboxedCli(
+  env: NodeJS.ProcessEnv,
+  args: readonly string[],
+  preload?: string,
+) {
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      ...(preload === undefined ? [] : ["--preload", preload]),
+      new URL("../src/cli.tsx", import.meta.url).pathname,
+      ...args,
+    ],
+    { env, stdout: "pipe", stderr: "pipe" },
+  );
+  return finishedChild(child);
+}
+
+const signInHidden =
+  "The sandbox hides your sign-in from Agents. Run this in your own terminal.";
+
+/** What both sandboxes tell their Agents' commands. */
+const sandboxed = (env: NodeJS.ProcessEnv) => ({
+  ...env,
+  FUNGI_SANDBOX: "workspace",
+});
+
+test("a hidden sign-in is named, and mcp show still answers", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    const preload = await hideFoldersFromChild(isolated.home);
+    for (const args of [
+      ["status"],
+      ["account"],
+      ["account", "teams"],
+      ["account", "use-team", "team_1"],
+    ]) {
+      const result = await sandboxedCli(sandboxed(isolated.env), args, preload);
+      assert.equal(result.exitCode, 1, args.join(" "));
+      assert.match(result.stderr, new RegExp(signInHidden, "u"));
+      assert.doesNotMatch(result.stdout, /signed in/iu);
+    }
+    const show = await sandboxedCli(
+      isolated.env,
+      ["mcp", "show", "-C", isolated.home],
+      preload,
+    );
+    assert.equal(show.exitCode, 0, show.stderr);
+    assert.match(show.stdout, /^No Team MCP selected for /u);
+  } finally {
+    await isolated.cleanup();
+  }
+}, 60_000);
+
+test("a refusal with EACCES names the hidden sign-in too", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    const preload = await hideFoldersFromChild(isolated.home, "EACCES");
+    const result = await sandboxedCli(
+      sandboxed(isolated.env),
+      ["account"],
+      preload,
+    );
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, new RegExp(signInHidden, "u"));
+  } finally {
+    await isolated.cleanup();
+  }
+}, 60_000);
+
+const serviceCommands = [
+  ["sessions", "list"],
+  ["sessions", "status"],
+  ["computers"],
+  ["run", "hi"],
+  ["stop"],
+];
+
+test.each(["EPERM", "covered"] as const)(
+  "every command that needs the service names a %s service folder",
+  async (hidden) => {
+    const isolated = await createIsolatedCliEnvironment();
+    try {
+      await mkdir(join(isolated.home, ".fungi", "service"), {
+        recursive: true,
+      });
+      const preload = await hideFoldersFromChild(isolated.home, hidden);
+      for (const args of serviceCommands) {
+        const result = await sandboxedCli(
+          { ...isolated.env, FUNGI_SANDBOX: "workspace" },
+          args,
+          preload,
+        );
+        assert.equal(result.exitCode, 1, args.join(" "));
+        assert.match(result.stderr, new RegExp(signInHidden, "u"));
+        assert.doesNotMatch(result.stderr, /EPERM|refused,/u, args.join(" "));
+      }
+    } finally {
+      await isolated.cleanup();
+    }
+  },
+  60_000,
+);
+
+test("without a sandbox a refusal names its real cause", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    await mkdir(join(isolated.home, ".fungi", "service"), { recursive: true });
+    const preload = await hideFoldersFromChild(isolated.home, "EACCES");
+    for (const [args, path] of [
+      [["sessions", "list"], join(".fungi", "service")],
+      [["stop"], join(".fungi", "service")],
+      [["account"], join(".config", "fungi")],
+    ] as const) {
+      const result = await sandboxedCli(isolated.env, args, preload);
+      assert.equal(result.exitCode, 1, args.join(" "));
+      assert.doesNotMatch(result.stderr, /sandbox/u, args.join(" "));
+      assert.match(result.stderr, /permission denied \(EACCES\)/u);
+      assert.ok(result.stderr.includes(join(isolated.home, path)));
+    }
+  } finally {
+    await isolated.cleanup();
+  }
+}, 60_000);
+
+// A real read-only folder; root would write to it anyway.
+test.skipIf(process.getuid?.() === 0)(
+  "a read-only home without a sandbox is not called a sandbox",
+  async () => {
+    const isolated = await createIsolatedCliEnvironment();
+    try {
+      await mkdir(join(isolated.home, ".fungi"), { recursive: true });
+      await chmod(join(isolated.home, ".fungi"), 0o500);
+      for (const args of [["stop"], ["sessions", "list"]]) {
+        const result = await sandboxedCli(isolated.env, args);
+        assert.equal(result.exitCode, 1, args.join(" "));
+        assert.doesNotMatch(result.stderr, /sandbox/u, args.join(" "));
+        assert.match(result.stderr, /EACCES|permission denied/u);
+        assert.ok(result.stderr.includes(join(isolated.home, ".fungi")));
+      }
+    } finally {
+      await chmod(join(isolated.home, ".fungi"), 0o700);
+      await isolated.cleanup();
+    }
+  },
+  60_000,
+);
+
+test("Linux covers the folder with an empty one, which is not signed out", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    await mkdir(join(isolated.home, ".config", "fungi"), { recursive: true });
+    const result = await sandboxedCli(
+      { ...isolated.env, FUNGI_SANDBOX: "workspace" },
+      ["account"],
+    );
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, new RegExp(signInHidden, "u"));
   } finally {
     await isolated.cleanup();
   }

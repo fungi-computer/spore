@@ -23,7 +23,6 @@ export type OneShotCliOptions = Readonly<{
   agentId?: string | undefined;
   /** Conversation from `--session`: an ID or a unique prefix of one. */
   sessionId?: string | undefined;
-  fungiMcp?: Parameters<PrivateLocalServiceManager["connect"]>[0]["fungiMcp"];
   providerId?: string | undefined;
   modelId?: string | undefined;
   reasoning?: PrivateLocalRuntimeHostOptions["reasoning"];
@@ -149,7 +148,6 @@ export async function runOneShotCli(
             ...target,
             invocationRoot: options.invocationRoot,
             mode: options.mode,
-            fungiMcp: options.fungiMcp,
           };
         host = await manager.connect(selection, {
           signal: connectAbort.signal,

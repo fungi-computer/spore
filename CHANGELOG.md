@@ -1,5 +1,36 @@
 # @fungi.computer/spore
 
+## 0.35.0
+
+### Minor Changes
+
+- Changes since 0.34.13:
+
+  - fix(spore): name the sandbox only when a command runs in one
+  - fix(spore): show which Team applies after /team
+  - fix(spore): start the replacement service after an upgrade stops one
+  - fix(spore): name the hidden sign-in for commands that need the service
+  - fix(spore): say when no Team pays, bound Team changes and retry a broken
+    wake
+  - fix(spore): make fungi team apply only the Team and name the payer last
+  - fix(spore): name the hidden sign-in for any refused read
+  - feat(spore): connect a folder to a Team with fungi team
+  - fix(spore): keep help's option checks while skipping the upgrade for it
+  - fix(spore): let sandboxed commands answer instead of failing on hidden
+    folders
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/parakeet@0.33.4
+  - @fungi.computer/shiitake@0.33.6
+  - @fungi.computer/truffle@0.31.0
+  - @fungi.computer/nacre@0.22.5
+  - @fungi.computer/corral@0.2.104
+  - @fungi.computer/shiitake-extensions@0.20.5
+
 ## 0.34.13
 
 ### Patch Changes

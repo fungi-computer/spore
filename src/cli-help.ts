@@ -35,6 +35,7 @@ Account:
   fungi doctor                   Check platform, sign-in and model readiness
 
 Team Computers:
+  fungi team [handle]            Connect this folder to a Team
   fungi computers [start <name>]
                                  List or start your Team's Computers
   fungi computer <action>        Create, start, attach or ssh Computers
@@ -244,6 +245,14 @@ run fungi stop, then reopen fungi.`,
 
 Stop the shared local background service. Saved Sessions remain.
 `,
+    team: `Usage: fungi team [handle] [-C <path>]
+
+Connect this folder to one of your Teams. Signs in first if needed, asks which
+Team when you are in several, saves it for the folder and makes one Team call.
+A running conversation uses it from the next turn. Inside fungi, use /team.
+The first sign-in makes that Team pay for Fungi models; later runs never change
+the payer (fungi account use-team does).
+`,
     mcp: `Usage: fungi mcp show [-C <path>]
        fungi mcp use <url> [--from-file -] [-C <path>]
        fungi mcp forget [-C <path>]
@@ -252,7 +261,7 @@ Show, switch, or forget this project's MCP endpoint. For an Oyster, use
 --from-file - to read its oyk_ key from stdin, never a command-line argument.
 The project stores only the address and authentication selection. Local owns
 credentials; fungi login remains the Hub sign-in path. A running Local service
-keeps its existing connection until fungi stop.
+uses a change from the next turn. To connect a Hub Team, use fungi team.
 `,
     computer: computerCommandHelp,
     vm: vmCommandHelp,

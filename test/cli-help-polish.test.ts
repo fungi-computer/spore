@@ -5,6 +5,11 @@ import { runFungiCli } from "../src/cli.js";
 import { helpFor } from "../src/cli-help.js";
 import { vmCommandHelp } from "../src/vm-command.js";
 import { runDoctor } from "../src/doctor.js";
+import { finishedChild } from "./child-hang-limit.js";
+import {
+  createIsolatedCliEnvironment,
+  hideFoldersFromChild,
+} from "./cli-test-isolation.js";
 
 const commands = [
   "new",
@@ -21,6 +26,7 @@ const commands = [
   "computers",
   "computer",
   "mcp",
+  "team",
   "extension",
   "stop",
   "update",
@@ -55,6 +61,32 @@ test("every dispatched command has identical help through both spellings and fit
   expect(helpFor(undefined)).not.toMatch(/serve|git-credential|from-source/u);
   expect(helpFor("new")).not.toContain("--fungi-mcp");
   expect(helpFor("sessions")).toContain("schemaVersion 2");
+});
+
+test("help answers when an Agent's sandbox hides the service folder", async () => {
+  const isolated = await createIsolatedCliEnvironment();
+  try {
+    const preload = await hideFoldersFromChild(isolated.home);
+    for (const command of ["login", "mcp"]) {
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "--preload",
+          preload,
+          new URL("../src/cli.tsx", import.meta.url).pathname,
+          "help",
+          command,
+        ],
+        { env: isolated.env, stdout: "pipe", stderr: "pipe" },
+      );
+      const { exitCode, stdout, stderr } = await finishedChild(child);
+      expect(stderr).toBe("");
+      expect(exitCode).toBe(0);
+      expect(stdout).toBe(helpFor(command));
+    }
+  } finally {
+    await isolated.cleanup();
+  }
 });
 
 test("help descriptions share column 33", () => {

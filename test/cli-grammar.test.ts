@@ -834,7 +834,7 @@ test("fungi logout prints Local's shared outcome including unconfirmed Computers
   expect(sink.text()).toBe(`${message}\n`);
 });
 
-test("one-shot CLI sends the endpoint to Local", async () => {
+test("one-shot CLI saves the endpoint for Local before connecting", async () => {
   const isolated = await createIsolatedCliEnvironment();
   const project = join(isolated.home, "project");
   await mkdir(project);
@@ -868,12 +868,11 @@ test("one-shot CLI sends the endpoint to Local", async () => {
       ),
       (cause) => cause === stopped,
     );
-    expect(selected).toMatchObject({
-      invocationRoot: project,
-      fungiMcp: {
-        endpoint: "https://hub.test/api/teams/selected/mcp",
-      },
-    });
+    expect(selected).toMatchObject({ invocationRoot: project });
+    expect(selected).not.toHaveProperty("fungiMcp");
+    expect(
+      await readFile(join(project, ".fungi", "team-mcp.json"), "utf8"),
+    ).toContain("https://hub.test/api/teams/selected/mcp");
   } finally {
     await isolated.cleanup();
   }

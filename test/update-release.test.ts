@@ -138,7 +138,7 @@ test("the new installed CLI delegates replacement to its public version-checked 
         serviceId: "fixture",
         baseUrl: "http://localhost",
         pid: 123,
-        protocol: 7,
+        protocol: 8,
         version: "fixture-new-launcher",
         diagnostics: { state: "active" },
       });

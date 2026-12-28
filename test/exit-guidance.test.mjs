@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "bun:test";
 import { createWhistle } from "@fungi.computer/whistle";
@@ -72,6 +72,8 @@ for (const mode of [
         },
         {
           createServiceManager: () => ({
+            status: async () => undefined,
+            folderTeams: async () => [],
             models: async () => ({ models: [], failures: [] }),
             discover: async () => ({
               agents: [
@@ -142,9 +144,13 @@ for (const mode of [
         );
       } else if (mode === "resume-options") {
         assert.equal(selection.mode, "read-only");
-        assert.equal(
-          selection.fungiMcp.endpoint,
-          "https://hub.test/api/teams/selected/mcp",
+        // Saved for the service to read before the Session opened.
+        assert.match(
+          await readFile(
+            join(isolated.home, ".fungi", "team-mcp.json"),
+            "utf8",
+          ),
+          /api\/teams\/selected\/mcp/u,
         );
       } else if (mode === "other-folder") {
         assert.ok(

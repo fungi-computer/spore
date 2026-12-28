@@ -17,7 +17,6 @@ export type TuiCliOptions = Readonly<{
   databasePath?: string | undefined;
   /** A person's selected permission mode for this Local Agent. */
   mode?: PrivateLocalServiceSelection["mode"];
-  fungiMcp?: PrivateLocalServiceSelection["fungiMcp"];
   sessionId?: string | undefined;
   sessionChoice?: PrivateLocalSessionChoice | undefined;
   providerId?: string | undefined;

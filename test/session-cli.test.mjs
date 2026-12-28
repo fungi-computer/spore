@@ -1804,6 +1804,7 @@ test("the production CLI handles /help without submitting a model prompt", async
           "reload",
           "archive",
           "extensions",
+          "team",
         ]),
       );
       await type("/");

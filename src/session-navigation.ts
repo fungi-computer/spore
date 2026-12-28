@@ -119,7 +119,6 @@ export async function selectTuiSession(input: {
   if (options.sessionChoice !== undefined)
     return options.sessionChoice.resume({
       signal,
-      fungiMcp: options.fungiMcp,
       mode: options.mode,
     });
   if (
@@ -155,7 +154,6 @@ export async function selectTuiSession(input: {
           {
             invocationRoot: options.invocationRoot,
             mode: options.mode,
-            fungiMcp: options.fungiMcp,
           },
           { signal },
         );
@@ -166,7 +164,6 @@ export async function selectTuiSession(input: {
           databasePath,
           requestId: sessionCreateRequests.request.generate(),
           mode: options.mode,
-          fungiMcp: options.fungiMcp,
         },
         { signal },
       );
@@ -261,7 +258,6 @@ export async function selectTuiSession(input: {
       if (picked === undefined) return undefined;
       return picked.resume({
         signal,
-        fungiMcp: options.fungiMcp,
         mode: options.mode,
       });
     }
@@ -294,7 +290,6 @@ export async function selectTuiSession(input: {
     if (options.last)
       return selected.resume({
         signal,
-        fungiMcp: options.fungiMcp,
         mode: options.mode,
       });
     if (destroyed()) return undefined;
@@ -328,7 +323,6 @@ export async function selectTuiSession(input: {
     if (picked === undefined || destroyed()) return undefined;
     return picked.resume({
       signal,
-      fungiMcp: options.fungiMcp,
       mode: options.mode,
     });
   }
@@ -345,13 +339,11 @@ export async function selectTuiSession(input: {
     options.databasePath === undefined
       ? {
           invocationRoot: options.invocationRoot,
-          fungiMcp: options.fungiMcp,
           sessionId: options.sessionId,
           mode: options.mode,
         }
       : {
           invocationRoot: options.invocationRoot,
-          fungiMcp: options.fungiMcp,
           databasePath: options.databasePath,
           sessionId: options.sessionId,
           mode: options.mode,

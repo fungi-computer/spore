@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -112,4 +112,45 @@ export async function createIsolatedCliEnvironment() {
       ]);
     },
   };
+}
+
+/**
+ * The macOS sandbox answers a read of a hidden folder with EPERM, which no
+ * unprivileged Linux test can make a real folder say. Preloading this makes
+ * the child's `open` and `readFile` refuse those two folders with `code`.
+ */
+export async function hideFoldersFromChild(
+  home: string,
+  code: "EPERM" | "EACCES" | "covered" = "EPERM",
+): Promise<string> {
+  const path = join(home, "hidden-folders.cjs");
+  const hidden = [
+    join(home, ".config", "fungi"),
+    join(home, ".fungi", "service"),
+  ];
+  await writeFile(
+    path,
+    `const files = require("node:fs/promises");
+const hidden = ${JSON.stringify(hidden)};
+if (${JSON.stringify(code)} === "covered") {
+  // Linux mounts an empty folder over each: another device, nothing in it.
+  const real = files.stat;
+  files.stat = async (target, ...rest) => {
+    const found = await real(target, ...rest);
+    if (hidden.includes(String(target))) found.dev += 1;
+    return found;
+  };
+} else
+  for (const name of ["open", "readFile", "chmod"]) {
+    const real = files[name];
+    files[name] = async (target, ...rest) => {
+      const at = String(target);
+      if (hidden.some((folder) => at.startsWith(folder + "/") || (name === "chmod" && at === folder)))
+        throw Object.assign(new Error("${code}: refused, " + name + " " + target), { code: "${code}" });
+      return real(target, ...rest);
+    };
+  }
+`,
+  );
+  return path;
 }

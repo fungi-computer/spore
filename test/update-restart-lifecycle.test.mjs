@@ -29,7 +29,7 @@ for (const finalKind of ["restart"])
     const serviceStatus = liveServiceStatusSchema.parse({
       serviceId: localServiceIds.service.generate(),
       baseUrl: "http://127.0.0.1:1234",
-      protocol: 7,
+      protocol: 8,
       version: "b".repeat(64),
       pid: 1,
       startedAt: "fixture-process-start",

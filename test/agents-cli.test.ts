@@ -84,6 +84,7 @@ const unusedManager: Omit<Manager, "discover" | "archive"> = {
     throw new Error("unused in the agents command");
   },
   reload: unused,
+  folderTeams: unused,
   status: unused,
   start: unused,
   createSession: unused,

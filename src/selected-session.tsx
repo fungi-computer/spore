@@ -3,10 +3,14 @@ import { createUpdateLifecycle } from "./update-lifecycle.js";
 import { readInstalledLocalClientBuildId } from "@fungi.computer/truffle/service";
 import { createAppPaneService } from "./app-pane-service.js";
 import { localManagementCommands } from "./local-management-commands.js";
+import { teamSlashCommand } from "./team-command.js";
 import { manageLocalExecRules } from "@fungi.computer/truffle/rules";
 import { localExtensions } from "@fungi.computer/truffle/extensions";
 import { homedir } from "node:os";
-import { resolveDefaultCredentialPath } from "@fungi.computer/truffle";
+import {
+  capturePrivateLocalConfigRoot,
+  resolveDefaultCredentialPath,
+} from "@fungi.computer/truffle";
 import {
   createParakeetInteractions,
   sessionQueryOptions,
@@ -521,7 +525,6 @@ export async function runSessionApplication(
             invocationRoot: options.invocationRoot,
             databasePath,
             requestId,
-            fungiMcp: options.fungiMcp,
           },
           { signal: terminal.signal },
         ),
@@ -623,7 +626,6 @@ export async function runSessionApplication(
               databasePath: host.databasePath,
               sessionId: host.sessionId,
               mode,
-              fungiMcp: options.fungiMcp,
             },
             { signal },
           );
@@ -810,7 +812,6 @@ export async function runSessionApplication(
                 invocationRoot: options.invocationRoot,
                 databasePath: owner.host.databasePath,
                 requestId: target.createRequestId,
-                fungiMcp: options.fungiMcp,
               },
               { signal },
             );
@@ -819,7 +820,6 @@ export async function runSessionApplication(
               invocationRoot: options.invocationRoot,
               databasePath: owner.host.databasePath,
               sessionId: target.sessionId,
-              fungiMcp: options.fungiMcp,
             },
             { signal },
           );
@@ -832,7 +832,7 @@ export async function runSessionApplication(
         );
         if (choice === undefined)
           throw new Error("That Session is not available through Local");
-        return choice.resume({ signal, fungiMcp: options.fungiMcp });
+        return choice.resume({ signal });
       };
       const selected = await acquireSelection(open, owned, signal);
       if (selected === undefined)
@@ -893,11 +893,16 @@ export async function runSessionApplication(
   const management = commands.contribute({
     sourceId: "local-management",
     namespace: "local",
-    commands: localManagementCommands(
-      options.invocationRoot,
-      serviceManager,
-      () => localExtensions({ home }),
-    ),
+    commands: [
+      ...localManagementCommands(options.invocationRoot, serviceManager, () =>
+        localExtensions({ home }),
+      ),
+      teamSlashCommand(
+        options.invocationRoot,
+        serviceManager,
+        capturePrivateLocalConfigRoot(home),
+      ),
+    ],
   });
   try {
     let selectionOptions = options;

@@ -81,10 +81,8 @@ test("CLI reads an Oyster key from stdin and saves only its authentication selec
           createServiceManager: () => ({
             ...createPrivateLocalServiceManager(),
             connect: (selection) => {
-              assert.deepEqual(selection.fungiMcp, {
-                endpoint: "https://oyster.test/mcp",
-                authentication: "oyster-key",
-              });
+              // The service reads the folder's file; no client carries it.
+              assert.equal("fungiMcp" in selection, false);
               connected = true;
               return Promise.reject(stop);
             },
@@ -145,7 +143,7 @@ test("project MCP selection rejects invalid saved state and endpoint lookalikes"
   }
 });
 
-test("CLI shows, switches, and forgets the project connection; run reuses it", async () => {
+test("CLI shows, switches, and forgets the project connection; mcp changes apply without a stop", async () => {
   const root = await mkdtemp(join(tmpdir(), "fungi-project-mcp-cli-"));
   try {
     let output = "";
@@ -164,21 +162,21 @@ test("CLI shows, switches, and forgets the project connection; run reuses it", a
       output,
       /Team MCP for .*http:\/\/localhost:8787\/api\/teams\/team_test\/mcp/u,
     );
-    const observed = Promise.withResolvers<string | undefined>();
+    const observed = Promise.withResolvers<boolean>();
     const stop = new Error("selection observed");
     await assert.rejects(
       runFungiCli(["run", "check"], io, {
         createServiceManager: () => ({
           ...createPrivateLocalServiceManager(),
           connect: (selection) => {
-            observed.resolve(selection.fungiMcp?.endpoint);
+            observed.resolve("fungiMcp" in selection);
             return Promise.reject(stop);
           },
         }),
       }),
       (cause) => cause === stop,
     );
-    assert.equal(await observed.promise, endpoint);
+    assert.equal(await observed.promise, false);
     await runFungiCli(["mcp", "forget"], io);
     assert.equal(await readProjectMcpConnection(root), undefined);
   } finally {
@@ -186,7 +184,7 @@ test("CLI shows, switches, and forgets the project connection; run reuses it", a
   }
 });
 
-test("a successful explicit one-shot selection becomes the next default", async () => {
+test("--fungi-mcp saves the folder file before the Session opens", async () => {
   const root = await mkdtemp(join(tmpdir(), "fungi-project-mcp-run-"));
   try {
     await runFungiCli(
@@ -195,8 +193,11 @@ test("a successful explicit one-shot selection becomes the next default", async 
       {
         createServiceManager: () => ({
           ...createPrivateLocalServiceManager(),
-          connect: () =>
-            Promise.resolve(
+          connect: async () => {
+            assert.deepEqual(await readProjectMcpConnection(root), {
+              endpoint,
+            });
+            return (
               // SAFETY: The injected runOneShot stub does not inspect the fake connection's Session.
               {
                 sandboxStatus: () =>
@@ -206,8 +207,9 @@ test("a successful explicit one-shot selection becomes the next default", async 
                   }),
                 session: {},
                 close: () => Promise.resolve(),
-              } as PrivateLocalServiceConnection,
-            ),
+              } as PrivateLocalServiceConnection
+            );
+          },
         }),
         runOneShot: () => Promise.resolve(),
       },

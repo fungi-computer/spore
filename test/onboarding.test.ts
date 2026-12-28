@@ -297,7 +297,7 @@ test("doctor reports saved Fungi sign-in and a ready model without credential va
     sandbox: () => undefined,
     localServiceStart: () =>
       Promise.resolve({
-        protocol: 7,
+        protocol: 8,
         version: "source",
         serviceId: "owned-onboarding-fixture",
         pid: 1,

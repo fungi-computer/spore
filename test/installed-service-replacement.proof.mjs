@@ -1,8 +1,19 @@
 // Two genuine installed bundles, an ordinary in-place local npm replacement,
 // and the real sessions-resume entry in a PTY. No service/SDK overrides.
+// The default scenario updates while a turn runs, between two builds or from a
+// release with an older protocol. A fifth argument `team` runs the update
+// through `fungi team` instead, from a release with an older protocol: the
+// replacement must be running for the open window to ask for a restart.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { URL } from "node:url";
 import console from "node:console";
@@ -16,6 +27,7 @@ const [
   nextPrefixArgument,
   nextArchivesArgument,
   workArgument,
+  scenario,
 ] = process.argv.slice(2);
 assert.ok(
   oldPrefixArgument &&
@@ -86,6 +98,8 @@ const calls = [];
 const encoder = new globalThis.TextEncoder();
 const prompt = "BUSY_INSTALLED_REPLACEMENT_ONE_REQUEST";
 const reply = "BUSY_INSTALLED_REPLACEMENT_FINISHED";
+const saved = "SESSION_SAVED";
+const followUp = "AFTER_REPLACEMENT_REQUEST";
 const hub = serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -98,6 +112,7 @@ const hub = serve({
           {
             id: "@fungi/luna",
             owned_by: "fungi",
+            provider_id: "fixture/held-replacement",
             name: "Held replacement fixture",
             context_window: 1_050_000,
             max_output_tokens: 128_000,
@@ -113,7 +128,22 @@ const hub = serve({
         status: 404,
       });
     const body = await request.json();
-    assert.ok(JSON.stringify(body.messages).includes(prompt));
+    // The first turn only saves the Session; it is answered at once.
+    if (!JSON.stringify(body.messages).includes(prompt))
+      return new globalThis.Response(
+        `data: ${JSON.stringify({
+          id: "saved-session-reply",
+          choices: [
+            {
+              index: 0,
+              delta: { role: "assistant", content: saved },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        })}\n\ndata: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
     const call = { at: Date.now(), cancelled: false };
     calls.push(call);
     const stream = new globalThis.ReadableStream({
@@ -193,7 +223,7 @@ await writeFile(
 );
 const record = async () =>
   JSON.parse(await readFile(join(home, ".fungi/service/service.json"), "utf8"));
-async function run(command) {
+async function attempt(command) {
   const child = spawn(command, {
     cwd: project,
     env: environment,
@@ -205,6 +235,10 @@ async function run(command) {
     new globalThis.Response(child.stdout).text(),
     new globalThis.Response(child.stderr).text(),
   ]);
+  return { code, stdout, stderr };
+}
+async function run(command) {
+  const { code, stdout, stderr } = await attempt(command);
   assert.equal(code, 0, `${command[0]} failed: ${stderr}`);
   return stdout;
 }
@@ -310,17 +344,81 @@ async function close(opened) {
   opened.terminal.close();
   opened.emulator.dispose();
 }
-let opened;
-const evidence = {
-  work,
-  firstBuild,
-  nextBuild,
-  idleReexecDraftContinuity: "expected until UPDATE lands",
-};
-try {
+async function installNext() {
+  const archives = (await readdir(nextArchives)).filter((name) =>
+    name.endsWith(".tgz"),
+  );
+  assert.equal(archives.length, 2, "Expected the CLI and its native package");
+  await run([
+    "npm",
+    "install",
+    "--prefix",
+    oldPrefix,
+    "--cache",
+    join(resolve(workArgument), "npm-cache"),
+    "--no-audit",
+    "--no-fund",
+    ...archives.map((name) => join(nextArchives, name)),
+  ]);
+  assert.equal(await hash(cli(oldPrefix)), nextBuild);
+}
+async function updateThroughTeam() {
+  opened = open(["new"]);
+  await until(opened, "The older window did not open", (text) =>
+    text.includes("Ask anything"),
+  );
+  evidence.firstRecord = await record();
+  assert.equal(evidence.firstRecord.version, firstBuild);
+  await installNext();
+  // The fixture Hub serves no Team list, so only the update is asserted.
+  const team = spawn([launcher, "team", "-C", project], {
+    cwd: project,
+    env: environment,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [, notice] = await Promise.all([
+    team.exited,
+    new globalThis.Response(team.stderr).text(),
+  ]);
+  evidence.notice = notice;
+  assert.match(notice, /Started the new one/u);
+  evidence.replacementRecord = await record();
+  assert.equal(evidence.replacementRecord.version, nextBuild);
+  assert.notEqual(
+    evidence.firstRecord.protocol,
+    evidence.replacementRecord.protocol,
+  );
+  await until(
+    opened,
+    "The older window did not ask for a restart",
+    (text) => /was updated|updated\b/iu.test(text),
+    30_000,
+  );
+  await writeFile(join(work, "after.txt"), opened.text(), { mode: 0o600 });
+  opened.terminal.write("\r");
+  evidence.oldWindowExit = await Promise.race([
+    opened.child.exited,
+    sleep(5_000),
+  ]);
+  assert.equal(evidence.oldWindowExit, 0);
+  await close(opened);
+  opened = open(["new"]);
+  await until(opened, "The restarted window did not open", (text) =>
+    text.includes("Ask anything"),
+  );
+}
+function isPrompt({ value }) {
+  return value.role === "user" && JSON.stringify(value).includes(prompt);
+}
+async function updateWhileBusy() {
   opened = open(["new"]);
   await until(opened, "Initial owned Session did not open", (text) =>
     text.includes("Ask anything"),
+  );
+  opened.terminal.write("save this session\r");
+  await until(opened, "The first turn did not finish", (text) =>
+    text.includes(saved),
   );
   await close(opened);
   opened = undefined;
@@ -363,29 +461,34 @@ try {
   assert.ok(selected);
   evidence.inFlight = await inspect(evidence.firstRecord, selected);
   assert.equal(evidence.inFlight.snapshot.activity.queue.state, "running");
-  const submitted = evidence.inFlight.snapshot.messages.filter(
-    ({ value }) => value.role === "user",
-  );
+  const submitted = evidence.inFlight.snapshot.messages.filter(isPrompt);
   assert.equal(submitted.length, 1);
   const commandId = z.string().min(1).parse(submitted[0].commandId);
-  assert.equal(evidence.inFlight.snapshot.terminals.length, 0);
+  const settled = (snapshot) =>
+    snapshot.terminals.filter((terminal) => terminal.commandId === commandId);
+  assert.equal(settled(evidence.inFlight.snapshot).length, 0);
   await writeFile(join(work, "before.txt"), opened.text(), { mode: 0o600 });
+  await installNext();
+  // A working service is left alone: the new CLI says so and touches nothing.
+  const list = [launcher, "sessions", "list", "-C", project];
+  evidence.busy = await attempt(list);
+  assert.equal(evidence.busy.code, 1);
+  assert.match(
+    evidence.busy.stderr,
+    /service from before the update is still working.*fungi stop/u,
+  );
+  assert.equal((await record()).serviceId, evidence.firstRecord.serviceId);
+  const working = await inspect(evidence.firstRecord, selected);
+  assert.equal(working.snapshot.activity.queue.state, "running");
+  assert.equal(calls[0].cancelled, false);
+  // Once the turn is done, the same command replaces the service.
+  for (const call of calls) call.release();
+  await until(opened, "The turn did not finish on the old service", (text) =>
+    text.includes(reply),
+  );
   opened.arm();
   const replacementStarted = Date.now();
-  await run([
-    "npm",
-    "install",
-    "--prefix",
-    oldPrefix,
-    "--cache",
-    join(resolve(workArgument), "npm-cache"),
-    "--no-audit",
-    "--no-fund",
-    join(nextArchives, "fungi.computer-spore-0.1.1.tgz"),
-    join(nextArchives, "fungi.computer-spore-native-linux-x64-0.1.1.tgz"),
-  ]);
-  assert.equal(await hash(cli(oldPrefix)), nextBuild);
-  await run([launcher, "sessions", "list", "-C", project]);
+  await run(list);
   evidence.replacementRecord = await record();
   assert.equal(evidence.replacementRecord.version, nextBuild);
   assert.notEqual(
@@ -400,43 +503,62 @@ try {
     evidence.replacementRecord,
     selected,
   );
-  await until(
-    opened,
-    "Busy installed replacement did not reconnect to a fresh snapshot",
-    (text) =>
-      opened.observations.length > 0 &&
-      text.includes("IN_FLIGHT") &&
-      !text.includes("Session stream is unavailable") &&
-      !text.includes("Reconnecting to the service") &&
-      !text.includes("The service is busy") &&
-      !text.includes("The service stopped") &&
-      !text.includes("The service is not answering"),
+  assert.equal(settled(evidence.postReplacement.snapshot).length, 1);
+  assert.equal(
+    evidence.postReplacement.snapshot.messages.filter(isPrompt).length,
+    1,
   );
-  evidence.observations = opened.observations;
-  for (const call of calls) call.release();
-  const settlementDeadline = Date.now() + 5_000;
+  // The open window keeps the conversation. Across a protocol change (as from
+  // released 0.34.9) it cannot reconnect: it asks for a restart and exits.
+  // Within one protocol it stays, offering the restart.
+  if (evidence.firstRecord.protocol !== evidence.replacementRecord.protocol) {
+    await until(
+      opened,
+      "The older window did not ask for a restart",
+      (text) => text.includes("Fungi was updated"),
+      30_000,
+    );
+    opened.terminal.write("\r");
+    assert.equal(
+      await Promise.race([opened.child.exited, sleep(5_000)]),
+      0,
+      "The older window did not exit",
+    );
+    await close(opened);
+    opened = open(["sessions", "resume", "--last"]);
+    await until(
+      opened,
+      "The restarted window did not show the conversation",
+      (text) => text.includes(reply) && text.includes("Ask anything"),
+      30_000,
+    );
+  } else
+    await until(
+      opened,
+      "The open window did not offer a restart",
+      (text) => text.includes("Restart to update") && text.includes(reply),
+      30_000,
+    );
+  opened.terminal.write(`${followUp}\r`);
+  const answeredBy = Date.now() + 30_000;
+  while (calls.length < 2 && Date.now() < answeredBy) await sleep(50);
+  assert.equal(calls.length, 2, "The next message did not reach the model");
+  calls[1].release();
+  const followUpDeadline = Date.now() + 5_000;
+  let next;
   do {
-    evidence.settlement = await inspect(evidence.replacementRecord, selected);
-    if (
-      evidence.settlement.snapshot.terminals.some(
-        (terminal) => terminal.commandId === commandId,
-      )
-    )
+    next = await inspect(evidence.replacementRecord, selected);
+    if (next.snapshot.terminals.length > settled(next.snapshot).length + 1)
       break;
     await sleep(50);
-  } while (Date.now() < settlementDeadline);
+  } while (Date.now() < followUpDeadline);
   assert.equal(
-    evidence.settlement.snapshot.terminals.filter(
-      (terminal) => terminal.commandId === commandId,
+    next.snapshot.messages.filter(({ value }) =>
+      JSON.stringify(value).includes(followUp),
     ).length,
     1,
   );
-  assert.equal(
-    evidence.settlement.snapshot.messages.filter(
-      ({ value }) => value.role === "user",
-    ).length,
-    1,
-  );
+  evidence.observations = opened.observations;
   evidence.after = JSON.parse(
     await run([
       launcher,
@@ -454,6 +576,17 @@ try {
   assert.equal(evidence.replacementDiscovery.agents[0].agentId, agentId);
   evidence.milliseconds = Date.now() - replacementStarted;
   await writeFile(join(work, "after.txt"), opened.text(), { mode: 0o600 });
+}
+let opened;
+const evidence = {
+  work,
+  firstBuild,
+  nextBuild,
+  idleReexecDraftContinuity: "expected until UPDATE lands",
+};
+try {
+  if (scenario === "team") await updateThroughTeam();
+  else await updateWhileBusy();
   console.log("INSTALLED_REPLACEMENT_PASS", JSON.stringify(evidence));
 } catch (cause) {
   evidence.failure = cause instanceof Error ? cause.message : String(cause);

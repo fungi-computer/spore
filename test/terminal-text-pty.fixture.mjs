@@ -91,7 +91,6 @@ try {
                         invocationRoot,
                         databasePath,
                         sessionId: "session-fixture",
-                        fungiMcp: options?.fungiMcp,
                       },
                       options,
                     ),
