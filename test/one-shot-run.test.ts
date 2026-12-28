@@ -39,6 +39,7 @@ import type {
 import { mcpFormApprovalContract } from "@fungi.computer/truffle";
 import { runFungiCli } from "../src/cli.js";
 import { runOneShotCli } from "../src/one-shot-cli.js";
+import { sandboxStartNotice } from "../src/button/local-sandbox.js";
 import {
   connectPrivateLocalBunShiitakeHost,
   openPrivateLocalBunShiitakeWorkerBatch,
@@ -70,7 +71,7 @@ function fakeSession(
   const frames: SessionFrame[] = [];
   const waiters: ((result: IteratorResult<SessionFrame>) => void)[] = [];
   let watchClosed = 0;
-  let abortCalls = 0;
+  const cancelled: string[] = [];
   let commandCalls = 0;
   let acceptedRequestId = "request-1";
   let ended = false;
@@ -113,12 +114,12 @@ function fakeSession(
   };
   const session: OneShotSession = {
     command,
-    abort: () => {
-      abortCalls += 1;
-      if (abortFailure) throw new Error("abort failed");
+    cancel: ({ commandId }) => {
+      cancelled.push(commandId);
+      if (abortFailure) throw new Error("cancel failed");
       // The Local service forgets this client once its watch is closed.
       if (watchClosed > 0) throw new Error("Command error response is invalid");
-      return Promise.resolve();
+      return Promise.resolve({ status: "accepted", commandId });
     },
     watch: () => {
       events.push("watch");
@@ -169,8 +170,8 @@ function fakeSession(
     get requestId() {
       return acceptedRequestId;
     },
-    get abortCalls() {
-      return abortCalls;
+    get cancelled() {
+      return cancelled;
     },
     get watchClosed() {
       return watchClosed;
@@ -320,7 +321,7 @@ function serviceManager(
         new Error("pending lookup is unused in this one-shot fixture"),
       ),
     command,
-    abort: oneShot.abort,
+    abort: () => Promise.reject(new Error("fungi run never aborts a Session")),
     watch: oneShot.watch,
     read: () =>
       Promise.reject(new Error("read is unused in this one-shot fixture")),
@@ -329,8 +330,7 @@ function serviceManager(
     },
     send: () =>
       Promise.reject(new Error("send is unused in this one-shot fixture")),
-    cancel: () =>
-      Promise.reject(new Error("cancel is unused in this one-shot fixture")),
+    cancel: oneShot.cancel,
     extension: () => ({
       call: () =>
         Promise.reject(
@@ -598,7 +598,7 @@ test("one-shot mints a Cairn replay key for a new command", async () => {
   assert.deepEqual(output, ["done\n"]);
 });
 
-test("normal completion never aborts the accepted Session", async () => {
+test("normal completion never stops the accepted prompt", async () => {
   const fake = fakeSession();
   const output: string[] = [];
   const run = runOneShot(fake.session, {
@@ -610,7 +610,7 @@ test("normal completion never aborts the accepted Session", async () => {
   fake.emit(idleFrame([user(1), assistant(2, "normal output")]));
   await run;
   assert.deepEqual(output, ["normal output\n"]);
-  assert.equal(fake.abortCalls, 0);
+  assert.deepEqual(fake.cancelled, []);
 });
 
 test("an answer that the credit cut in parts prints whole", async () => {
@@ -855,7 +855,8 @@ test("two one-shot clients correlate their own results while a TUI watch stays a
         commandId: input.requestId,
       });
     },
-    abort: () => Promise.resolve(),
+    cancel: ({ commandId }) =>
+      Promise.resolve({ status: "accepted", commandId }),
     watch: () => {
       const watcher: Watcher = { frames: [], waiters: [], closed: false };
       watchers.push(watcher);
@@ -1006,8 +1007,25 @@ test("two one-shot clients correlate their own results while a TUI watch stays a
   await uiWatch.close();
 });
 
-test("cancellation aborts once and never prints progress", async () => {
+test("a busy conversation gets the prompt queued and nothing is stopped", async () => {
   const fake = fakeSession("streaming");
+  const output: string[] = [];
+  await assert.rejects(
+    runOneShot(fake.session, {
+      prompt: "prompt from stdin",
+      requestId: "request-1",
+      stdout: outputSink(output),
+    }),
+    /your prompt is queued .* fungi sessions watch session-1/u,
+  );
+  assert.equal(fake.commandCalls, 1);
+  assert.deepEqual(fake.cancelled, []);
+  assert.deepEqual(output, []);
+  assert.equal(fake.watchClosed, 1);
+});
+
+test("cancellation stops its own prompt once and never prints progress", async () => {
+  const fake = fakeSession();
   const listeners = new Map<string, () => void>();
   const output: string[] = [];
   const run = runOneShot(fake.session, {
@@ -1024,13 +1042,13 @@ test("cancellation aborts once and never prints progress", async () => {
   assert(handler !== undefined);
   handler();
   await assert.rejects(run, /cancelled/u);
-  assert.equal(fake.abortCalls, 1);
+  assert.deepEqual(fake.cancelled, ["request-1"]);
   assert.deepEqual(output, []);
   assert.equal(fake.watchClosed, 1);
 });
 
 test("a command that needs approval ends the run at once and names the way to allow it", async () => {
-  const fake = fakeSession("streaming");
+  const fake = fakeSession();
   const output: string[] = [];
   const run = runOneShot(fake.session, {
     prompt: "prompt from stdin",
@@ -1102,30 +1120,11 @@ test("a command that needs approval ends the run at once and names the way to al
       cause.message.includes("fungi run --yolo"),
   );
   assert.deepEqual(output, []);
-  assert.equal(fake.abortCalls, 1);
+  assert.deepEqual(fake.cancelled, ["request-1"]);
   assert.equal(fake.watchClosed, 1);
 }, 2_000);
 
-test("connected cancellation observes without aborting shared work", async () => {
-  const fake = fakeSession("streaming");
-  const listeners = new Map<string, () => void>();
-  const run = runOneShot(fake.session, {
-    prompt: "prompt from stdin",
-    requestId: "connected-request",
-    abortOnSignal: false,
-    signals: {
-      on: (name: string, handler: () => void) => listeners.set(name, handler),
-      off: (name: string) => listeners.delete(name),
-    },
-  });
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  listeners.get("SIGINT")?.();
-  await assert.rejects(run, /cancelled/u);
-  assert.equal(fake.abortCalls, 0);
-  assert.equal(fake.watchClosed, 1);
-});
-
-test("a signal before acceptance waits to abort until acceptance", async () => {
+test("a signal before acceptance waits to stop until acceptance", async () => {
   let resolveCommand!: (accepted: Accepted) => void;
   const commandResult = new Promise<Accepted>((resolve) => {
     resolveCommand = resolve;
@@ -1152,14 +1151,14 @@ test("a signal before acceptance waits to abort until acceptance", async () => {
   const handler = listeners.get("SIGINT");
   assert(handler !== undefined);
   handler();
-  assert.equal(fake.abortCalls, 0);
+  assert.deepEqual(fake.cancelled, []);
   resolveCommand({ status: "accepted", commandId: "request-1" });
   await assert.rejects(run, /cancelled/u);
-  assert.equal(fake.abortCalls, 1);
+  assert.deepEqual(fake.cancelled, ["request-1"]);
 });
 
-test("abort failure is retained with the initiating cancellation", async () => {
-  const fake = fakeSession("streaming", "prompt from stdin", false, true);
+test("a failed stop is retained with the initiating cancellation", async () => {
+  const fake = fakeSession("idle", "prompt from stdin", false, true);
   const listeners = new Map<string, () => void>();
   const run = runOneShot(fake.session, {
     prompt: "prompt from stdin",
@@ -1180,10 +1179,10 @@ test("abort failure is retained with the initiating cancellation", async () => {
       // A person reads why the run ended, not that two things failed.
       cause.message === "fungi run cancelled" &&
       cause.errors.some(
-        (error) => error instanceof Error && error.message === "abort failed",
+        (error) => error instanceof Error && error.message === "cancel failed",
       ),
   );
-  assert.equal(fake.abortCalls, 1);
+  assert.deepEqual(fake.cancelled, ["request-1"]);
 });
 
 test("an ended watch remains a visible one-shot failure", async () => {
@@ -1349,3 +1348,142 @@ for (const isTTY of [true, false]) {
     assert.deepEqual(output, [isTTY ? "safe end\n" : `${payload}\n`]);
   });
 }
+
+test.each([
+  ["its ID", "older-conversation"],
+  ["a unique prefix", "older"],
+])(
+  "fungi run --session reaches the conversation named by %s",
+  async (_by, id) => {
+    const fake = fakeSession();
+    const selected: unknown[] = [];
+    const saved = (sessionId: string, updatedAt: number) => ({
+      sessionId,
+      updatedAt,
+      databasePath: "/tmp/one-shot.sqlite",
+      title: sessionId,
+      hasContent: true,
+      createdAt: updatedAt,
+      resume: () =>
+        Promise.reject(new Error("resume is unused in this one-shot fixture")),
+    });
+    const manager = serviceManager(fake.session);
+    const run = runOneShotCli(
+      {
+        invocationRoot: "/tmp",
+        sessionId: id,
+        prompt: "prompt from stdin",
+        requestId: "request-1",
+        stdout: outputSink([]),
+      },
+      {
+        createServiceManager: () => ({
+          ...manager,
+          discover: () =>
+            Promise.resolve({
+              agents: [],
+              problems: [],
+              sessions: [
+                saved("newest-conversation", 2),
+                saved("older-conversation", 1),
+              ],
+            }),
+          connect: (selection, options) => {
+            selected.push(selection);
+            return manager.connect(selection, options);
+          },
+        }),
+      },
+    );
+    await fake.submitted;
+    fake.emit(idleFrame([user(1), assistant(2, "output")]));
+    await run;
+    assert.equal(selected.length, 1);
+    assert.deepEqual(selected[0], {
+      databasePath: "/tmp/one-shot.sqlite",
+      sessionId: "older-conversation",
+      invocationRoot: "/tmp",
+      mode: undefined,
+      fungiMcp: undefined,
+    });
+  },
+);
+
+test.each([
+  [
+    "matches two conversations",
+    "old",
+    /old matches 2 conversations; use more characters/u,
+  ],
+  [
+    "matches none",
+    "missing",
+    /No conversation missing in this folder; run fungi sessions list/u,
+  ],
+  // fungi sessions resume does not offer an untouched Session by prefix either.
+  [
+    "matches only an untouched Session",
+    "empty",
+    /No conversation empty in this folder/u,
+  ],
+])(
+  "fungi run --session refuses a prefix that %s",
+  async (_why, id, refusal) => {
+    const fake = fakeSession();
+    const manager = serviceManager(fake.session);
+    const saved = (sessionId: string, hasContent: boolean) => ({
+      sessionId,
+      hasContent,
+      updatedAt: 1,
+      createdAt: 1,
+      databasePath: "/tmp/one-shot.sqlite",
+      title: sessionId,
+      resume: () =>
+        Promise.reject(new Error("resume is unused in this one-shot fixture")),
+    });
+    await assert.rejects(
+      runOneShotCli(
+        {
+          invocationRoot: "/tmp",
+          sessionId: id,
+          prompt: "prompt from stdin",
+          stdout: outputSink([]),
+        },
+        {
+          createServiceManager: () => ({
+            ...manager,
+            discover: () =>
+              Promise.resolve({
+                agents: [],
+                problems: [],
+                sessions: [
+                  saved("older-one", true),
+                  saved("older-two", true),
+                  saved("empty-one", false),
+                ],
+              }),
+          }),
+        },
+      ),
+      refusal,
+    );
+    assert.equal(fake.commandCalls, 0);
+  },
+);
+
+test("a window whose PATH the conversation does not use says so", () => {
+  assert.deepEqual(
+    sandboxStartNotice({
+      mode: "workspace",
+      available: true,
+      otherPathKept: true,
+    }),
+    [
+      "This conversation runs commands with a different PATH from this shell's. Run fungi reload to use this shell's PATH.",
+    ],
+  );
+  assert.equal(
+    sandboxStartNotice({ mode: "workspace", available: true }),
+    undefined,
+  );
+});

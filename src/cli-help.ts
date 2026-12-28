@@ -137,13 +137,20 @@ latest Session in this project.
     run: `Usage: fungi run [prompt] [options]
 
 Run one prompt in a local Session and print the answer. Reads the prompt from
-stdin when it is omitted.
+stdin when it is omitted. If the conversation is busy or waiting on you, the
+prompt is queued there and run exits without an answer. Ctrl-C stops only this
+prompt.
+
+--yolo, --workspace and --read-only change the Agent's mode for every window on
+it, and the mode stays after the run ends.
 
   -C, --cd <path>                Project directory (default: current folder)
       --yolo, --full-access      Run without a sandbox
       --workspace                Require the project sandbox
       --read-only                Require the read-only sandbox
       --agent <id>               Agent to run in when the folder has several
+      --session <id>             Conversation to run in (ID or unique prefix
+                                 from fungi sessions list); default: newest
       --fungi-mcp <url>          Give the Agent tools on a Team Computer
 `,
     login: `Usage: fungi login

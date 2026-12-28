@@ -14,6 +14,7 @@ import type {
   SessionMessage,
   SessionTerminal,
   Session,
+  SessionSnapshot,
 } from "@fungi.computer/session-wire";
 import { userFacingCause } from "./panes/conversation/user-facing-cause.js";
 import { asCliFailure, joinedFailure } from "./cli-failure.js";
@@ -25,7 +26,8 @@ const MAX_PROMPT_BYTES = 256 * 1024;
 export type OneShotSession = Readonly<{
   command: (input: PromptCommand) => Promise<Accepted>;
   watch: Session["watch"];
-  abort: Session["abort"];
+  /** Stops this run's own command, never the rest of the conversation. */
+  cancel: Session["cancel"];
 }>;
 
 export type Input = NodeJS.ReadableStream &
@@ -42,8 +44,6 @@ export type OneShotRunOptions = Readonly<{
   stdout?: Output | undefined;
   signals?: Signals | undefined;
   requestId?: string | undefined;
-  /** Existing-host callers must not abort another client's accepted work. */
-  abortOnSignal?: boolean | undefined;
 }>;
 
 function byteLength(value: string): number {
@@ -132,19 +132,45 @@ const decodeApprovals = Schema.decodeUnknownOption(
   mcpFormApprovalContract.projection.schema,
 );
 
-/** The question a frame shows to a person; `fungi run` has nobody to ask. */
-function frameApproval(frame: SessionFrame) {
-  if (frame.kind !== "reset" && frame.kind !== "update") return undefined;
-  const { extensions } = frame.kind === "reset" ? frame.baseline : frame;
+/** The question waiting for a person; `fungi run` has nobody to ask. */
+function pendingApproval(extensions: SessionSnapshot["extensions"]) {
   const slot = extensions[mcpFormApprovalContract.id];
   if (slot?.status !== "running") return undefined;
   return Option.getOrUndefined(decodeApprovals(slot.value))?.pending[0];
 }
 
+function frameApproval(frame: SessionFrame) {
+  if (frame.kind !== "reset" && frame.kind !== "update") return undefined;
+  const state = frame.kind === "reset" ? frame.baseline : frame;
+  const pending = pendingApproval(state.extensions);
+  return pending === undefined
+    ? undefined
+    : { pending, activity: state.activity };
+}
+
+/** Other work, or a question for the person, is ahead of a new prompt. */
+function busy({ activity, pending, extensions }: SessionSnapshot): boolean {
+  return (
+    activity.queue.state !== "idle" ||
+    pending.total > 0 ||
+    pendingApproval(extensions) !== undefined
+  );
+}
+
+/** The prompt stays queued behind the person's work; this run ends. */
+class OneShotQueued extends Error {
+  override readonly name = "OneShotQueued";
+  constructor(sessionId: string) {
+    super(
+      `This conversation is busy or waiting on you, so your prompt is queued and runs after that work. Don't send it again; read the answer with: fungi sessions watch ${sessionId}`,
+    );
+  }
+}
+
 /** The Agent needs a decision, so an unattended run cannot continue. */
 class OneShotApprovalRequired extends Error {
   override readonly name = "OneShotApprovalRequired";
-  constructor(pending: NonNullable<ReturnType<typeof frameApproval>>) {
+  constructor(pending: NonNullable<ReturnType<typeof pendingApproval>>) {
     const { review, approval } = pending;
     super(
       review === undefined
@@ -169,10 +195,11 @@ function writeOutput(output: Output, text: string): Promise<void> {
 
 type CancellationState = {
   requested: boolean;
-  accepted: boolean;
-  abortStarted: boolean;
-  abortFailure?: Error;
-  abortPromise?: Promise<void>;
+  /** The accepted command, the only work this run may stop. */
+  commandId?: string;
+  stopStarted: boolean;
+  stopFailure?: Error;
+  stopPromise?: Promise<void>;
 };
 
 type ObservedWatch = Readonly<{
@@ -246,6 +273,7 @@ function throwIfRequested(cancellation: CancellationState): void {
 async function consumeSessionSettlement(
   changes: AsyncIterator<SessionFrame>,
   commandId: string,
+  sessionId: string,
   cancellation: CancellationState,
 ): Promise<string> {
   let state: SettlementState = { messages: new Map(), terminal: undefined };
@@ -258,7 +286,16 @@ async function consumeSessionSettlement(
     )
       continue;
     const approval = frameApproval(frame);
-    if (approval !== undefined) throw new OneShotApprovalRequired(approval);
+    if (approval !== undefined) {
+      const { queue } = approval.activity;
+      // Another client's work got in first: its question is not ours to stop.
+      if (
+        queue.state !== "idle" &&
+        !(queue.state === "running" && queue.commandId === commandId)
+      )
+        throw new OneShotQueued(sessionId);
+      throw new OneShotApprovalRequired(approval.pending);
+    }
     state = reduceSettlementState(state, frame, commandId);
     const terminal = state.terminal;
     if (terminal === undefined) continue;
@@ -291,38 +328,31 @@ export async function runOneShot(
   const abortController = new AbortController();
   const cancellation: CancellationState = {
     requested: false,
-    accepted: false,
-    abortStarted: false,
+    stopStarted: false,
   };
-  const abortOnSignal = options.abortOnSignal ?? true;
   const failures: Error[] = [];
   let watchCloseFailure: Error | undefined;
   const onSignal = () => {
     if (cancellation.requested) return;
     cancellation.requested = true;
-    startSessionAbort();
+    stopOwnCommand();
     abortController.abort();
   };
-  const startSessionAbort = () => {
-    if (!abortOnSignal || !cancellation.accepted || cancellation.abortStarted)
-      return;
-    cancellation.abortStarted = true;
-    try {
-      cancellation.abortPromise = Promise.resolve(session.abort()).then(
-        () => undefined,
-        (cause: unknown) => {
-          cancellation.abortFailure = asCliFailure(
-            cause,
-            "fungi run cancellation abort failed",
-          );
-        },
-      );
-    } catch (cause) {
-      cancellation.abortFailure = asCliFailure(
+  const stopOwnCommand = () => {
+    const { commandId } = cancellation;
+    if (commandId === undefined || cancellation.stopStarted) return;
+    cancellation.stopStarted = true;
+    const failed = (cause: unknown) => {
+      cancellation.stopFailure = asCliFailure(
         cause,
-        "fungi run cancellation abort failed",
+        "fungi run could not stop its prompt",
       );
-    }
+    };
+    // Async, so a cancel that throws at once is reported the same way.
+    const cancel = async () => {
+      await session.cancel({ commandId });
+    };
+    cancellation.stopPromise = cancel().catch(failed);
   };
   const program = Effect.scoped(
     Effect.gen(function* () {
@@ -379,26 +409,29 @@ export async function runOneShot(
           });
           if (accepted.commandId.length === 0)
             throw new Error("fungi run acceptance correlation failed");
-          cancellation.accepted = true;
-          if (cancellation.requested) startSessionAbort();
+          cancellation.commandId = accepted.commandId;
+          if (cancellation.requested) stopOwnCommand();
           return accepted;
         }),
       );
       throwIfRequested(cancellation);
+      const { snapshot } = observed.watch;
+      if (busy(snapshot)) throw new OneShotQueued(snapshot.sessionId);
       const answer = yield* Effect.tryPromise({
         try: async () => {
           try {
             return await consumeSessionSettlement(
               changes,
               accepted.commandId,
+              snapshot.sessionId,
               cancellation,
             );
           } catch (cause) {
             // Nobody will answer, so do not leave the turn waiting behind this
             // exit. The service takes this stop only while the watch is open.
             if (cause instanceof OneShotApprovalRequired) {
-              startSessionAbort();
-              await cancellation.abortPromise;
+              stopOwnCommand();
+              await cancellation.stopPromise;
             }
             throw cause;
           }
@@ -424,9 +457,9 @@ export async function runOneShot(
         : asCliFailure(cause, "fungi run failed"),
     );
   }
-  if (cancellation.abortPromise !== undefined) await cancellation.abortPromise;
-  if (cancellation.abortFailure !== undefined)
-    failures.push(cancellation.abortFailure);
+  if (cancellation.stopPromise !== undefined) await cancellation.stopPromise;
+  if (cancellation.stopFailure !== undefined)
+    failures.push(cancellation.stopFailure);
   if (watchCloseFailure !== undefined) failures.push(watchCloseFailure);
   if (failures.length > 0) throw joinedFailure(failures, "fungi run failed");
 }

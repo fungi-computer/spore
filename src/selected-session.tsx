@@ -608,7 +608,10 @@ export async function runSessionApplication(
       },
       sandboxSource: {
         identity: JSON.stringify([host.agentId, host.sessionId]),
-        read: (signal) => host.sandboxStatus({ signal }),
+        read: async (signal) => ({
+          ...(await host.sandboxStatus({ signal })),
+          otherPathKept: host.otherPathKept === true,
+        }),
         setMode: async (mode, signal) => {
           if (!ownsView()) throw new Error("The selected Agent changed.");
           signal.throwIfAborted();

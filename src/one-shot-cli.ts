@@ -1,6 +1,7 @@
 import {
   sandboxFullAccessNotice,
   savedFullAccessIgnoredNotice,
+  otherPathKeptNotice,
   type PrivateLocalRuntimeHostOptions,
 } from "@fungi.computer/truffle";
 import {
@@ -11,6 +12,7 @@ import {
 } from "@fungi.computer/truffle/service";
 import type { TuiCliDependencies } from "./cli-runtime.js";
 import { runOneShot, type OneShotRunOptions } from "./one-shot-run.js";
+import { savedConversations } from "./saved-conversations.js";
 import { asCliFailure, combinedCliFailure } from "./cli-failure.js";
 
 export type OneShotCliOptions = Readonly<{
@@ -19,6 +21,8 @@ export type OneShotCliOptions = Readonly<{
   mode?: PrivateLocalServiceSelection["mode"];
   /** Agent id from `--agent`; resolved to its saved store through discovery. */
   agentId?: string | undefined;
+  /** Conversation from `--session`: an ID or a unique prefix of one. */
+  sessionId?: string | undefined;
   fungiMcp?: Parameters<PrivateLocalServiceManager["connect"]>[0]["fungiMcp"];
   providerId?: string | undefined;
   modelId?: string | undefined;
@@ -48,6 +52,47 @@ async function agentDatabasePath(
         : `No Agent ${agentId} in this folder; choose one of ${agents.map((candidate) => candidate.agentId).join(", ")}`,
     );
   return agent.databasePath;
+}
+
+/** The saved conversation named by `--session`, and the store that holds it. */
+async function namedConversation(
+  manager: PrivateLocalServiceManager,
+  options: OneShotCliOptions & { sessionId: string },
+  signal: AbortSignal,
+) {
+  const databasePath =
+    options.agentId === undefined
+      ? options.databasePath
+      : await agentDatabasePath(
+          manager,
+          options.invocationRoot,
+          options.agentId,
+          signal,
+        );
+  const discovery = await manager.discover(options.invocationRoot, { signal });
+  const inStore = (session: (typeof discovery.sessions)[number]) =>
+    databasePath === undefined || session.databasePath === databasePath;
+  // As fungi sessions resume does: a whole ID names any Session, a prefix only
+  // a conversation the list shows.
+  const exact = discovery.sessions
+    .filter(inStore)
+    .find((session) => session.sessionId === options.sessionId);
+  const matches =
+    exact === undefined
+      ? savedConversations(discovery)
+          .sessions.filter(inStore)
+          .filter((session) => session.sessionId.startsWith(options.sessionId))
+      : [exact];
+  const [match, ...others] = matches;
+  if (match === undefined)
+    throw new Error(
+      `No conversation ${options.sessionId} in this folder; run fungi sessions list`,
+    );
+  if (others.length > 0)
+    throw new Error(
+      `${options.sessionId} matches ${String(matches.length)} conversations; use more characters`,
+    );
+  return { databasePath: match.databasePath, sessionId: match.sessionId };
 }
 
 /** Open one private local Session, run one prompt, then close this client. */
@@ -81,28 +126,31 @@ export async function runOneShotCli(
       signals.on("SIGINT", onConnectSignal);
       signals.on("SIGTERM", onConnectSignal);
       try {
-        const databasePath =
-          options.agentId === undefined
-            ? options.databasePath
-            : await agentDatabasePath(
+        const target =
+          options.sessionId === undefined
+            ? {
+                databasePath:
+                  options.agentId === undefined
+                    ? options.databasePath
+                    : await agentDatabasePath(
+                        manager,
+                        options.invocationRoot,
+                        options.agentId,
+                        connectAbort.signal,
+                      ),
+              }
+            : await namedConversation(
                 manager,
-                options.invocationRoot,
-                options.agentId,
+                { ...options, sessionId: options.sessionId },
                 connectAbort.signal,
               );
         const selection: Parameters<PrivateLocalServiceManager["connect"]>[0] =
-          databasePath === undefined
-            ? {
-                invocationRoot: options.invocationRoot,
-                mode: options.mode,
-                fungiMcp: options.fungiMcp,
-              }
-            : {
-                invocationRoot: options.invocationRoot,
-                databasePath,
-                mode: options.mode,
-                fungiMcp: options.fungiMcp,
-              };
+          {
+            ...target,
+            invocationRoot: options.invocationRoot,
+            mode: options.mode,
+            fungiMcp: options.fungiMcp,
+          };
         host = await manager.connect(selection, {
           signal: connectAbort.signal,
         });
@@ -117,6 +165,8 @@ export async function runOneShotCli(
       );
     }
     const activeHost = host;
+    if (activeHost.otherPathKept === true)
+      (options.stderr ?? process.stderr).write(`${otherPathKeptNotice}\n`);
     // Nobody is watching a footer here: say once that nothing is sandboxed.
     const sandbox = await activeHost.sandboxStatus();
     if (sandbox.savedFullAccessIgnored === true)
@@ -133,7 +183,6 @@ export async function runOneShotCli(
       stdout: options.stdout,
       signals: options.signals,
       requestId: options.requestId,
-      abortOnSignal: true,
     });
   } catch (cause) {
     initiating = asCliFailure(cause, "Local one-shot run failed");

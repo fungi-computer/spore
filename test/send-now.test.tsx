@@ -117,19 +117,16 @@ test("the newest waiting message names the key, and Ctrl+Enter sends it now", as
   );
   try {
     await waitForFrame(view.setup, (frame) =>
-      frame.includes("Ctrl+Enter sends it now · Up to edit"),
+      frame.includes("Queued · Ctrl+Enter sends now · Up to edit"),
     );
     const lines = view.setup.captureCharFrame().split("\n");
     const newest = lines.findIndex((line) =>
       line.includes("And round corners"),
     );
     expect(lines[newest + 1]).toContain(
-      "Will be read when the running command ends",
+      "Queued · Ctrl+Enter sends now · Up to edit",
     );
-    expect(lines[newest + 2]).toContain("Ctrl+Enter sends it now");
-    expect(lines.filter((line) => line.includes("sends it now"))).toHaveLength(
-      1,
-    );
+    expect(lines.filter((line) => line.includes("sends now"))).toHaveLength(1);
     await pressDecodedKey(view.setup, () => {
       view.setup.mockInput.pressEnter({ ctrl: true });
     });
@@ -141,7 +138,7 @@ test("the newest waiting message names the key, and Ctrl+Enter sends it now", as
 });
 
 test.each(["mocha", "latte"] as const)(
-  "at 80 columns a message for the running command says when it is read, and the key fits below: %s",
+  "at 80 columns a waiting message says so and names the keys on one line: %s",
   async (theme) => {
     const view = await open(
       working([
@@ -154,44 +151,45 @@ test.each(["mocha", "latte"] as const)(
     );
     try {
       await waitForFrame(view.setup, (frame) =>
-        frame.includes("Will be read when the running command ends"),
+        frame.includes("Queued · Ctrl+Enter sends now · Up to edit"),
       );
       const lines = view.setup.captureCharFrame().split("\n");
       const steer = lines.findIndex((line) =>
         line.includes("Use blue buttons"),
       );
-      expect(lines[steer + 1]).toContain(
-        "Will be read when the running command ends",
-      );
+      expect(lines[steer + 1]?.trim()).toBe("Queued");
       const after = lines.findIndex((line) =>
         line.includes("Then write the notes"),
       );
       expect(lines[after + 1]).toContain(
-        "Ctrl+Enter sends it now · Up to edit",
+        "Queued · Ctrl+Enter sends now · Up to edit",
       );
-      await captureFrame(view.setup, output, `read-time-after-${theme}`);
+      await captureFrame(view.setup, output, `queued-${theme}`);
     } finally {
       await view.close();
     }
-    const newest = await open(
-      working([waiting("steer", "Use blue buttons")]),
-      true,
-      theme,
-      80,
-    );
-    try {
-      await waitForFrame(newest.setup, (frame) =>
-        frame.includes("Ctrl+Enter sends it now · Up to edit"),
-      );
-      expect(newest.setup.captureCharFrame()).toContain(
-        "Will be read when the running command ends",
-      );
-      await captureFrame(newest.setup, output, `read-time-newest-${theme}`);
-    } finally {
-      await newest.close();
-    }
   },
 );
+
+test("an older waiting follow-up also says it is queued", async () => {
+  const view = await open(
+    working([
+      waiting("older", "Use blue buttons", "followUp"),
+      waiting("newer", "And round corners", "followUp"),
+    ]),
+    true,
+  );
+  try {
+    await waitForFrame(view.setup, (frame) =>
+      frame.includes("Queued · Ctrl+Enter sends now · Up to edit"),
+    );
+    const lines = view.setup.captureCharFrame().split("\n");
+    const older = lines.findIndex((line) => line.includes("Use blue buttons"));
+    expect(lines[older + 1]?.trim()).toBe("Queued");
+  } finally {
+    await view.close();
+  }
+});
 
 test("a terminal that reports Ctrl+Enter as Enter is offered Ctrl+S", async () => {
   const view = await open(
@@ -200,7 +198,7 @@ test("a terminal that reports Ctrl+Enter as Enter is offered Ctrl+S", async () =
   );
   try {
     await waitForFrame(view.setup, (frame) =>
-      frame.includes("Ctrl+S sends it now · Up to edit"),
+      frame.includes("Queued · Ctrl+S sends now · Up to edit"),
     );
     expect(view.setup.captureCharFrame()).not.toContain("Ctrl+Enter");
     await pressDecodedKey(view.setup, () => {
@@ -239,7 +237,7 @@ test("typed text goes first: it is sent and read now, and the waiting message st
 test("nothing is offered while no message waits", async () => {
   const view = await open(working([]), true);
   try {
-    expect(view.setup.captureCharFrame()).not.toContain("sends it now");
+    expect(view.setup.captureCharFrame()).not.toContain("sends now");
     await pressDecodedKey(view.setup, () => {
       view.setup.mockInput.pressEnter({ ctrl: true });
     });
@@ -402,7 +400,7 @@ if (output !== undefined)
         );
         try {
           await waitForFrame(view.setup, (frame) =>
-            frame.includes("sends it now"),
+            frame.includes("sends now"),
           );
           await captureFrame(
             view.setup,

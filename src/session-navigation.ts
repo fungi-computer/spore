@@ -21,6 +21,7 @@ export type TuiSessionMount = Pick<
   | "session"
   | "effectiveModel"
   | "sandboxStatus"
+  | "otherPathKept"
   | "rebind"
   | "stopAll"
   | "close"

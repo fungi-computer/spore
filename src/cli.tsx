@@ -514,6 +514,7 @@ function validateFungiAuthOptions(
     connect?: string | undefined;
     db?: string | undefined;
     agent?: string | undefined;
+    session?: string | undefined;
     last?: boolean | undefined;
     listen?: string | undefined;
     model?: string | undefined;
@@ -537,6 +538,7 @@ function validateFungiAuthOptions(
     ["--connect", values.connect],
     ["--db", values.db],
     ["--agent", values.agent],
+    ["--session", values.session],
     ["--last", values.last],
     ["--listen", values.listen],
     ["--model", values.model],
@@ -567,6 +569,7 @@ function validateFungiConnectedMode(
     connect: string | undefined;
     db: string | undefined;
     agent: string | undefined;
+    session: string | undefined;
     listen: string | undefined;
     model: string | undefined;
     provider: string | undefined;
@@ -580,6 +583,7 @@ function validateFungiConnectedMode(
     "cd",
     "db",
     "agent",
+    "session",
     "provider",
     "model",
     "reasoning",
@@ -709,6 +713,7 @@ export async function runFungiCli(
       workspace: { type: "boolean" },
       "read-only": { type: "boolean" },
       agent: { type: "string" },
+      session: { type: "string" },
       extension: { type: "string", multiple: true },
       "fungi-mcp": { type: "string" },
       "host-label": { type: "string" },
@@ -2271,6 +2276,7 @@ export async function runFungiCli(
       arguments_.values.last ||
       arguments_.values.db !== undefined ||
       arguments_.values.agent !== undefined ||
+      arguments_.values.session !== undefined ||
       arguments_.values.provider !== undefined ||
       arguments_.values.model !== undefined ||
       arguments_.values.reasoning !== undefined ||
@@ -2298,6 +2304,7 @@ export async function runFungiCli(
     connect: arguments_.values.connect,
     db: arguments_.values.db,
     agent: arguments_.values.agent,
+    session: arguments_.values.session,
     listen: arguments_.values.listen,
     provider: arguments_.values.provider,
     model: arguments_.values.model,
@@ -2345,6 +2352,7 @@ export async function runFungiCli(
       {
         ...common,
         agentId: arguments_.values.agent,
+        sessionId: arguments_.values.session,
         prompt: positionals[0],
         stdin: io.stdin,
         stdout: io.stdout,
@@ -2464,6 +2472,7 @@ function validateFungiConnectionOptions(
     connect: string | undefined;
     db: string | undefined;
     agent: string | undefined;
+    session: string | undefined;
     listen: string | undefined;
     provider: string | undefined;
     model: string | undefined;
@@ -2476,6 +2485,8 @@ function validateFungiConnectionOptions(
     if (options.db !== undefined)
       throw new Error("--agent and --db cannot be combined");
   }
+  if (options.session !== undefined && command !== "run")
+    throw new Error("--session is only valid with fungi run");
   validateFungiListenerMode(command, last, options.listen);
   validateFungiConnectedMode(command, last, options);
 }

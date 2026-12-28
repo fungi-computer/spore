@@ -1,5 +1,31 @@
 # @fungi.computer/spore
 
+## 0.34.12
+
+### Patch Changes
+
+- Changes since 0.34.11:
+
+  - fix: let a client connect while a service is still starting
+  - fix(spore): mark older waiting messages Queued and correct the PATH line
+  - fix(spore): show one line under a queued message
+  - fix(spore): say when a window's PATH is not used, and tighten fungi run
+  - fix: let a second client into a live conversation without stopping its work
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/parakeet@0.33.2
+  - @fungi.computer/truffle@0.30.11
+  - @fungi.computer/agar@0.57.2
+  - @fungi.computer/approvals@0.8.1
+  - @fungi.computer/shiitake@0.33.4
+  - @fungi.computer/shiitake-extensions@0.20.3
+  - @fungi.computer/veil@0.17.3
+  - @fungi.computer/nacre@0.22.3
+  - @fungi.computer/corral@0.2.102
+  - @fungi.computer/session-wire@0.2.4
+  - @fungi.computer/computer-contract@0.7.11
+
 ## 0.34.11
 
 ### Patch Changes

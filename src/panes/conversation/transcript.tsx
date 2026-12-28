@@ -976,15 +976,12 @@ function TimelineRowView({
     );
   if (item.kind === "user_message") {
     const { cue, foreground } = userMessageAppearance(item, presentation);
-    // Two lines: together they do not fit 80 columns.
-    const notes = [
-      ...(item.sendNow === "sent" || item.readAfterCommand === true
-        ? [waitingMessageStatus(item)]
-        : []),
-      ...(item.sendNow === "newest"
-        ? [`${sendNowKey} sends it now · Up to edit`]
-        : []),
-    ];
+    const note =
+      item.sendNow === "newest"
+        ? `${waitingMessageStatus(item)} · ${sendNowKey} sends now · Up to edit`
+        : item.sendNow !== undefined || item.readAfterCommand === true
+          ? waitingMessageStatus(item)
+          : undefined;
     return (
       <box
         id={rowRenderableId(item.id)}
@@ -1012,9 +1009,8 @@ function TimelineRowView({
               )
             : terminalText(item.text)}
         </text>
-        {notes.map((note) => (
+        {note === undefined ? null : (
           <text
-            key={note}
             marginLeft={sigilGutterTotalWidth}
             selectable={false}
             wrapMode="none"
@@ -1025,7 +1021,7 @@ function TimelineRowView({
               Math.max(0, terminalWidth - 2 * inset - sigilGutterTotalWidth),
             )}
           </text>
-        ))}
+        )}
       </box>
     );
   }
