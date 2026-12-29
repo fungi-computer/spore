@@ -1,5 +1,14 @@
 # @fungi.computer/spore
 
+## 0.35.5
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/parakeet@0.34.2
+  - @fungi.computer/nacre@0.25.1
+  - @fungi.computer/truffle@0.31.5
+
 ## 0.35.4
 
 ### Patch Changes
