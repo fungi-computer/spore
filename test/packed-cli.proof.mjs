@@ -12,6 +12,30 @@ let emit;
 let watchClosed = false;
 let hostClosed = false;
 let commandId;
+// A Session with nothing running, queued or waiting on the person.
+const idleState = {
+  pending: { total: 0, prompts: [], hasMore: false },
+  activity: {
+    queue: { state: "idle" },
+    cancellationRequested: false,
+    retry: null,
+    activeTool: null,
+    lastModelChoiceSequence: null,
+    compaction: null,
+  },
+  extensions: {},
+  attention: [],
+};
+const idleSnapshot = {
+  ...idleState,
+  sessionId: "session_packed_fixture",
+  cursor: "2",
+  hasMore: false,
+  messages: [],
+  terminals: [],
+  toolOutput: [],
+  progress: null,
+};
 const session = {
   abort: async () => {
     throw new Error("Fixture must not abort");
@@ -23,6 +47,7 @@ const session = {
     return { status: "accepted", commandId: requestId };
   },
   watch: async () => ({
+    snapshot: { ...idleSnapshot, cursor: null },
     changes: {
       [Symbol.asyncIterator]: () => ({
         next: () =>
@@ -91,17 +116,7 @@ emit({
     // The rest of what every real update frame carries.
     delivery: "live",
     cursor: "2",
-    pending: { total: 0, prompts: [], hasMore: false },
-    activity: {
-      queue: { state: "idle" },
-      cancellationRequested: false,
-      retry: null,
-      activeTool: null,
-      lastModelChoiceSequence: null,
-      compaction: null,
-    },
-    extensions: {},
-    attention: [],
+    ...idleState,
   },
 });
 await run;
@@ -112,7 +127,7 @@ console.log(result.trim());
 
 let inspectionOutput = "";
 let inspectionClosed = false;
-const inspectionSessionId = "session_packed_fixture";
+const inspectionSessionId = idleSnapshot.sessionId;
 await runFungiCli(
   ["sessions", "show", "--last", "--errors", "--json"],
   {
@@ -152,9 +167,7 @@ await runFungiCli(
         assert.equal(options.limit, 100);
         return {
           snapshot: {
-            sessionId: inspectionSessionId,
-            cursor: "2",
-            hasMore: false,
+            ...idleSnapshot,
             messages: [
               {
                 id: "failed-tool",
@@ -184,19 +197,6 @@ await runFungiCli(
                 diagnostic: "Tool failed",
               },
             ],
-            pending: { total: 0, prompts: [], hasMore: false },
-            activity: {
-              queue: { state: "idle" },
-              cancellationRequested: false,
-              retry: null,
-              activeTool: null,
-              lastModelChoiceSequence: null,
-              compaction: null,
-            },
-            toolOutput: [],
-            progress: null,
-            extensions: {},
-            attention: [],
           },
           session: {
             watch: () => Promise.reject(new Error("show must not watch")),
