@@ -123,7 +123,12 @@ for (const theme of ["dark", "light"])
             assert.ok(terminal.text().includes("Fungi login complete."));
             assert.ok(!terminal.text().includes("Ask anything"));
           } else {
-            await terminal.waitFor((text) => text.includes("Ask anything"));
+            // Sign-in then starts the whole chat, which on a loaded runner takes
+            // longer than one screen change.
+            await terminal.waitFor(
+              (text) => text.includes("Ask anything"),
+              30_000,
+            );
             await terminal.flush();
             if (capture && entry !== "acp") await terminal.shot(name);
             assert.equal(
