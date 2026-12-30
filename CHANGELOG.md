@@ -1,5 +1,31 @@
 # @fungi.computer/spore
 
+## 0.37.0
+
+### Minor Changes
+
+- Changes since 0.36.0:
+
+  - fix(link): keep the causes the link dropped and run its joined proof
+  - feat(link): retain personal computer links with current authority
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.61.2
+  - @fungi.computer/computer-contract@0.7.23
+  - @fungi.computer/shiitake@0.35.0
+  - @fungi.computer/truffle@0.33.0
+  - @fungi.computer/nacre@0.25.12
+  - @fungi.computer/parakeet@0.37.1
+  - @fungi.computer/session-wire@0.3.3
+  - @fungi.computer/corral@0.2.117
+  - @fungi.computer/shiitake-extensions@0.20.18
+  - @fungi.computer/veil@0.18.4
+
 ## 0.36.0
 
 ### Minor Changes

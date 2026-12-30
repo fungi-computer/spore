@@ -85,6 +85,7 @@ const unusedManager: Omit<Manager, "discover" | "archive"> = {
   },
   reload: unused,
   folderTeams: unused,
+  links: { read: unused, join: unused, remove: unused },
   status: unused,
   start: unused,
   createSession: unused,

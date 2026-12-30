@@ -20,7 +20,7 @@ import planClient from "@fungi.computer/shiitake-extensions/plan/client";
 import subagentsClient from "@fungi.computer/shiitake-extensions/subagents/client";
 import corralClient from "@fungi.computer/corral";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lstatSync, realpathSync } from "node:fs";
@@ -126,6 +126,11 @@ import {
   type SubscriptionChoice,
   subscriptionChoices,
 } from "./sign-in-choice.js";
+import {
+  linkCommandHelp,
+  runLinkCommand,
+  type LinkToApprove,
+} from "./link-command.js";
 import { runDoctor } from "./doctor.js";
 import {
   forgetProjectMcpConnection,
@@ -306,6 +311,7 @@ const fungiCommandSchema = z.enum([
   "mcp",
   "acp",
   "team",
+  "link",
   "help",
 ]);
 type FungiCommand = z.infer<typeof fungiCommandSchema>;
@@ -441,6 +447,13 @@ const fungiArgumentRules = {
   team: {
     schema: optionalFungiPositional,
     error: "Usage: fungi team [handle]",
+  },
+  link: {
+    schema: z.union([
+      noFungiPositionals,
+      z.tuple([z.enum(["status", "remove"])]),
+    ]),
+    error: linkCommandHelp,
   },
   logout: {
     schema: noFungiPositionals,
@@ -638,7 +651,10 @@ export async function runFungiCli(
       options: Pick<
         PrivateFungiAccountLoginOptions,
         "confirmReplace" | "chooseTeam" | "deferPayer" | "signal"
-      > & { showDeviceCode: (code: FungiDeviceCode) => void },
+      > & {
+        showDeviceCode: (code: FungiDeviceCode) => void;
+        link?: LinkToApprove;
+      },
     ) => Promise<void>;
     signOutFungi?: (
       endpoint?: string,
@@ -743,6 +759,7 @@ export async function runFungiCli(
       device: { type: "boolean" },
       team: { type: "string" },
       yes: { type: "boolean" },
+      "whole-team": { type: "boolean" },
       skills: { type: "boolean" },
       "no-skills": { type: "boolean" },
       model: { type: "string", short: "m" },
@@ -892,7 +909,8 @@ export async function runFungiCli(
       throw new Error(`--${flag} is only valid with fungi computer new`);
   // Team writes, so it upgrades; name a hidden sign-in before that check
   // meets the equally hidden service folder.
-  if (command === "team") await readFungiSignIn({ credentialPath, configRoot });
+  if (command === "team" || command === "link")
+    await readFungiSignIn({ credentialPath, configRoot });
   // The internal service branches never enter this dispatch. Git's credential
   // protocol, an explicit stop, help and read-only commands must not upgrade: an
   // Agent in a sandbox cannot read the service folder the upgrade looks at.
@@ -995,8 +1013,10 @@ export async function runFungiCli(
     });
     return;
   }
-  if (arguments_.values.team !== undefined)
-    throw new Error("--team is only valid with git-credential");
+  if (arguments_.values["whole-team"] !== undefined && command !== "link")
+    throw new Error("--whole-team is only valid with fungi link");
+  if (arguments_.values.team !== undefined && command !== "link")
+    throw new Error("--team is only valid with link and git-credential");
   if (
     arguments_.values["from-file"] !== undefined &&
     !(command === "mcp" && positionals[0] === "use")
@@ -1108,6 +1128,7 @@ export async function runFungiCli(
     endpoint: string,
     device: boolean,
     choice: Pick<PrivateFungiAccountLoginOptions, "chooseTeam" | "deferPayer">,
+    link?: LinkToApprove,
   ) => {
     const controller = new AbortController();
     const signals = io.signals ?? process;
@@ -1140,6 +1161,7 @@ export async function runFungiCli(
       if (device || !(overrides.browserAvailable ?? platformBrowserAvailable)())
         await signInFungiDevice(endpoint, {
           ...loginOptions,
+          ...(link !== undefined && { link }),
           showDeviceCode: (code) => {
             linearCli.info(
               device
@@ -1550,6 +1572,36 @@ export async function runFungiCli(
       },
     });
     stdout.write(`${line}\n`);
+    return;
+  }
+  if (command === "link") {
+    const allowed = new Set(["cd", "team", "agent", "whole-team", "yes"]);
+    if (Object.keys(arguments_.values).some((key) => !allowed.has(key)))
+      throw new Error(linkCommandHelp);
+    await runLinkCommand({
+      positionals,
+      team: arguments_.values.team,
+      // Every --agent counts; the shared option itself keeps only the last.
+      agents: arguments_.tokens.flatMap((token) =>
+        token.kind === "option" && token.name === "agent" ? [token.value] : [],
+      ),
+      wholeTeam: arguments_.values["whole-team"] === true,
+      yes: arguments_.values.yes === true,
+      root: invocationRoot,
+      computer: hostname(),
+      links: createServiceManager().links,
+      configRoot,
+      host: {
+        signIn: (issuer, saved) =>
+          signInToFungi(issuer, saved.device, { deferPayer: true }),
+        pick: interactiveTerminal() ? chooseInTerminal : undefined,
+        // Always by a code: a browser sign-in can finish without a click.
+        approve: (issuer, link) =>
+          signInToFungi(issuer, true, { deferPayer: true }, link),
+      },
+      cli: interactiveTerminal() ? linearCli : undefined,
+      stdout,
+    });
     return;
   }
   if (command === "mcp") {

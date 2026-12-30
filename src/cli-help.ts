@@ -5,6 +5,7 @@ import { computerCommandHelp } from "./computer-command.js";
 import { computersCommandHelp } from "./computers-command.js";
 import { appCommandHelp, oysterCommandHelp } from "./door-command.js";
 import { extensionCommandHelp } from "./extension-command.js";
+import { linkCommandHelp } from "./link-command.js";
 import { vmCommandHelp } from "./vm-command.js";
 
 /** Public help for the fungi command; internal commands answer only by name. */
@@ -33,6 +34,9 @@ Account:
   fungi account [teams|use-team <id>|balance]
                                  Read your Fungi account and choose its Team
   fungi doctor                   Check platform, sign-in and model readiness
+
+Linked computers:
+  fungi link [status|remove]     Let your Team's Agents send work to Agents here
 
 Team Computers:
   fungi team [handle]            Connect this folder to a Team
@@ -277,6 +281,7 @@ Only a human answer on an approval card can create a rule.
     computers: computersCommandHelp,
     agents: agentsCommandHelp,
     schedules: schedulesCommandHelp,
+    link: linkCommandHelp,
     account: fungiAccountCommandHelp,
   }),
 );

@@ -48,7 +48,7 @@ export async function useFolderEndpoint(
   await applyFolderConnection(service(), root);
 }
 
-type FolderTeamHost = Readonly<{
+export type FolderTeamHost = Readonly<{
   /**
    * The ordinary Fungi sign-in, by device code when that is how this machine
    * signed in. It names no payer: that waits for the Team to answer.
@@ -82,13 +82,14 @@ async function chooseTeam(
   handle: string | undefined,
   pick: FolderTeamHost["pick"],
   message: string,
+  command: string,
 ): Promise<string> {
   if (handle !== undefined) return namedTeam(teams, handle).teamId;
   const [only] = teams;
   if (teams.length === 1 && only !== undefined) return only.teamId;
   if (pick === undefined)
     throw new Error(
-      `You are in several Teams. Run fungi team <handle> with one of: ${teamList(teams)}.`,
+      `You are in several Teams. Run ${command} <handle> with one of: ${teamList(teams)}.`,
     );
   return pick(teams, message);
 }
@@ -115,15 +116,18 @@ export async function connectFolderTeam(
   }
 }
 
-async function signInAndConnect(input: {
-  root: string;
-  handle?: string | undefined;
-  service: FolderService;
+/** Sign in if needed, then the Team a person names or picks, and its Hub. */
+export async function signInAndChooseTeam(input: {
+  handle: string | undefined;
   host: FolderTeamHost;
   configRoot: PrivateLocalConfigRoot;
   signal?: AbortSignal | undefined;
-}): Promise<string> {
-  const { configRoot, handle, host, root, signal } = input;
+  /** What to ask when there are several Teams. */
+  question: (hasPayer: boolean) => string;
+  /** The command that takes a Team's handle where nobody can be asked. */
+  command: string;
+}) {
+  const { configRoot, handle, host, signal } = input;
   const account = {
     configRoot,
     credentialPath: configRoot.credentialPath,
@@ -152,13 +156,35 @@ async function signInAndConnect(input: {
     teams,
     handle,
     host.pick,
-    payer === undefined
-      ? "Connect this folder to which Team? It will also pay for Fungi models."
-      : "Connect this folder to which Team?",
+    input.question(payer !== undefined),
+    input.command,
   );
   const team = teams.find((candidate) => candidate.teamId === teamId);
   if (team === undefined) throw new Error("Choose a current Team");
   signal?.throwIfAborted();
+  return { team, issuer, payer, call };
+}
+
+async function signInAndConnect(input: {
+  root: string;
+  handle?: string | undefined;
+  service: FolderService;
+  host: FolderTeamHost;
+  configRoot: PrivateLocalConfigRoot;
+  signal?: AbortSignal | undefined;
+}): Promise<string> {
+  const { root, signal } = input;
+  const { team, issuer, payer, call } = await signInAndChooseTeam({
+    handle: input.handle,
+    host: input.host,
+    configRoot: input.configRoot,
+    signal,
+    question: (hasPayer) =>
+      hasPayer
+        ? "Connect this folder to which Team?"
+        : "Connect this folder to which Team? It will also pay for Fungi models.",
+    command: "fungi team",
+  });
   const endpoint = await saveProjectMcpConnection(
     root,
     new URL(`/api/teams/${encodeURIComponent(team.teamId)}/mcp`, issuer).href,

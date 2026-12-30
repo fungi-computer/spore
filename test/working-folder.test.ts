@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoveryProblemMessage } from "../src/session-navigation.js";
 import {
@@ -17,13 +17,25 @@ const bundleDirectory = await mkdtemp(
   ),
 );
 const bundledCli = join(bundleDirectory, "dist/cli.js");
+// Like the installed package, the bundle must be able to load its externals.
+// The runtime owns keyring/Miniflare; the terminal client owns OpenTUI.
+const externals = [
+  ["miniflare", "../../../runtimes/local/node_modules/miniflare"],
+  ["@opentui/core", "../node_modules/@opentui/core"],
+  ["@napi-rs/keyring", "../../../runtimes/local/node_modules/@napi-rs/keyring"],
+] as const;
 beforeAll(async () => {
+  for (const [name, source] of externals) {
+    const target = join(bundleDirectory, "node_modules", name);
+    await mkdir(dirname(target), { recursive: true });
+    await symlink(await realpath(new URL(source, import.meta.url)), target);
+  }
   const result = await Bun.build({
     entrypoints: [fileURLToPath(new URL("../dist/cli.js", import.meta.url))],
     outdir: join(bundleDirectory, "dist"),
     target: "bun",
     minify: true,
-    external: ["miniflare", "@opentui/core", "@napi-rs/keyring"],
+    external: externals.map(([name]) => name),
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
   });
   expect(result.success).toBe(true);

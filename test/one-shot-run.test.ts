@@ -422,6 +422,11 @@ function serviceManager(
     reload: () =>
       Promise.reject(new Error("reload is unused in this one-shot fixture")),
     folderTeams: () => Promise.resolve([]),
+    links: {
+      read: () => Promise.reject(new Error("links are unused")),
+      join: () => Promise.reject(new Error("links are unused")),
+      remove: () => Promise.reject(new Error("links are unused")),
+    },
     status: () =>
       Promise.reject(new Error("status is unused in this one-shot fixture")),
     start: () =>

@@ -32,8 +32,10 @@ linuxTest(
     try {
       terminal.write("stty -echo; printf '\\033[2J\\033[HREADY\\n'\n");
       await until(() => text().startsWith("READY"));
+      // An interactive shell may have printed its prompt on this line.
+      // Put the fixture output at column zero before asserting VT cell colors.
       terminal.write(
-        "printf '\\033]52;c;SECRET\\007\\033]0;FAKE_TITLE\\007\\033[31mVT_SAFE\\033[0m\\n'; stty size\n",
+        "printf '\\r\\033[2K\\033]52;c;SECRET\\007\\033]0;FAKE_TITLE\\007\\033[31mVT_SAFE\\033[0m\\n'; stty size\n",
       );
       await until(() => text().includes("12 80"));
       // The prompt can hold a "V" too (a folder name), so find the whole word.
