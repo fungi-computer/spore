@@ -107,7 +107,7 @@ for (const theme of ["mocha", "latte"] as const) {
   }
 }
 
-test("unknown command errors float over a stable composer and consume the command", async () => {
+test("unknown command errors float over a stable composer and keep the draft", async () => {
   const fixture = createTuiFixture();
   const query = createQueryClient();
   const commands = createWhistle();
@@ -132,10 +132,8 @@ test("unknown command errors float over a stable composer and consume the comman
       value.includes("Unsupported command"),
     );
     expect(
-      frame.split("\n").findIndex((line) => line.includes("Ask anything")),
+      frame.split("\n").findIndex((line) => line.includes("› /settings")),
     ).toBe(composerRow);
-    expect(frame).not.toContain("› /settings");
-    expect(frame.match(/\/settings/gu)).toHaveLength(1);
     expect(
       frame
         .split("\n")

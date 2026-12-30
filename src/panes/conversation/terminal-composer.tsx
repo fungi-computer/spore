@@ -1,12 +1,13 @@
-import type { KeyEvent, TextareaRenderable } from "@opentui/core";
+import type { KeyEvent, PasteEvent, TextareaRenderable } from "@opentui/core";
 import {
   useNativeFocus,
   usePaneKit,
   usePanePaste,
 } from "../../button/index.js";
-import { useEffect, useMemo, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import type { TuiPresentation } from "../../button/index.js";
 import type { TerminalInputHandoff } from "../../button/index.js";
+import type { PictureAttachments } from "../../button/index.js";
 
 export type TerminalComposerProps = Readonly<{
   value: string;
@@ -22,6 +23,13 @@ export type TerminalComposerProps = Readonly<{
   onPasteTaken: () => void;
   readOnly?: boolean;
   inputHandoff?: TerminalInputHandoff | undefined;
+  /** Takes pasted picture paths and Ctrl+V; absent where no draft holds them. */
+  pictures?:
+    | Pick<
+        PictureAttachments,
+        "paste" | "pasteCaptured" | "fromClipboard" | "remove"
+      >
+    | undefined;
   maxHeight: number;
   colors: TuiPresentation["colors"];
 }>;
@@ -38,6 +46,7 @@ export function TerminalComposer({
   onPasteTaken,
   readOnly = false,
   inputHandoff,
+  pictures,
   maxHeight,
   colors,
 }: TerminalComposerProps) {
@@ -49,12 +58,21 @@ export function TerminalComposer({
       editor.current.gotoBufferEnd();
     }
   }, [value]);
+  const picturesRef = useRef(pictures);
+  picturesRef.current = pictures;
+  const takePictures = (event: PasteEvent) =>
+    picturesRef.current?.paste(new TextDecoder().decode(event.bytes)) === true;
   const deliver = useMemo(
     () =>
       inputHandoff === undefined
         ? undefined
         : (renderable: TextareaRenderable) => {
-            inputHandoff.deliver(renderable);
+            // Early input, and a drop on the start screen, arrive here.
+            inputHandoff.deliver(
+              renderable,
+              (captured) =>
+                picturesRef.current?.pasteCaptured(captured) === true,
+            );
           },
     [inputHandoff],
   );
@@ -67,6 +85,12 @@ export function TerminalComposer({
     if (!active) onPasteTaken();
     if (readOnly) {
       event.preventDefault();
+      return;
+    }
+    if (takePictures(event)) {
+      // The picture is attached; its path is not also typed.
+      event.preventDefault();
+      current.focus();
       return;
     }
     if (rendering.isFocused(current)) return;
@@ -102,6 +126,19 @@ export function TerminalComposer({
           event.preventDefault();
           return;
         }
+        if (pictures !== undefined && event.ctrl && event.name === "v") {
+          event.preventDefault();
+          pictures.fromClipboard();
+          return;
+        }
+        if (
+          event.name === "backspace" &&
+          editor.current?.plainText === "" &&
+          pictures?.remove() === true
+        ) {
+          event.preventDefault();
+          return;
+        }
         // Recall needs the current native buffer. Ordinary typing must not
         // publish a pre-keystroke value that can overwrite the next character.
         if (event.name === "up") {
@@ -117,7 +154,7 @@ export function TerminalComposer({
         { name: "return", shift: true, action: "newline" },
         { name: "return", meta: true, action: "newline" },
       ]}
-      placeholder="Ask anything… (/ for commands)"
+      placeholder="Ask anything… (Ctrl+V: image)"
       backgroundColor="transparent"
       focusedBackgroundColor="transparent"
       textColor={colors.foreground}

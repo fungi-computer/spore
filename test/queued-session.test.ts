@@ -197,9 +197,7 @@ for (const imageOnly of [false, true]) {
           });
           await act(async () =>
             setup.waitForFrame((frame) =>
-              frame.includes(
-                imageOnly ? "1 attached image(s)" : "› B recall target",
-              ),
+              frame.includes(imageOnly ? "Image 1 ×" : "› B recall target"),
             ),
           );
           expect(
@@ -244,9 +242,7 @@ for (const imageOnly of [false, true]) {
           });
           await act(async () =>
             setup.waitForFrame((frame) =>
-              frame.includes(
-                imageOnly ? "1 attached image(s)" : "› B recall target",
-              ),
+              frame.includes(imageOnly ? "Image 1 ×" : "› B recall target"),
             ),
           );
           expect(

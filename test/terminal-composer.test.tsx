@@ -218,3 +218,50 @@ test("composer leaves a bracketed paste to an open dialog", async () => {
     });
   }
 });
+
+test("Ctrl+V asks the clipboard and typing does not", async () => {
+  let reads = 0;
+  function Composer() {
+    const [value, setValue] = useState("");
+    const { colors } = useTerminalTheme("mocha");
+    return (
+      <box flexDirection="row">
+        <TerminalComposer
+          value={value}
+          onChange={setValue}
+          onSubmit={() => undefined}
+          focused
+          maxHeight={4}
+          colors={colors}
+          pictures={{
+            paste: () => false,
+            pasteCaptured: () => false,
+            fromClipboard: () => {
+              reads += 1;
+            },
+            remove: () => false,
+          }}
+        />
+      </box>
+    );
+  }
+  const setup = await testPaneRender(<Composer />, {
+    width: 32,
+    height: 10,
+    kittyKeyboard: true,
+  });
+  try {
+    await act(async () => setup.mockInput.typeText("v /tmp/x.png"));
+    expect(reads).toBe(0);
+    await act(async () => {
+      setup.mockInput.pressKey("v", { ctrl: true });
+      await setup.renderOnce();
+    });
+    expect(reads).toBe(1);
+    expect(findEditor(setup.renderer.root)?.plainText).toBe("v /tmp/x.png");
+  } finally {
+    act(() => {
+      setup.renderer.destroy();
+    });
+  }
+});

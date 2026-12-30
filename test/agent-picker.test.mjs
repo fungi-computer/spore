@@ -362,3 +362,11 @@ test("--agent is only valid with fungi run and not with --db", async () => {
     /cannot be combined/u,
   );
 });
+
+test("a drop on the Agent list starts a conversation with the highlighted Agent", async () => {
+  const { calls, rendered } = await launch({
+    picks: [{ kind: "new", draft: "/tmp/shot.png", agentIndex: 1 }],
+  });
+  assert.equal(rendered.length, 1);
+  assert.deepEqual(calls, [`create:${agents[1].databasePath}`]);
+});

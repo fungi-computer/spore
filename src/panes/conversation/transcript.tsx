@@ -1009,6 +1009,16 @@ function TimelineRowView({
               )
             : terminalText(item.text)}
         </text>
+        {(item.pictures ?? 0) === 0 ? null : (
+          <text
+            marginLeft={sigilGutterTotalWidth}
+            selectable={false}
+            wrapMode="none"
+            fg={presentation.dimForeground}
+          >
+            {`${String(item.pictures)} image${item.pictures === 1 ? "" : "s"}`}
+          </text>
+        )}
         {note === undefined ? null : (
           <text
             marginLeft={sigilGutterTotalWidth}

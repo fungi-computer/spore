@@ -203,6 +203,15 @@ test("landing lists several Agents and picks one with Enter", async () => {
       setup.mockInput.pressEnter();
     });
     expect(picked).toEqual([{ kind: "agent", index: 1 }]);
+    // A drop goes to the highlighted Agent as the start of a conversation.
+    await act(async () => {
+      await setup.mockInput.pasteBracketedText("/tmp/shot.png ");
+    });
+    expect(picked[1]).toMatchObject({
+      kind: "new",
+      draft: "/tmp/shot.png ",
+      agentIndex: 1,
+    });
   } finally {
     act(() => {
       setup.renderer.destroy();
@@ -395,6 +404,7 @@ test("pasting on the landing opens a conversation with the complete paste", asyn
     expect(picked.pop()).toEqual({
       kind: "new",
       draft: "A whole pasted message",
+      paste: { text: "A whole pasted message" },
     });
   } finally {
     setup.renderer.destroy();

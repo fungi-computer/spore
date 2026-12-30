@@ -123,6 +123,7 @@ export function useModelControls({
     loginNotice,
     selectedModel,
     selectedReasoning,
+    seesImages: effectiveModel.data?.images !== false,
     selectedAccount,
     refresh,
     signInRequired,

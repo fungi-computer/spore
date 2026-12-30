@@ -64,6 +64,8 @@ import {
   useTimeline,
   placeClientTimeline,
   useSlashCommands,
+  parseSlashDraft,
+  slashRegistry,
   useStatus,
   useLastSessionReplyAt,
   type ParakeetCommandRuntime,
@@ -86,6 +88,11 @@ import {
 } from "react";
 
 import { TerminalComposer } from "./terminal-composer.js";
+import {
+  PictureChips,
+  persistDraftPicture,
+  usePictureAttachments,
+} from "../../button/index.js";
 import { stopAllFailure, stopAllSummary } from "./stop-all-summary.js";
 import {
   useTerminalCancellation,
@@ -245,6 +252,7 @@ export function TuiFrameContent({
     <ParakeetProvider
       session={ownRecovery}
       draftStorage={tuiDraftStorage}
+      persistDraftImage={persistDraftPicture}
       draftIdentity={draftIdentity}
       clients={terminalClients}
       interactionStore={props.interactionStore}
@@ -638,6 +646,36 @@ function TuiFrameConversation({
   const inspectionHints =
     owner === "plan" && !paused ? "↑/↓ scroll · Esc close" : "";
   const editor = useRef<TextareaRenderable>(null);
+  const pictures = usePictureAttachments({
+    draft: composer.draft,
+    images: composer.images,
+    setImages: composer.setImages,
+    recalled: composer.recallState.kind === "restored",
+    editor,
+    seesImages: modelControls.seesImages,
+    dialog,
+    colors,
+  });
+  useEffect(() => {
+    if (composer.omittedImages > 0)
+      toast.show({
+        key: "tui-picture-omitted",
+        variant: "error",
+        message: "Unapproved picture left out. Attach it again.",
+        duration: "until-dismissed",
+      });
+  }, [composer.omittedImages, toast]);
+  // A command leaves the pictures where they are, so `/model` still runs.
+  const sendWithPictures = (send: () => void) => {
+    pictures.send(
+      send,
+      () =>
+        parseSlashDraft(
+          slashRegistry(commands.snapshot()),
+          editor.current?.plainText ?? "",
+        ).kind === "prompt",
+    );
+  };
   /** Hand a letter typed on a card or a panel to the message, nothing lost. */
   const typeMessage = (event: KeyEvent) => {
     take("message");
@@ -923,7 +961,9 @@ function TuiFrameConversation({
               composer.setDraft(text);
             }
             queueMicrotask(() => {
-              slashRef.current.submitNow();
+              sendWithPictures(() => {
+                slashRef.current.submitNow();
+              });
             });
           }
         : undefined,
@@ -1129,6 +1169,7 @@ function TuiFrameConversation({
             }}
             readOnly={composer.recallState.kind === "recalling"}
             inputHandoff={inputHandoff}
+            pictures={pictures}
             maxHeight={maxRows}
             colors={colors}
             onKeyDown={(event) => {
@@ -1171,7 +1212,9 @@ function TuiFrameConversation({
                 event.preventDefault();
                 if (current.open) current.complete();
                 else if (!draft.current.startsWith("/"))
-                  current.submit("followUp");
+                  sendWithPictures(() => {
+                    slashRef.current.submit("followUp");
+                  });
                 return;
               }
               if (
@@ -1187,7 +1230,9 @@ function TuiFrameConversation({
               composer.setDraft(value);
             }}
             onSubmit={() => {
-              slashRef.current.submit("steer");
+              sendWithPictures(() => {
+                slashRef.current.submit("steer");
+              });
             }}
             value={composer.draft}
           />
@@ -1197,11 +1242,12 @@ function TuiFrameConversation({
             Recalling queued message…
           </text>
         ) : null}
-        {(composer.images?.length ?? 0) > 0 ? (
-          <text fg={colors.foreground} attributes={2}>
-            {String(composer.images?.length)} attached image(s)
-          </text>
-        ) : null}
+        <PictureChips
+          images={composer.images ?? []}
+          pictures={pictures}
+          width={width - 2 * inset}
+          color={colors.foreground}
+        />
         <PaneStatusLine inset={inset} />
         {footerContributions.map(({ entryId, value }) => {
           const rows =

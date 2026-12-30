@@ -233,6 +233,15 @@ export async function selectTuiSession(input: {
         agent = readableAgents().length > 1 ? undefined : readableAgents()[0];
         continue;
       }
+      if (choice?.kind === "new" && choice.agentIndex !== undefined) {
+        const chosen = discovery.agents[choice.agentIndex];
+        if (chosen === undefined) return undefined;
+        if (chosen.unreadable !== undefined) {
+          landingNotice = chosen.unreadable;
+          continue;
+        }
+        agent = chosen;
+      }
       if (choice?.kind === "agent") {
         const chosen = discovery.agents[choice.index];
         if (chosen === undefined) return undefined;

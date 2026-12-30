@@ -389,6 +389,65 @@ prove only a no-op. Proof homes and JSON receipts remain under ignored
 
 ## Developer source builds
 
+### Terminal image input boundary
+
+The terminal client consumes terminal input, not AppKit drag events.
+`TerminalComposer` routes only paste events and Ctrl+V to
+`createPictureAttachments`; typing remains in the editor. A terminal that sends
+an unbracketed path cannot safely distinguish a drop from typing. Leave it as
+text, even when it names an existing picture.
+
+`capturePicturePaste` copies file bytes synchronously at paste arrival.
+`Landing` captures before selecting or starting a Session;
+`createTerminalInputHandoff` captures native paste events before buffering them.
+The handoff carries the captured representation, never reopens its path, and
+does not interpret a typed initial draft as a paste. Its existing text bound
+remains 256 KiB; captured early pictures have a separate 16 MB aggregate bound.
+An overflow reports that input could not be kept. No client can recover a file
+removed before its first read or a terminal event that never arrives.
+
+`createPictureAttachments.send` waits for decodes. Desktop, Downloads and
+Pictures sources, macOS temporary screenshot sources and direct clipboard image
+bytes need only the removable filename row. The terminal does not distinguish
+drops from pasted paths. Other path sources use the ordinary confirmation
+interaction, one source at a time, with Keep draft selected. A pending review
+coalesces repeated sends; changing text, images or model eligibility invalidates
+its send. Commands such as `/model` leave images attached rather than
+transmitting them. Refitting preserves source-review requirements.
+
+Folder decisions use canonical paths and the OS user's home, independent of an
+isolated trial's storage HOME. On macOS, temporary screenshot paths must be
+under the system temporary directory's `TemporaryItems/NSIRD_screencaptureui_…`,
+directly inside that folder; filenames may be localized. A symbolic link to a
+picture is refused; for linked folders the real location decides. Unapproved
+pictures are not written to the saved draft. This is the explicitly chosen
+usability/security tradeoff: hostile paste naming a picture already in an
+ordinary picture folder can attach and send it without an extra question. The
+review protects unusual-source transmission, not local reads on paste, which
+retain ephemeral screenshots.
+
+Representation references:
+
+- [Xterm bracketed paste and OSC 52](https://invisible-island.net/xterm/ctlseqs/ctlseqs.html):
+  mode 2004 frames text with `ESC [ 200 ~` and `ESC [ 201 ~`; OSC 52
+  manipulates/query selection data and does not upload image files.
+- [Ghostty clipboard settings](https://ghostty.org/docs/config/reference):
+  clipboard reads can require a prompt; bracketed pastes are considered safe by
+  default for its newline protection. That is not file-attachment consent.
+- [Ghostty's Mac drop implementation](https://github.com/ghostty-org/ghostty/blob/main/macos/Sources/Ghostty/Surface%20View/SurfaceView_AppKit.swift):
+  accepts strings and file URLs and routes dropped content through paste
+  protection. It does not hand the TUI an AppKit image object.
+- [Apple screenshots](https://support.apple.com/en-us/102646): Control copies to
+  the clipboard; a floating thumbnail can be dragged before saving; HDR can
+  produce HEIF rather than supported PNG.
+- [iTerm2 public documentation source](https://github.com/gnachman/iterm2-website/tree/master/source/_includes/3.7):
+  general preferences, escape codes and image protocol are separate contracts.
+  An output image escape code is not an input image transfer.
+
+These are representation constraints, not evidence of physical Mac terminal
+acceptance. The run's `.botanical/lead/REPORT.md` names fetched sources,
+unavailable documentation and unexecuted Mac cases.
+
 Run `fungi update --from-source /path/to/Botanical-next -C /path/to/project`
 through the installed bundled launcher. `-C` selects the project whose Saved
 Sessions must reopen. The command requires Git, pnpm, npm, and the native build

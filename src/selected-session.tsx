@@ -388,7 +388,7 @@ export async function runSessionApplication(
           folder,
           (choice) => {
             if (choice?.kind === "new") {
-              terminal.inputHandoff?.capture(choice.draft);
+              terminal.inputHandoff?.capture(choice.draft, choice.paste);
             }
             choose(choice);
           },

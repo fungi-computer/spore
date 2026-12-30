@@ -427,3 +427,8 @@ export {
   TerminalUpdateContext,
   useTerminalUpdateStatus,
 } from "./update-status.js";
+
+/** Pictures a paste or drop adds to a draft. */
+export { PictureChips, usePictureAttachments } from "./picture-chips.js";
+export { persistDraftPicture } from "./pasted-images.js";
+export type { PictureAttachments } from "./pasted-images.js";

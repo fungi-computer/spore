@@ -57,6 +57,48 @@ Enter sends a prompt. While work runs, Enter steers and Tab queues a follow-up.
 Shift+Enter or Alt+Enter inserts a newline. Acceptance is not task completion.
 Inspect the final reply and actual files before relying on the result.
 
+### Pictures from your Mac
+
+Drop a PNG, JPEG, GIF or WebP into the conversation. When your terminal delivers
+the drop as a bracketed paste of its path, Fungi copies the bytes immediately,
+including on the start screen. Spaces and the narrow space in screenshot names
+are supported. A filename chip shows the attachment; click its × to remove it,
+or press Backspace in an empty composer to remove the last picture.
+
+For a screenshot copied with **Control+Command+Shift+4**, press **Ctrl+V** in
+Fungi to read the Mac's clipboard. **Command+V** belongs to your terminal: an
+image-only clipboard may send no input at all. The composer shows the Ctrl+V
+hint. The image must be at most 16 MB and 25 million pixels. HEIF/HDR
+screenshots are not supported; choose **SDR (Most Compatible)** in Screenshot
+Options.
+
+Pictures from your Desktop, Downloads or Pictures folders, temporary macOS
+screenshots and image bytes read with Ctrl+V need only the attachment row: no
+extra question. Terminal drop text and pasted textual paths are
+indistinguishable. For paths outside those folders, Fungi asks **Send this
+picture?**, with **Keep draft** selected. A changed draft needs a fresh review.
+If you press Enter while a picture is still attaching, nothing is sent: wait for
+its name to appear, then press Enter again. A symbolic link to a picture is
+refused; for linked folders the real location decides. This folder policy cannot
+protect a private picture already in an ordinary picture folder from hostile
+path-like paste. Files can be read locally on paste to preserve temporary
+screenshots; unusual sources are not sent until approved. Ordinary typing and
+restored draft text do not trigger file reads.
+
+Unapproved pictures stay in memory and are not saved with the draft. Reopening
+the chat shows a notice that a picture was left out; attach it again to send it.
+An older saved picture with no known source stays in the draft and always needs
+approval. Saved drafts are local files in `~/.fungi/drafts/`, readable only by
+your user. Already admitted messages and their recalled images remain separate
+from this draft-only storage policy.
+
+Over SSH, a dropped laptop path is only text; SSH does not transfer its file.
+Fungi can attach a file already present at that path on the SSH host, with the
+same folder policy. Ctrl+V cannot read the laptop's image clipboard from there.
+OSC 52 is not an image upload protocol. If a drop arrives as ordinary keystrokes
+rather than a bracketed paste, Fungi leaves it as text rather than guessing that
+typing authorized a read.
+
 Illustrative: the resume commands need saved Sessions in the selected project.
 
 ```sh

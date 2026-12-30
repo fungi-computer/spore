@@ -19,10 +19,20 @@ import {
   sessionChoiceDisplay,
 } from "./session-choice-display.js";
 import { useToast } from "./button/toast.js";
+import {
+  capturePicturePaste,
+  type CapturedPicturePaste,
+} from "./button/pasted-images.js";
 
 /** What the person picked on the landing screen. */
 export type LandingChoice =
-  | Readonly<{ kind: "new"; draft?: string }>
+  /** `agentIndex` names the Agent when the landing lists several. */
+  | Readonly<{
+      kind: "new";
+      draft?: string;
+      paste?: CapturedPicturePaste;
+      agentIndex?: number;
+    }>
   | Readonly<{ kind: "resume"; index: number }>
   | Readonly<{ kind: "agent"; index: number }>
   /** Archive the highlighted Agent, by its index in the Agent list. */
@@ -88,23 +98,36 @@ export function Landing({
   const toast = useToast();
   const issueKey = `landing-auth:${useId()}`;
   const renderer = useRenderer();
-  useEffect(() => {
-    if (agents.length > 1) return;
-    const paste = (event: PasteEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      choose({ kind: "new", draft: new TextDecoder().decode(event.bytes) });
-    };
-    renderer.keyInput.on("paste", paste);
-    return () => {
-      renderer.keyInput.off("paste", paste);
-    };
-  }, [renderer, agents.length, choose]);
   const { height, width } = useTerminalDimensions();
   // A changed Agent list restarts the picker, so a highlight is only good
   // for the list it was made in.
   const agentsKey = agents.map(({ agentId }) => agentId).join(",");
   const highlighted = useRef({ agentsKey, index: 0 });
+  // A paste or drop starts a conversation; with several Agents listed, it is
+  // with the highlighted one.
+  useEffect(() => {
+    const paste = (event: PasteEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const draft = new TextDecoder().decode(event.bytes);
+      const captured = capturePicturePaste(draft);
+      const { current } = highlighted;
+      choose(
+        agents.length > 1
+          ? {
+              kind: "new",
+              draft,
+              paste: captured,
+              agentIndex: current.agentsKey === agentsKey ? current.index : 0,
+            }
+          : { kind: "new", draft, paste: captured },
+      );
+    };
+    renderer.keyInput.on("paste", paste);
+    return () => {
+      renderer.keyInput.off("paste", paste);
+    };
+  }, [renderer, agents.length, agentsKey, choose]);
   const [summary, setSummary] = useState<LandingSummary | "loading">("loading");
   useEffect(() => {
     const controller = new AbortController();

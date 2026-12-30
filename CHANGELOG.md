@@ -1,5 +1,41 @@
 # @fungi.computer/spore
 
+## 0.36.0
+
+### Minor Changes
+
+- Changes since 0.35.14:
+
+  - fix(tui): keep a removed picture removed while others are shrunk
+  - fix(tui): keep already saved pictures in the draft until they are answered
+  - fix(tui): keep returned pictures in the draft and say omissions as a toast
+  - fix(tui): keep unapproved pictures out of saved drafts
+  - fix(tui): keep picture attachments in the button kit so the chat pane uses
+    only public apis
+  - fix(tui): keep pasted code as text and take drops from more terminals
+  - feat(tui): attach pictures dropped, pasted or read with ctrl+v
+  - fix(parakeet): keep a pasted path as text and never wipe an unknown command
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.61.1
+  - @fungi.computer/computer-contract@0.7.22
+  - @fungi.computer/nacre@0.25.11
+  - @fungi.computer/parakeet@0.37.0
+  - @fungi.computer/shiitake-extensions@0.20.17
+  - @fungi.computer/shiitake@0.34.2
+  - @fungi.computer/truffle@0.32.0
+  - @fungi.computer/session-wire@0.3.2
+  - @fungi.computer/corral@0.2.116
+  - @fungi.computer/veil@0.18.3
+
 ## 0.35.14
 
 ### Patch Changes

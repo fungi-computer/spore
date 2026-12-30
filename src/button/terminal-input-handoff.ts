@@ -4,6 +4,11 @@ import {
   type KeyHandler,
   type TextareaRenderable,
 } from "@opentui/core";
+import {
+  capturePicturePaste,
+  type CapturedPicturePaste,
+} from "./pasted-images.js";
+import { maximumLocalImageInputBytes } from "@fungi.computer/truffle";
 
 const maximumBufferedBytes = 256 * 1_024;
 const overflowNotice =
@@ -11,7 +16,11 @@ const overflowNotice =
 
 type BufferedInput =
   | Readonly<{ type: "key"; event: KeyEvent }>
-  | Readonly<{ type: "paste"; event: PasteEvent }>;
+  | Readonly<{
+      type: "paste";
+      event: PasteEvent;
+      captured: CapturedPicturePaste | undefined;
+    }>;
 
 const isDraftKey = (key: KeyEvent) =>
   !key.ctrl &&
@@ -28,11 +37,21 @@ const isDraftKey = (key: KeyEvent) =>
 export function createTerminalInputHandoff(keyInput: KeyHandler) {
   let capturing = true;
   let bytes = 0;
+  let pictureBytes = 0;
   let overflowed = false;
   const pending: BufferedInput[] = [];
   const hold = (size: number, input: BufferedInput) => {
     bytes += size;
-    if (bytes > maximumBufferedBytes) {
+    if (input.type === "paste")
+      pictureBytes +=
+        input.captured?.pictures?.reduce(
+          (total, picture) => total + picture.bytes.byteLength,
+          0,
+        ) ?? 0;
+    if (
+      bytes > maximumBufferedBytes ||
+      pictureBytes > maximumLocalImageInputBytes
+    ) {
       overflowed = true;
       pending.length = 0;
       return;
@@ -49,36 +68,48 @@ export function createTerminalInputHandoff(keyInput: KeyHandler) {
     if (!capturing) return;
     event.preventDefault();
     event.stopPropagation();
+    if (overflowed) return;
     hold(event.bytes.byteLength, {
       type: "paste",
       event: new PasteEvent(event.bytes.slice(), event.metadata),
+      captured: capturePicturePaste(new TextDecoder().decode(event.bytes)),
     });
   };
   keyInput.on("keypress", onKey);
   keyInput.on("paste", onPaste);
   return {
-    capture: (text?: string) => {
+    capture: (text?: string, captured?: CapturedPicturePaste) => {
       capturing = true;
       if (text !== undefined)
         hold(Buffer.byteLength(text), {
           type: "paste",
           event: new PasteEvent(Buffer.from(text)),
+          captured,
         });
     },
     pause: () => {
       capturing = false;
     },
-    deliver: (editor: TextareaRenderable) => {
+    /** `takes` claims a paste the editor must not insert as text. */
+    deliver: (
+      editor: TextareaRenderable,
+      takes?: (captured: CapturedPicturePaste) => boolean,
+    ) => {
       capturing = false;
       editor.focus();
       if (overflowed) editor.setText(overflowNotice);
       else
         for (const item of pending) {
-          if (item.type === "paste") editor.handlePaste(item.event);
-          else editor.handleKeyPress(item.event);
+          if (item.type === "key") editor.handleKeyPress(item.event);
+          else if (
+            item.captured === undefined ||
+            takes?.(item.captured) !== true
+          )
+            editor.handlePaste(item.event);
         }
       pending.length = 0;
       bytes = 0;
+      pictureBytes = 0;
       overflowed = false;
     },
     close: () => {
