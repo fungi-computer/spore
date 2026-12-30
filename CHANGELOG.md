@@ -1,5 +1,31 @@
 # @fungi.computer/spore
 
+## 0.35.13
+
+### Patch Changes
+
+- Changes since 0.35.12:
+
+  - fix(spore): end fungi run with an error when there is no whole answer
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.61.0
+  - @fungi.computer/computer-contract@0.7.20
+  - @fungi.computer/parakeet@0.36.0
+  - @fungi.computer/session-wire@0.3.0
+  - @fungi.computer/shiitake-extensions@0.20.15
+  - @fungi.computer/shiitake@0.34.0
+  - @fungi.computer/truffle@0.31.13
+  - @fungi.computer/nacre@0.25.9
+  - @fungi.computer/corral@0.2.114
+  - @fungi.computer/veil@0.18.1
+
 ## 0.35.12
 
 ### Patch Changes

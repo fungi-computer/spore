@@ -341,6 +341,35 @@ for (const version of ["not-a-version", "", "0.29"]) {
   });
 }
 
+test("a failed idle check says the release is installed and names the cause once", async () => {
+  const updates = await mkdtemp(join(tmpdir(), "fungi-update-check-"));
+  const release = fakeRelease("0.0.2");
+  try {
+    await assert.rejects(
+      runFungiReleaseUpdate({
+        install,
+        updates,
+        registry: release.registry,
+        notify: () => undefined,
+        run: (command, env) =>
+          command.at(-1) === "--internal-update-status"
+            ? Promise.resolve({
+                code: 1,
+                stdout: "",
+                stderr: "fungi: the check broke\n",
+              })
+            : release.run(command, env),
+      }),
+      {
+        message:
+          "Fungi 0.0.2 is installed, but it could not confirm that every Session is idle. No process was stopped.\nthe check broke",
+      },
+    );
+  } finally {
+    await rm(updates, { recursive: true, force: true });
+  }
+});
+
 test("a restart failure reports the installed release without claiming success or rolling it back", async () => {
   const updates = await mkdtemp(join(tmpdir(), "fungi-update-restart-"));
   const release = fakeRelease("0.0.2");

@@ -107,6 +107,9 @@ const runCommand: CommandRunner = async (command, env, signal) => {
   }
 };
 
+/** What a fungi child said, without the prefix this command prints itself. */
+const childFailure = (stderr: string) => stderr.trim().replace(/^fungi: /u, "");
+
 function readInstalledVersion(value: unknown): string {
   const parsed = releaseVersion.safeParse(value);
   if (!parsed.success)
@@ -330,8 +333,7 @@ async function updateRelease(
     );
     if (checked.code !== 0)
       throw new Error(
-        checked.stderr.trim() ||
-          "Fungi could not confirm that every Session is idle. No process was stopped.",
+        `Fungi ${latest} is installed, but it could not confirm that every Session is idle. No process was stopped.\n${childFailure(checked.stderr)}`.trim(),
       );
     return (
       z
@@ -367,7 +369,7 @@ async function updateRelease(
   }
   if (restarted.code !== 0)
     throw new Error(
-      `Fungi ${latest} is installed, but its service could not restart. Its running Sessions were left alone. Retry after their turns finish.\n${restarted.stderr.trim()}`,
+      `Fungi ${latest} is installed, but its service could not restart. Its running Sessions were left alone. Retry after their turns finish.\n${childFailure(restarted.stderr)}`,
     );
   await pruneFungiUpdates(updates);
   notify(`fungi updated ${install.version} → ${latest}.`);

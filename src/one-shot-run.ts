@@ -167,6 +167,26 @@ class OneShotQueued extends Error {
   }
 }
 
+/** The run settled as completed, but its last reply has no words in it. */
+class OneShotWithoutAnswer extends Error {
+  override readonly name = "OneShotWithoutAnswer";
+  constructor(sessionId: string) {
+    super(
+      `The Agent stopped without an answer, so its work may not be finished. See what it did with: fungi sessions show ${sessionId}`,
+    );
+  }
+}
+
+/** The part of the answer that was printed is not all of it. */
+class OneShotAnswerCut extends Error {
+  override readonly name = "OneShotAnswerCut";
+  constructor(sessionId: string) {
+    super(
+      `The printed answer is not complete: it reached the model's length limit. Ask for the rest with: fungi run --session ${sessionId} "Go on"`,
+    );
+  }
+}
+
 /** The Agent needs a decision, so an unattended run cannot continue. */
 class OneShotApprovalRequired extends Error {
   override readonly name = "OneShotApprovalRequired";
@@ -248,11 +268,13 @@ function reduceSettlementState(
   return { messages, terminal };
 }
 
+type SettledAnswer = Readonly<{ text: string; cut: boolean }>;
+
 /** The answer after this command's own prompt; undefined when none was stored. */
 function settledAnswer(
   { messages }: SettlementState,
   commandId: string,
-): string | undefined {
+): SettledAnswer | undefined {
   const ordered = [...messages.values()].sort(
     (a, b) => a.sequence - b.sequence,
   );
@@ -261,9 +283,10 @@ function settledAnswer(
   );
   if (prompt === -1) return undefined;
   const after = ordered.slice(prompt + 1).map(({ value }) => value);
-  return after.some(({ role }) => role === "assistant")
-    ? lastAnswerText(after)
-    : undefined;
+  const last = after.findLast((message) => message.role === "assistant");
+  return last === undefined
+    ? undefined
+    : { text: lastAnswerText(after), cut: last.stopReason === "length" };
 }
 
 function throwIfRequested(cancellation: CancellationState): void {
@@ -275,7 +298,7 @@ async function consumeSessionSettlement(
   commandId: string,
   sessionId: string,
   cancellation: CancellationState,
-): Promise<string> {
+): Promise<SettledAnswer> {
   let state: SettlementState = { messages: new Map(), terminal: undefined };
   for await (const frame of { [Symbol.asyncIterator]: () => changes }) {
     throwIfRequested(cancellation);
@@ -308,6 +331,7 @@ async function consumeSessionSettlement(
     const answer = settledAnswer(state, commandId);
     if (answer === undefined)
       throw new Error("fungi run settled without a durable assistant result");
+    if (answer.text.trim() === "") throw new OneShotWithoutAnswer(sessionId);
     return answer;
   }
   throw new Error(
@@ -317,7 +341,10 @@ async function consumeSessionSettlement(
   );
 }
 
-/** Run exactly one accepted prompt and print only its durable final assistant text. */
+/**
+ * Run exactly one accepted prompt and print only its durable final assistant
+ * text. Resolves only for a whole answer, so a script can trust the exit code.
+ */
 export async function runOneShot(
   session: OneShotSession,
   options: OneShotRunOptions = {},
@@ -442,10 +469,11 @@ export async function runOneShot(
         try: () =>
           writeOutput(
             stdout,
-            `${stdout.isTTY === true ? terminalText(answer) : answer}\n`,
+            `${stdout.isTTY === true ? terminalText(answer.text) : answer.text}\n`,
           ),
         catch: (cause) => asCliFailure(cause, "fungi run output failed"),
       });
+      if (answer.cut) throw new OneShotAnswerCut(snapshot.sessionId);
     }),
   );
   try {
