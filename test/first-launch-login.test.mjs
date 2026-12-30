@@ -43,7 +43,14 @@ for (const theme of ["dark", "light"])
           await terminal.type(keys.down);
           await terminal.type(keys.enter);
           if (outcome === "refusal") {
-            await terminal.waitFor((text) => text.includes("405"));
+            assert.ok(
+              await terminal.waitFor(
+                (text) =>
+                  text.includes("doesn't accept sign-in with a code") &&
+                  text.includes("How should fungi reach a model?"),
+              ),
+              "the refusal has a plain-language cause above the same door",
+            );
             await terminal.flush();
             if (capture && entry !== "acp") await terminal.shot(name);
             assert.equal(

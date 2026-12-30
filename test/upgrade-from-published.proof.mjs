@@ -267,7 +267,7 @@ for (const fungi of baselines) {
       ),
     );
     const newService = await service();
-    assert.equal(newService.protocol, 7);
+    assert.equal(newService.protocol, 8);
     const candidateBuild = await digest(join(installed, "dist", "cli.js"));
     // Service identity is the bundle, not the package version. Right after a
     // release the newest baseline can already run a byte-identical service
