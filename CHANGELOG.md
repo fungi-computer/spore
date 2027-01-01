@@ -1,5 +1,21 @@
 # @fungi.computer/spore
 
+## 0.38.9
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.67.1
+  - @fungi.computer/parakeet@0.39.5
+  - @fungi.computer/nacre@0.28.5
+  - @fungi.computer/session-wire@0.3.12
+  - @fungi.computer/shiitake@0.36.9
+  - @fungi.computer/shiitake-extensions@0.23.6
+  - @fungi.computer/truffle@0.34.7
+  - @fungi.computer/computer-contract@0.8.6
+  - @fungi.computer/corral@0.2.127
+
 ## 0.38.8
 
 ### Patch Changes
