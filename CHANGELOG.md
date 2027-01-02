@@ -1,5 +1,11 @@
 # @fungi.computer/spore
 
+## 0.38.23
+
+### Patch Changes
+
+- @fungi.computer/truffle@0.35.1
+
 ## 0.38.22
 
 ### Patch Changes
