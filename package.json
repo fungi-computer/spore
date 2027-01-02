@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/spore",
-  "version": "0.38.16",
+  "version": "0.38.17",
   "private": false,
   "type": "module",
   "bin": {
@@ -55,9 +55,9 @@
     "@fungi.computer/nacre": "0.28.9",
     "@fungi.computer/parakeet": "0.39.12",
     "@fungi.computer/shiitake": "0.36.15",
-    "@fungi.computer/shiitake-extensions": "0.24.2",
+    "@fungi.computer/shiitake-extensions": "0.25.0",
     "@fungi.computer/stipe": "0.1.6",
-    "@fungi.computer/truffle": "0.34.14",
+    "@fungi.computer/truffle": "0.34.15",
     "@fungi.computer/veil": "0.18.9",
     "@fungi.computer/whistle": "0.8.0",
     "@opencode-ai/pty": "0.3.0",
